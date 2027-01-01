@@ -62,6 +62,31 @@ test("allow changes at the paths of a collection only", () => {
     });
 });
 
+test("allow files at one path of the API", () => {
+    // send files to the upload path of a mail API
+    const account = open(MAIL);
+    const path = "/upload/v1/drafts";
+    const upload = `https://mail.example.org${path}`;
+    const takes = (method: "PUT" | "POST", url: string, headers = {}) =>
+        account.takes({ url, method, headers }, path);
+
+    expect({
+        upload: takes("POST", `${upload}?uploadType=multipart`),
+        replace: takes("PUT", upload),
+        below: takes("POST", `${upload}/d1`),
+        above: takes("POST", `${upload}/../messages`),
+        replaced: takes("POST", upload, { "X-HTTP-Method-Override": "DELETE" }),
+        elsewhere: takes("POST", `https://mail.example.com${path}`),
+    }).toEqual({
+        upload: true,
+        replace: false,
+        below: false,
+        above: false,
+        replaced: false,
+        elsewhere: false,
+    });
+});
+
 test("refuse each API but the one of the loan", () => {
     // lend one account for its mail and for its calendars
     const calendar = "https://mail.example.org/calendar/v3";

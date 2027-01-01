@@ -642,7 +642,10 @@ const letters = defineCollection(
     (method) => ({
         list: method.list(),
         read: method.read(),
-        create: method.create({ records: [LetterRecord] }),
+        create: method.create({
+            records: [LetterRecord],
+            files: { path: "/upload/drafts", size: 200 },
+        }),
     }),
     FILES,
 );
@@ -701,12 +704,24 @@ const handleLetters = letters.handle({
                       property: "data",
                   },
         ),
-    create: async ({ key, parent, values, progress }, { provider }) => {
-        // store a draft
+    create: async ({ key, parent, values, files, progress }, { provider }) => {
+        // store a draft, with any files
         if (progress === undefined) {
             const place = parent === null ? {} : { conversation: parent.key.split("/")[1] };
             const body = { key, text: present(values["text"], "the text"), ...place };
-            const drafted = await provider.fetch("/drafts", { method: "POST", body });
+            const drafted =
+                files.length === 0
+                    ? await provider.fetch("/drafts", { method: "POST", body })
+                    : await provider.upload("/upload/drafts", {
+                          headers: { "content-type": "text/plain" },
+                          body: [
+                              JSON.stringify(body),
+                              ...files.flatMap(({ key: id, name, type, size }) => [
+                                  `\n\n${name} ${type} ${size}\n`,
+                                  { file: id },
+                              ]),
+                          ],
+                      });
             const answer: unknown = JSON.parse(provider.require("/drafts", drafted).body);
 
             return { kind: "started", progress: schema.jsonObject().parse(answer) };
@@ -978,6 +993,8 @@ async function open() {
         answers: number;
         /** The number of files read. */
         files: number;
+        /** The files of the drafts, as received. */
+        uploads: string[];
         /** Whether a file stops in the middle. */
         isStalled: boolean;
         /** The number of drafts to lose. */
@@ -992,6 +1009,7 @@ async function open() {
         made: 0,
         answers: 0,
         files: 0,
+        uploads: [],
         isStalled: false,
         drops: 0,
         isDown: false,
@@ -1025,7 +1043,9 @@ async function open() {
         }
 
         // store a draft
-        const body = schema.jsonObject().parse(await request.json());
+        const [text = "", ...uploads] = (await request.text()).split("\n\n");
+        const body = schema.jsonObject().parse(JSON.parse(text));
+        post.uploads.push(...uploads);
         if (pathname.endsWith("/drafts")) {
             post.made += 1;
             const id = `draft-${post.made}`;
@@ -4860,6 +4880,51 @@ test("stop a file that does not come in time", async () => {
         ],
         read: 2,
         type: "file",
+    });
+});
+
+test("send a letter with its files", async () => {
+    // add two files to a draft, one longer than a line of base64
+    const { running, simulation, objects, scope, all, records, draft, plan, wait, post } =
+        await openLetters();
+    await using _ = running;
+    const { store } = objects;
+    const add = async (id: Identifier<"letter">, name: string, bytes: Uint8Array<ArrayBuffer>) => {
+        const content = await ObjectFile.write(
+            new Blob([bytes]).stream(),
+            { name, type: "text/plain" },
+            store,
+        );
+        const parent = agendaPackage.objects.letter.reference(scope, id);
+        await objects.as(ADA).client(objectPackage).file.create({ scope, parent, content, name });
+    };
+    await add(draft.id, "roses.txt", new TextEncoder().encode("roses"));
+    await simulation.sleep(1);
+    await add(draft.id, "zeros.txt", new Uint8Array(60));
+    await plan(simulation.clock.now() + 1);
+    await wait(MINUTE);
+    const sent = post.uploads;
+
+    // send another with more than the limit
+    const { id } = await all.create({ spaceId: scope, agenda: draft.agenda, text: "Large" });
+    await add(id, "large.txt", new Uint8Array(201));
+    const { revision } = present(
+        (await all.findMany({ scope })).find((each) => each.id === id),
+        "the letter",
+    );
+    await all.edit({ spaceId: scope, id, revision, sendAt: simulation.clock.now() + 1 });
+    await wait(MINUTE);
+    const refused = (await records.findMany({ scope })).flatMap(({ parent, refusedReason }) =>
+        parent.id === id ? [refusedReason] : [],
+    );
+
+    expect({ sent, refused, uploads: post.uploads.length }).toEqual({
+        sent: [
+            "roses.txt text/plain 5\ncm9zZXM=",
+            `zeros.txt text/plain 60\n${"A".repeat(76)}\r\nAAAA`,
+        ],
+        refused: ["size"],
+        uploads: 2,
     });
 });
 

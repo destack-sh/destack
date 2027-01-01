@@ -56,6 +56,7 @@ import {
 } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
+import { type FileReader, RequestBody } from "./body.ts";
 import type { SourceDeclaration } from "./declaration.ts";
 import { EncodedFile } from "./encoded.ts";
 import { problemOf, unavailable } from "./problem.ts";
@@ -127,6 +128,8 @@ export class Provider {
     readonly #limit: number | undefined;
     /** The paths that take changes. */
     readonly #paths: readonly string[];
+    /** The path at the origin of the API that takes files, absent for none. */
+    readonly #upload: string | undefined;
     /** The earliest time of the next request. */
     #nextAt = 0;
 
@@ -139,7 +142,8 @@ export class Provider {
         {
             limit,
             paths = [],
-        }: { readonly limit?: number | undefined; readonly paths?: readonly string[] } = {},
+            methods,
+        }: Partial<Pick<SourceDeclaration, "limit" | "paths" | "methods">> = {},
     ) {
         // store the environment, the address, the account and what it may do
         this.#environment = environment;
@@ -148,6 +152,7 @@ export class Provider {
         this.#account = account;
         this.#limit = limit;
         this.#paths = paths;
+        this.#upload = methods?.create?.files?.path;
     }
 
     /** List one page. */
@@ -223,7 +228,12 @@ export class Provider {
      * An error in the bridge's code refuses only its own change.
      */
     async write(
-        changes: readonly RecordWrite[],
+        changes: readonly {
+            /** The change. */
+            readonly write: RecordWrite;
+            /** Read a file to send. */
+            readonly read: FileReader;
+        }[],
         accept: (
             index: number,
             answer: Write | Step | Busy | { readonly kind: "failed" },
@@ -247,7 +257,12 @@ export class Provider {
             }
             await accept(index, given ?? { kind: "failed" });
         };
-        await this.#run("write", { changes: JsonValue.of(changes) }, take);
+        await this.#run(
+            "write",
+            { changes: JsonValue.of(changes.map(({ write }) => write)) },
+            take,
+            (change, key) => changes[change]?.read(key),
+        );
     }
 
     /** Watch the address, absent where the provider refuses it now. */
@@ -286,6 +301,7 @@ export class Provider {
             input: JsonObject,
             problem: (change: number) => SourceProblem | undefined,
         ) => Promise<void>,
+        read?: (change: number, key: string) => ReturnType<FileReader>,
     ): Promise<JsonValue> {
         // read the address and the account
         const [collection, address, account] = [this.#collection, this.#address, this.#account];
@@ -317,11 +333,15 @@ export class Provider {
             await this.#pace(signal);
             problems.set(change, "Unreachable");
             try {
+                const content =
+                    body === undefined
+                        ? undefined
+                        : await RequestBody.of(body, (key) => read?.(change ?? 0, key));
                 const request = new Request(url, {
                     method: verb,
                     headers,
                     signal,
-                    ...(body === undefined ? {} : { body }),
+                    ...(content === undefined ? {} : { body: content }),
                 });
                 const response = await (account === undefined
                     ? PublicFile.fetch(url, request, this.#environment)
@@ -440,11 +460,18 @@ export class Provider {
 
     /** Report whether a request stays in the account's API, or at the origin of the address. */
     #covers(request: ProviderRequest): boolean {
-        const { url, method = "GET" } = request;
+        const { url, method = "GET", body } = request;
 
-        return this.#account === undefined
-            ? URL.parse(url)?.origin === new URL(this.#address).origin && method === "GET"
-            : this.#account.covers(request, this.#paths);
+        // stay at the origin of a public address
+        if (this.#account === undefined) {
+            return URL.parse(url)?.origin === new URL(this.#address).origin && method === "GET";
+        }
+        // send files to the declared path alone
+        else if (Array.isArray(body)) {
+            return this.#upload !== undefined && this.#account.takes(request, this.#upload);
+        } else {
+            return this.#account.covers(request, this.#paths);
+        }
     }
 
     /** Wait for the next request within the limit. */

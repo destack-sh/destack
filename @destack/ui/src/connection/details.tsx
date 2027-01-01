@@ -53,6 +53,7 @@ const REFUSALS: Readonly<Record<RefusalReason, Message<"provider">>> = {
     readonly: t`Not saved in ${argument("provider")}. You can only view it there.`,
     series: t`Not saved in ${argument("provider")}. Only the whole series can change there.`,
     length: t`Not saved in ${argument("provider")}. The text is too long.`,
+    size: t`Not saved in ${argument("provider")}. The files are too large.`,
     reference: t`Not saved in ${argument("provider")}. The series is not there.`,
     unreadable: t`Not saved in ${argument("provider")}. Destack cannot read it there.`,
     invalid: t`Not saved in ${argument("provider")}. ${argument("provider")} does not accept these details.`,

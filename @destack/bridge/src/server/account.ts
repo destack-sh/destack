@@ -115,6 +115,19 @@ export class SourceAccount {
         });
     }
 
+    /** Report whether a request sends files to a path at the origin of the account's API. */
+    takes({ url, method, headers = {} }: ProviderRequest, path: string): boolean {
+        const target = URL.parse(url);
+        const isReplaced = Object.keys(headers).some((name) => OVERRIDE.test(name));
+
+        return (
+            method === "POST" &&
+            !isReplaced &&
+            target?.origin === new URL(this.#lease.resource).origin &&
+            target.pathname === path
+        );
+    }
+
     /** Send a request with the credential, without redirects. */
     async fetch(request: Request, environment: AccountEnvironment): Promise<Response> {
         // limit the waiting time

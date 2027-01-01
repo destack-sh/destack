@@ -3275,6 +3275,11 @@
             "locations": ["src/object-card/object-card.tsx"],
             "translation": "Abrir página"
         },
+        "266ibuqyfdahy": {
+            "source": "Not saved in {$provider}. The files are too large.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Não guardado em {$provider}. Os ficheiros são demasiado grandes."
+        },
         "267chja2jo2if": {
             "source": "Private",
             "context": "option",

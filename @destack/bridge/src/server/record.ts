@@ -1,7 +1,7 @@
 import { type AccessContext, Manager, type ManagerColumns } from "@destack/access";
 import { type Row, Table } from "@destack/db";
 import type { Snapshot, Transaction } from "@destack/db/database";
-import { InputSchema, type ObjectType, textChunk } from "@destack/object";
+import { file, InputSchema, ObjectFile, type ObjectType, textChunk } from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
 import { type ObjectStore, TrackedHistory } from "@destack/object/server";
 import { canonicalize, Identifier, type JsonObject, present, schema } from "@destack/schema";
@@ -50,7 +50,12 @@ export const EQUAL = {
 const REVISION = schema.number().int();
 
 /** A change to send, with the object's values, null for `delete` and `restore`. */
-export type RecordChange = { readonly values: JsonObject | null } & (
+export type RecordChange = {
+    /** The values. */
+    readonly values: JsonObject | null;
+    /** The files that a creation sends, by key. */
+    readonly files?: ReadonlyMap<string, ObjectFile>;
+} & (
     | { readonly method: "create"; readonly input: Omit<CreateInput, "address"> }
     | { readonly method: "update"; readonly input: Omit<UpdateInput, "address"> }
     | { readonly method: "delete"; readonly input: Omit<DeleteInput, "address"> }
@@ -347,14 +352,55 @@ export class RecordReconciliation {
 
         // omit missing values of a new record
         const filled = Object.entries(recordValues).filter(([, value]) => value !== null);
+
+        // refuse files over the limit
+        const { files: limit } = lookup.declaration.methods.create ?? {};
+        const files = limit === undefined || row.progress !== null ? [] : await this.#files(row);
+        const total = files.reduce((sum, { content }) => sum + content.size, 0);
+        if (limit !== undefined && total > limit.size) {
+            await this.refuse("size", values);
+
+            return undefined;
+        }
+
+        // refer to each file by key
         const input = {
             key,
             parent: parent?.key ?? null,
             values: Object.fromEntries(filled),
+            files: files.map(({ id, name, content: { type, size } }) => ({
+                key: id,
+                name,
+                type,
+                size,
+            })),
             ...(row.progress === null ? {} : { progress: row.progress.state }),
         };
 
-        return { method, input, values };
+        return {
+            method,
+            input,
+            values,
+            files: new Map(files.map(({ id, content }) => [id, content])),
+        };
+    }
+
+    /** Read the files of the record's object, the oldest first. */
+    async #files(row: RecordRow) {
+        const { parent, scope } = row;
+        const files = await this.#step.transaction
+            .view()
+            .read(file.table)
+            .findMany({
+                where: { scope, parent },
+                orderBy: { createdAt: "asc", id: "asc" },
+            });
+
+        return files.map(({ id, name, content }) => ({
+            id: String(id),
+            name,
+            content: ObjectFile.parse(content),
+        }));
     }
 
     /** Find the change that a record needs, absent for none. */

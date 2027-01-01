@@ -85,13 +85,37 @@ export class ProviderClient {
             ...request.headers,
         };
 
-        // send it, and end the method at a limit
-        const response = await this.#send({
+        return await this.#request({
             url: `${this.#resource}${path}${search === "" ? "" : `?${search}`}`,
             headers,
             ...(method === undefined ? {} : { method }),
             ...(body === undefined ? {} : { body: JSON.stringify(JsonValue.of(body)) }),
         });
+    }
+
+    /** Send texts and files to a path at the origin of the API, throwing at a limit. */
+    async upload(
+        path: string,
+        request: {
+            /** The headers. */
+            readonly headers: Readonly<Record<string, string>>;
+            /** The texts, and references to files of the change. */
+            readonly body: Exclude<ProviderRequest["body"], string | undefined>;
+        },
+    ): Promise<ProviderResponse> {
+        const { headers, body } = request;
+
+        return await this.#request({
+            url: new URL(path, this.#resource).href,
+            method: "POST",
+            headers: { ...headers },
+            body: [...body],
+        });
+    }
+
+    /** Send a request, and end the method at a limit. */
+    async #request(request: ProviderRequest): Promise<ProviderResponse> {
+        const response = await this.#send(request);
         if (response.status === TOO_MANY || this.#isBusy(response)) {
             throw new BusyError(response);
         }

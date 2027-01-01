@@ -2,6 +2,7 @@ import type { Webhook } from "@destack/object";
 import { defineKind, ModuleMetadata, PackageVersion } from "@destack/package";
 import { type Declaration, DeclarationReference } from "@destack/package/declare";
 import { Duration, type JsonObject, JsonValue, schema } from "@destack/schema";
+import { RecordFile } from "../record/file.ts";
 import { RecordKey, type RecordType } from "../record/record.ts";
 import { BusyError, ProviderClient } from "./provider.ts";
 
@@ -123,6 +124,8 @@ export const CreateInput = schema.object({
     parent: RecordKey.nullable(),
     /** The values. */
     values: schema.jsonObject(),
+    /** The files of the object, in the first step of a collection that declares `files`. */
+    files: schema.array(RecordFile),
     /** The progress of the last step, absent in the first step. */
     progress: schema.jsonObject().exactOptional(),
 });
@@ -232,6 +235,8 @@ export const RefusalReason = schema.enum([
     "series",
     /** A value is too long. */
     "length",
+    /** The files are too large together. */
+    "size",
     /** The change refers to an object without a record. */
     "reference",
     /** The bridge cannot read the record. */
@@ -297,6 +302,15 @@ const CollectionMethods = schema.object({
         .object({
             /** The types that `create` accepts, all by default. */
             types: schema.array(DeclarationReference).min(1).exactOptional(),
+            /** The files to send, absent for none. */
+            files: schema
+                .object({
+                    /** The path at the origin of the API that accepts the files. */
+                    path: schema.string().startsWith("/"),
+                    /** The most bytes of all files of one record. */
+                    size: schema.number().int().positive(),
+                })
+                .exactOptional(),
         })
         .exactOptional(),
     /** Update a record. */
@@ -374,8 +388,13 @@ export const ProviderRequest = schema.object({
     method: schema.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).exactOptional(),
     /** The headers. */
     headers: schema.record(schema.string(), schema.string()).exactOptional(),
-    /** The body as text. */
-    body: schema.string().exactOptional(),
+    /** The body as text, or as texts with files of the change, each in lines of base64. */
+    body: schema
+        .union([
+            schema.string(),
+            schema.array(schema.union([schema.string(), schema.object({ file: schema.string() })])),
+        ])
+        .exactOptional(),
     /** The index of the change in a batch, absent for a listing. */
     change: schema.number().int().min(0).exactOptional(),
 });
@@ -715,8 +734,16 @@ const METHODS = {
     /** Find a file of a record. */
     read: () => ({}),
     /** Create a record. */
-    create: ({ records }: { readonly records?: readonly RecordType[] } = {}) =>
-        records === undefined ? {} : { types: records.map((record) => record.reference) },
+    create: ({
+        records,
+        files,
+    }: Pick<NonNullable<CollectionMethods["create"]>, "files"> & {
+        /** The accepted types, all by default. */
+        readonly records?: readonly RecordType[];
+    } = {}) => ({
+        ...(records === undefined ? {} : { types: records.map((record) => record.reference) }),
+        ...(files === undefined ? {} : { files }),
+    }),
     /** Update a record. */
     update: (options: NonNullable<CollectionMethods["update"]>) => options,
     /** Delete a record. */

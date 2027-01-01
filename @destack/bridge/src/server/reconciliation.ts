@@ -3,7 +3,13 @@ import { loan } from "@destack/connection/object";
 import { and, eq, inArray, isNotNull, type Row, Table } from "@destack/db";
 import type { BlobUpload, Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
+import {
+    type Condition,
+    ObjectFile,
+    type ObjectReconciliation,
+    Report,
+    SYNCED,
+} from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, nth, present, Uuid } from "@destack/schema";
@@ -743,7 +749,14 @@ export class SourceReconciliation {
         // send the batch, and store each answer
         let wait: number | undefined;
         await provider.write(
-            changes.map(({ change: { method, input } }) => RecordWrite.parse({ method, input })),
+            changes.map(({ change: { method, input, files } }) => ({
+                write: RecordWrite.parse({ method, input }),
+                read: (key) => {
+                    const found = files?.get(key);
+
+                    return found && ObjectFile.read(found, this.store.blobs);
+                },
+            })),
             async (index, answer) => {
                 // pause while the provider is busy
                 const { id, change } = nth(changes, index);
