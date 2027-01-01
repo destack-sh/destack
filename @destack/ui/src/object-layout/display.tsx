@@ -2057,6 +2057,12 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                 onDateChange={(day) => query.setDay(day)}
                 status={status()}
                 timeZone={locale().timeZone}
+                selection={{
+                    multiple: true,
+                    behavior: "replace",
+                    value: display.selected(),
+                    onValueChange: display.select,
+                }}
                 reference={reference}
                 onAction={onAction}
                 {...(creation === undefined ? {} : { onCreate })}
