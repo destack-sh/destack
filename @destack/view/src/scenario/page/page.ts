@@ -32,7 +32,7 @@ import { type Action } from "@destack/object";
 import { Shortcut } from "@destack/locale";
 import { Screen, TestGlobal } from "./screen.ts";
 import { PointerDriver } from "./pointer.ts";
-import { type Frame, renderScenario } from "./frame.ts";
+import { type Frame, frameTheme, frameVariables, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { BARE_SCENARIO, ScenarioAddress } from "./address.ts";
 import { Matrix } from "./matrix.ts";
@@ -201,6 +201,15 @@ export class SyntheticScreen {
         container.append(element);
         const own = scenario.globals === undefined ? undefined : Globals.parse(scenario.globals);
         const globals: Globals = { ...page.globals, ...own };
+
+        // style the page's root in the theme, as a view's document does
+        const root = container.ownerDocument.documentElement;
+        const variables = frameVariables(globals, frameTheme(globals, page.declared.theme));
+        for (const [name, value] of Object.entries(variables)) {
+            root.style.setProperty(name, value);
+        }
+
+        // render the scenario
         const frame = mounted.use(
             renderScenario(
                 element,

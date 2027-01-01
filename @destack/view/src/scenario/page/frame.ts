@@ -144,11 +144,16 @@ export function frameLayout<Of, Step, Observation, Scope, Instance>(
     );
 }
 
-/** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
-export function frameStyle(globals: Globals, shown: Theme): Readonly<Record<string, string>> {
+/** Read the variables of a scenario's theme in the globals' display. */
+export function frameVariables(globals: Globals, shown: Theme): Readonly<Record<string, string>> {
     const { name: _name, ...display } = GlobalsDisplay.parse(globals.theme ?? {});
 
-    return { ...shown.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
+    return shown.variables({ ...DEFAULT_DISPLAY, ...display });
+}
+
+/** Read the custom properties of a scenario's frame: the theme's variables, then its paint. */
+export function frameStyle(globals: Globals, shown: Theme): Readonly<Record<string, string>> {
+    return { ...frameVariables(globals, shown), ...FRAME_PAINT };
 }
 
 /** Read the style of a person's frame: their theme and display, in the globals' appearance. */
