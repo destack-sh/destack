@@ -3268,8 +3268,28 @@ function pressWith(
             display,
         );
     }
-    // draw a box, note, text or frame over a dragged box, or a click's default size
-    else if (tool === "box" || tool === "note" || tool === "text" || tool === "frame") {
+    // pull a note out of what it is about, or place one by a click
+    else if (tool === "note") {
+        const note = canvas.options.newId();
+        let arrow: string | undefined;
+        const ids = () => ({ note, arrow: (arrow ??= canvas.options.newId()) });
+        follow(
+            event,
+            canvas,
+            (point) => canvas.preview(canvas.draftNote(start, canvas.toCanvas(point), ids())),
+            (isMoved, step) => {
+                canvas.finish();
+                if (isMoved) {
+                    canvas.createNote(start, canvas.toCanvas(pointOf(step, view)), ids());
+                } else {
+                    canvas.create({ ...canvas.draft(tool, start), id: note });
+                }
+            },
+            display,
+        );
+    }
+    // draw a box, text or frame over a dragged box, or a click's default size
+    else if (tool === "box" || tool === "text" || tool === "frame") {
         const drawnId = canvas.options.newId();
         const snap = canvas.snapper(new Set());
         const spanned = (screen: CanvasPoint, step: PointerEvent): CanvasBox => {

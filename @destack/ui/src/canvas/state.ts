@@ -168,8 +168,11 @@ const FIT_SHARE = 0.1;
 /** The rounding of a new box's corners in canvas pixels, soft at any size it starts with. */
 const CORNER_RADIUS = 8;
 
-/** The look of a new note until a person picks another, on yellow paper as notes come. */
-const FIRST_NOTE_STYLE: Partial<CanvasStyle> = { color: "yellow", background: "yellow" };
+/** What has a look of its own for new ones: notes, highlights, and every other shape. */
+type CanvasLook = "note" | "highlight" | "shape";
+
+/** The yellow of new notes and highlights, as paper notes and markers come. */
+const YELLOW: Partial<CanvasStyle> = { color: "yellow", background: "yellow" };
 
 /** The size a click gives each kind of new shape, in canvas pixels. */
 const SIZES = {
@@ -178,6 +181,12 @@ const SIZES = {
     text: { width: 240, height: TEXT_SIZES.medium * TEXT_LINE },
     frame: { width: 480, height: 320 },
 } as const;
+
+/** The size of a note dragged from what it is about, three lines that grow with the text. */
+const NOTE_SIZE = { width: 200, height: 72 } as const;
+
+/** The bend of a dragged note's arrow, as a share of its length. */
+const NOTE_BEND = 0.15;
 
 /** The values a frame's size sets. */
 const FrameValues = schema.object({
@@ -661,6 +670,18 @@ export type CanvasHandle =
     | "left"
     | "top-left";
 
+/** Read which look a tool draws in. */
+function lookOf(tool: CanvasTool): CanvasLook {
+    return tool === "note" ? "note" : tool === "highlighter" ? "highlight" : "shape";
+}
+
+/** Read which look a form has. */
+function lookOfForm(form: CanvasForm): CanvasLook {
+    const isHighlight = form.kind === "stroke" && form.pen === "highlighter";
+
+    return form.kind === "note" ? "note" : isHighlight ? "highlight" : "shape";
+}
+
 /** The shapes of a canvas, and what it tells their owner. */
 export interface CanvasOptions {
     /** The shapes, back to front, which may still be on their way. */
@@ -830,10 +851,10 @@ export class CanvasState {
     readonly #setEditing: (editing: string | undefined) => void;
     /** Set the selecting box. */
     readonly #setMarquee: (marquee: CanvasBox | undefined) => void;
-    /** The look of new notes. */
-    readonly #noteStyle: Accessor<CanvasStyle>;
-    /** Change the look of new notes, or of new shapes of the other kinds. */
-    readonly #restyleNew: (change: Partial<CanvasStyle>, isNote: boolean) => void;
+    /** The look of new shapes. */
+    readonly #styles: Accessor<Readonly<Record<CanvasLook, CanvasStyle>>>;
+    /** Change the look of new shapes. */
+    readonly #restyleNew: (change: Partial<CanvasStyle>, look: CanvasLook) => void;
     /** Set the size of the viewport. */
     readonly #setView: (view: CanvasBox) => void;
     /** Set the lines the moved shapes snap to. */
@@ -857,9 +878,12 @@ export class CanvasState {
         const [isDragging, setDragging] = createSignal(false, owned);
         const [isWhole, setWhole] = createSignal(false, owned);
         const [marquee, setMarquee] = createSignal<CanvasBox | undefined>(undefined, owned);
-        const [drawing, setDrawing] = createSignal<CanvasStyle>(FIRST_STYLE, owned);
-        const [note, setNote] = createSignal<CanvasStyle>(
-            { ...FIRST_STYLE, ...FIRST_NOTE_STYLE },
+        const [styles, setStyles] = createSignal<Readonly<Record<CanvasLook, CanvasStyle>>>(
+            {
+                note: { ...FIRST_STYLE, ...YELLOW, fill: "semi" },
+                highlight: { ...FIRST_STYLE, ...YELLOW },
+                shape: FIRST_STYLE,
+            },
             owned,
         );
         const [view, setView] = createSignal<CanvasBox>({ x: 0, y: 0, width: 0, height: 0 }, owned);
@@ -903,10 +927,10 @@ export class CanvasState {
         this.isWhole = isWhole;
         this.#setWhole = (next) => void setWhole(next);
         this.marquee = marquee;
-        this.style = createMemo(() => (this.tool() === "note" ? note() : drawing()), {
+        this.style = createMemo(() => styles()[lookOf(this.tool())], {
             equals: (one, other) => JsonValue.equals(one, other),
         });
-        this.#noteStyle = note;
+        this.#styles = styles;
         this.view = view;
         this.guides = guides;
         this.erasing = erasing;
@@ -1003,8 +1027,8 @@ export class CanvasState {
         };
         this.#setEditing = (next) => void setEditing(next);
         this.#setMarquee = (next) => void setMarquee(next);
-        this.#restyleNew = (change, isNote) =>
-            void (isNote ? setNote : setDrawing)((before) => ({ ...before, ...change }));
+        this.#restyleNew = (change, look) =>
+            void setStyles((before) => ({ ...before, [look]: { ...before[look], ...change } }));
         this.#setView = (next) => void setView(next);
         this.#setGuides = (next) => void setGuides(next);
         this.#setErasing = (next) => void setErasing(next);
@@ -1133,11 +1157,11 @@ export class CanvasState {
                 const shape =
                     lone === undefined || others.length > 0 ? undefined : this.#stored().get(lone);
 
-                return shape && { look: shape.style, isNote: shape.form.kind === "note" };
+                return shape && { style: shape.style, look: lookOfForm(shape.form) };
             },
             (next) => {
                 if (next !== undefined) {
-                    this.#restyleNew(next.look, next.isNote);
+                    this.#restyleNew(next.style, next.look);
                 }
             },
         );
@@ -2559,6 +2583,62 @@ export class CanvasState {
         });
     }
 
+    /** Draft a note dragged from a point to another, with an arrow back to what lies there. */
+    draftNote(
+        from: CanvasPoint,
+        to: CanvasPoint,
+        ids: { readonly note: string; readonly arrow: string },
+    ): readonly CanvasShape[] {
+        // put the middle of the note where the drag ends
+        const { width, height } = NOTE_SIZE;
+        const note = this.draft("note", {
+            x: to.x - width / 2,
+            y: to.y - height / 2,
+            width,
+            height,
+        });
+
+        // point from the note to the shape or the point
+        const origin = this.startAt(from);
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        const arrow: CanvasDraft = {
+            ...origin,
+            rotation: 0,
+            isLocked: false,
+            style: { ...untrack(this.#styles).shape, dash: "solid" },
+            label: "",
+            form: {
+                kind: "arrow",
+                start: { kind: "bound", shape: ids.note, anchor: MIDDLE },
+                end: this.endAt(origin, from, true),
+                bend: Math.round(length * NOTE_BEND),
+                route: "arc",
+                startHead: "none",
+                endHead: "arrow",
+            },
+        };
+
+        return [
+            { ...arrow, id: ids.arrow },
+            { ...note, id: ids.note },
+        ];
+    }
+
+    /** Create a note dragged from a point to another as one change, and write its text. */
+    createNote(
+        from: CanvasPoint,
+        to: CanvasPoint,
+        ids: { readonly note: string; readonly arrow: string },
+    ): void {
+        if (!untrack(() => this.isEditable())) {
+            return;
+        }
+        this.stopFitting();
+        const added = this.draftNote(from, to, ids).map((shape) => CanvasState.#settled(shape));
+        this.#write(CanvasChange.of({ added }));
+        this.edit(ids.note);
+    }
+
     /** Draw a shape like another beside it, joined by an arrow unless both are notes. */
     grow(from: CanvasShape, side: CanvasSide): void {
         // place it a gap away on the side
@@ -2707,13 +2787,12 @@ export class CanvasState {
 
     /** Set the look of the selected shapes, and of new ones. */
     restyle(change: Partial<CanvasStyle>): void {
-        // remember it for new notes, or for new shapes of the other kinds
-        const selected = untrack(this.selection);
-        const isNote =
-            selected.length > 0
-                ? selected.every((id) => untrack(this.byId).get(id)?.form.kind === "note")
-                : untrack(this.tool) === "note";
-        this.#restyleNew(change, isNote);
+        // remember it for new shapes like the selected ones, or like the tool's
+        const forms = untrack(this.selection).flatMap(
+            (id) => untrack(this.byId).get(id)?.form ?? [],
+        );
+        const [look = lookOf(untrack(this.tool)), ...others] = new Set(forms.map(lookOfForm));
+        this.#restyleNew(change, others.length > 0 ? "shape" : look);
 
         // set it on the selected shapes
         this.#previewStyle(change);
@@ -3659,7 +3738,7 @@ export class CanvasState {
             isLocked: false,
             // center a box's text, and start a note's or a text's at the top
             style: {
-                ...untrack(tool === "note" ? this.#noteStyle : this.style),
+                ...untrack(tool === "note" ? () => this.#styles().note : this.style),
                 align: tool === "box" ? "center" : "start",
                 verticalAlign: tool === "box" ? "middle" : "top",
             },
