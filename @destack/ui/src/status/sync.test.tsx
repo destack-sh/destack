@@ -81,15 +81,43 @@ test("show unsaved changes of a starting space", async () => {
         push: { waiting: { [REFUSED]: 1 }, refusals: [], failing: null },
     });
 
-    await expect
-        .poll(shown)
-        .toEqual([{ text: "1 change not saved yet", icon: "cloud-off", tone: "warning" }]);
+    await expect.poll(shown).toEqual([
+        {
+            text: "Starting",
+            progress: "indeterminate",
+            rows: [{ text: "1 change to sync", icon: "refresh-cw" }],
+        },
+    ]);
 });
 
 test("show a starting space", async () => {
     const { shown } = await renderStatuses({ connection: ObjectConnectionState.offline(STARTING) });
 
-    await expect.poll(shown).toEqual([{ text: "Starting", progress: "indeterminate" }]);
+    await expect.poll(shown).toEqual([
+        {
+            text: "Starting",
+            progress: "indeterminate",
+            rows: [{ text: "Everything synced", icon: "check", tone: "success" }],
+        },
+    ]);
+});
+
+test("show a lost connection", async () => {
+    // lose the connection with nothing to send
+    const { shown } = await renderStatuses({
+        connection: ObjectConnectionState.offline(
+            CallError.http("SERVICE_UNAVAILABLE", { message: "notes are unavailable" }),
+        ),
+    });
+
+    await expect.poll(shown).toEqual([
+        {
+            text: "Offline",
+            icon: "cloud-off",
+            tone: "warning",
+            rows: [{ text: "Everything synced", icon: "check", tone: "success" }],
+        },
+    ]);
 });
 
 test("offer a reload after the device failed", async () => {

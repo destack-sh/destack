@@ -3133,6 +3133,12 @@
             "locations": ["src/toast/toast.tsx"],
             "translation": "{$others} weitere"
         },
+        "244fx3zh3mh6s": {
+            "source": "Everything synced",
+            "context": "label",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Alles synchronisiert"
+        },
         "249n8oj8g2561": {
             "source": "shelf",
             "context": "label",
@@ -3535,6 +3541,11 @@
             "locations": ["src/value-field/period.tsx"],
             "translation": "Zeitzone am Ende"
         },
+        "29e2atswovs3m": {
+            "source": "This was deleted. This device stores your change.",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Das wurde gelöscht. Deine Änderung ist auf diesem Gerät gespeichert."
+        },
         "29h7fxdlm1n06": {
             "source": [
                 ".input {$count :number}",
@@ -3854,6 +3865,16 @@
             "context": "title",
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Allgemeiner Zugriff"
+        },
+        "2cgzi1h70mkv2": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change to sync}}",
+                "* {{{$p0} changes to sync}}"
+            ],
+            "locations": ["src/status/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Änderung zu synchronisieren}} * {{{$p0} Änderungen zu synchronisieren}}"
         },
         "2cjjso1cpg58l": {
             "source": "{$count}+ results",
@@ -5039,11 +5060,6 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Der Rand, über dem sie stehen."
         },
-        "2q30jojaflfmk": {
-            "source": "This was deleted. This device keeps your change.",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Das wurde gelöscht. Dieses Gerät behält deine Änderung."
-        },
         "2q5uuyuf49v5z": {
             "source": "Whether the conditions sit beside each other, or below with how they combine before each.",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -6003,6 +6019,16 @@
             "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Änderung nicht gespeichert}} * {{{$p0} Änderungen nicht gespeichert}}"
         },
+        "32kt019di7w42": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} change not synced yet}}",
+                "* {{{$p0} changes not synced yet}}"
+            ],
+            "locations": ["src/status/sync.tsx"],
+            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Änderung noch nicht synchronisiert}} * {{{$p0} Änderungen noch nicht synchronisiert}}"
+        },
         "32p05dhrjxazt": {
             "source": "Remove quote",
             "context": "action",
@@ -6436,11 +6462,6 @@
             "context": "action",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Vorherige Folie"
-        },
-        "383p3u5jhhj7v": {
-            "source": "Could not save this yet. This device keeps your change.",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Das konnte noch nicht gespeichert werden. Dieses Gerät behält deine Änderung."
         },
         "389a9yhch8eqm": {
             "source": "Viewing",
@@ -9060,16 +9081,6 @@
             "locations": ["src/item/item.tsx"],
             "translation": "Ein Symbol auf einer gedämpften Kachel."
         },
-        "ax40317svu26": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} change not saved yet}}",
-                "* {{{$p0} changes not saved yet}}"
-            ],
-            "locations": ["src/status/sync.tsx"],
-            "translation": ".input {$p0 :number} .match $p0 one {{{$p0} Änderung noch nicht gespeichert}} * {{{$p0} Änderungen noch nicht gespeichert}}"
-        },
         "ay56bf8ka9ts": {
             "source": "text",
             "context": "label",
@@ -10701,6 +10712,11 @@
             "context": "action",
             "locations": ["src/canvas/comment.tsx"],
             "translation": "{$count} anzeigen"
+        },
+        "ubeewkpg2vdh": {
+            "source": "Could not sync this yet. This device stores your change.",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Das konnte noch nicht synchronisiert werden. Deine Änderung ist auf diesem Gerät gespeichert."
         },
         "uclgyt7q9rmj": {
             "source": "red",

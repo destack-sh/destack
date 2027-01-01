@@ -178,11 +178,26 @@ export function SyncStatus(): JSX.Element {
             change,
             locale().render(
                 ViewState.of(change.error) === "not-found"
-                    ? t`This was deleted. This device keeps your change.`
-                    : t`Could not save this yet. This device keeps your change.`,
+                    ? t`This was deleted. This device stores your change.`
+                    : t`Could not sync this yet. This device stores your change.`,
             ),
             { isDiscardable: !Failure.isTransient(change.error) },
         );
+
+    // count the changes to sync
+    const waitingRow = (count: number): StatusRow =>
+        count === 0
+            ? {
+                  text: locale().render(t.context("label")`Everything synced`),
+                  icon: "check",
+                  tone: "success",
+              }
+            : {
+                  text: locale().render(
+                      t`${plural(count, { one: "# change to sync", other: "# changes to sync" })}`,
+                  ),
+                  icon: "refresh-cw",
+              };
 
     // describe what asks for the person, and nothing of a calm sync
     const describe = (): StatusContent | undefined => {
@@ -210,7 +225,7 @@ export function SyncStatus(): JSX.Element {
         else if (state.push.failing !== null && connection !== "offline") {
             return {
                 text: locale().render(
-                    t`${plural(Math.max(count, 1), { one: "# change not saved yet", other: "# changes not saved yet" })}`,
+                    t`${plural(Math.max(count, 1), { one: "# change not synced yet", other: "# changes not synced yet" })}`,
                 ),
                 icon: "triangle-exclamation-point",
                 tone: "warning",
@@ -257,16 +272,6 @@ export function SyncStatus(): JSX.Element {
                 ],
             };
         }
-        // offline, with changes waiting to sync
-        else if (connection === "offline" && count > 0) {
-            return {
-                text: locale().render(
-                    t`${plural(count, { one: "# change not saved yet", other: "# changes not saved yet" })}`,
-                ),
-                icon: "cloud-off",
-                tone: "warning",
-            };
-        }
         // starting, which ends by itself
         else if (
             state.connection.status === "offline" &&
@@ -275,6 +280,7 @@ export function SyncStatus(): JSX.Element {
             return {
                 text: locale().render(ViewState.describe("starting").title),
                 progress: "indeterminate",
+                rows: [waitingRow(count)],
             };
         }
         // offline
@@ -283,6 +289,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(t.context("label")`Offline`),
                 icon: "cloud-off",
                 tone: "warning",
+                rows: [waitingRow(count)],
             };
         }
         // out of date, with the cause
@@ -310,6 +317,7 @@ export function SyncStatus(): JSX.Element {
             return {
                 text: locale().render(t.context("label")`Connecting`),
                 progress: "indeterminate",
+                rows: [waitingRow(count)],
             };
         }
         // syncing or synced

@@ -29,12 +29,13 @@ export const syncEditOffline = defineScenario({
     when: [
         ...WIKI_CALLS,
         { isolate: "device" },
-        { click: { role: "button", name: "Rename Deploys" } },
+        {
+            click: { role: "button", name: "Rename Deploys" },
+            then: [{ count: { text: "Rename Deploys!" }, is: 1 }],
+        },
+        { click: { role: "button", name: "Offline" } },
     ],
-    then: [
-        { count: { text: "Rename Deploys!" }, is: 1 },
-        { count: { role: "button", name: "1 change not saved yet" }, is: 1 },
-    ],
+    then: [{ count: { text: "1 change to sync" }, is: 1 }],
 });
 
 /** A rename made offline of a note deleted meanwhile, refused once the device is back. */

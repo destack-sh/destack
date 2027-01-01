@@ -82,12 +82,12 @@ export const statusFailing = defineScenario({
     render: () => (
         <Panel
             content={{
-                text: "3 changes not saved yet",
+                text: "3 changes not synced yet",
                 tone: "warning",
                 rows: [
                     {
                         text: "Could not rename page",
-                        detail: "Could not save this yet. This device keeps your change.",
+                        detail: "Could not sync this yet. This device stores your change.",
                         actions: [
                             { title: "Try again", action: retryChange.reference },
                             {
