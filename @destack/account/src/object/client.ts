@@ -14,6 +14,7 @@ import type { ObjectStore } from "@destack/object/server";
 import { RequestId, Scope } from "@destack/sync";
 import {
     defineObject,
+    definePlaceKey,
     EVERY_SCOPE,
     field,
     type MethodCall,
@@ -49,6 +50,13 @@ const MANAGERS = through("account", "manage");
 
 /** The most permissions a token's grant gives, 32 of 150 bytes below 8 KiB headers. */
 const MAX_PERMISSIONS = 32;
+
+/** The client of the device a person is at, in the place of their presence. */
+export const devicePlace = definePlaceKey({
+    name: "device",
+    schema: schema.identifier("client"),
+    isShared: true,
+});
 
 /** A browser profile a machine registers for the person signed in on it. */
 export const ClientRegistration = schema.object({
