@@ -105,9 +105,13 @@ export class DeviceCatalog {
         // refuse a scope's types that count a type without a description
         const catalog = new DeviceCatalog(pool, database, instruments);
         for (const [scope, declared] of scopes) {
+            if (invalid.has(scope)) {
+                continue;
+            }
             const types = declared.flatMap(({ key }) => pool.objects.get(key) ?? []);
-            const [missing] = catalog.#references(types).missing;
-            if (missing !== undefined && !invalid.has(scope)) {
+            const counted = types.filter((type) => RelationGraph.counted(type).length > 0);
+            const [missing] = counted.length === 0 ? [] : catalog.#references(counted).missing;
+            if (missing !== undefined) {
                 invalid.set(
                     scope,
                     ObjectError.of(
