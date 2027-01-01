@@ -57,6 +57,21 @@ export class SimulatedStorage implements Storage {
         return cache;
     }
 
+    /** List the names of the caches. */
+    async cacheNames(): Promise<readonly string[]> {
+        return [...this.#caches.keys()];
+    }
+
+    /** Delete a cache, answering whether there was one. */
+    async deleteCache(name: string): Promise<boolean> {
+        return this.#caches.delete(name);
+    }
+
+    /** Count the bytes of the caches. */
+    async usage(): Promise<number> {
+        return [...this.#caches.values()].reduce((total, { size }) => total + size, 0);
+    }
+
     /** Persist the storage, at once or once the person answers the browser's prompt. */
     async persist(): Promise<boolean> {
         this.isPersisted =

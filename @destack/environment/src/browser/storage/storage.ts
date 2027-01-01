@@ -28,9 +28,18 @@ export interface Storage {
     readonly session: StorageArea;
     /** Open one of the origin's caches of responses, which its pages and workers share. */
     readonly cache: (name: string) => Promise<ResponseCache>;
+    /** List the names of the origin's caches. */
+    readonly cacheNames: () => Promise<readonly string[]>;
+    /** Delete one of the origin's caches, answering whether there was one. */
+    readonly deleteCache: (name: string) => Promise<boolean>;
+    /** Estimate how many bytes the origin stores. */
+    readonly usage: () => Promise<number>;
     /** Ask the browser to keep the origin's storage under pressure, answering whether it will. */
     readonly persist: () => Promise<boolean>;
 }
+
+/** The most bytes Chromium lists of a cache (kMaxQueryCacheResultBytes). */
+const LIST_BYTES = 10 * 1024 * 1024;
 
 /** Key-value storages. */
 export const Storage: { readonly system: Storage } = {
@@ -47,6 +56,9 @@ export const Storage: { readonly system: Storage } = {
             removeItem: (key) => sessionStorage.removeItem(key),
         },
         cache: (name) => caches.open(name),
+        cacheNames: () => caches.keys(),
+        deleteCache: (name) => caches.delete(name),
+        usage: async () => (await navigator.storage.estimate()).usage ?? 0,
         persist: () => navigator.storage.persist(),
     },
 };
@@ -76,6 +88,13 @@ export class MemoryStorageArea implements StorageArea {
 export class MemoryResponseCache implements ResponseCache {
     /** The responses by address, oldest first. */
     readonly #responses = new Map<string, Response>();
+    /** The size of each body, by address. */
+    readonly #sizes = new Map<string, number>();
+
+    /** How many bytes the bodies have. */
+    get size(): number {
+        return [...this.#sizes.values()].reduce((total, size) => total + size, 0);
+    }
 
     /** Read the response at an address, undefined without one. */
     async match(address: string): Promise<Response | undefined> {
@@ -88,15 +107,23 @@ export class MemoryResponseCache implements ResponseCache {
         const body = await response.blob();
         this.#responses.delete(address);
         this.#responses.set(address, new Response(body, { headers: response.headers }));
+        this.#sizes.set(address, body.size);
     }
 
     /** Remove the response at an address, answering whether there was one. */
     async delete(address: string): Promise<boolean> {
+        this.#sizes.delete(address);
+
         return this.#responses.delete(address);
     }
 
-    /** List the addresses, oldest first. */
+    /** List the addresses, oldest first, refusing a long list as Chromium does. */
     async keys(): Promise<readonly { readonly url: string }[]> {
-        return [...this.#responses.keys()].map((url) => ({ url }));
+        const urls = [...this.#responses.keys()];
+        if (urls.reduce((total, url) => total + url.length, 0) > LIST_BYTES) {
+            throw new DOMException("Operation too large.", "AbortError");
+        }
+
+        return urls.map((url) => ({ url }));
     }
 }
