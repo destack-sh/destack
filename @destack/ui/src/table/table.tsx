@@ -35,6 +35,7 @@ const styles = style.create({
         borderBottomColor: color.border,
         backgroundColor: {
             default: "transparent",
+            ":is([data-drop-over])": color.hover,
             ":hover": {
                 default: null,
                 [media.hover]: `color-mix(in oklab, ${color.muted} 50%, transparent)`,

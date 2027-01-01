@@ -314,6 +314,7 @@ function OverlayTools(
             return {
                 objects: [],
                 content: { [CANVAS_MEDIA_TYPE]: JSON.stringify({ shapes }) },
+                name: null,
             };
         }
 
@@ -326,6 +327,7 @@ function OverlayTools(
         return {
             objects: [],
             content: { [CANVAS_MEDIA_TYPE]: JSON.stringify(clip), [PICTURE_TYPE]: content },
+            name: null,
         };
     };
 

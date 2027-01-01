@@ -2371,7 +2371,7 @@
         },
         "1su1hfp6g2yeh": {
             "source": "{$objects} copied",
-            "locations": ["src/object-layout/display.tsx"],
+            "locations": ["src/object-layout/transfer.ts"],
             "translation": "Copia eseguita: {$objects}"
         },
         "1sx472nvbig5a": {
@@ -5617,6 +5617,11 @@
             "context": "label",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animazione {$p0}"
+        },
+        "2vnjbsk5vcgj": {
+            "source": "Attached to {$object}",
+            "locations": ["src/object-layout/transfer.ts"],
+            "translation": "Allegato a {$object}"
         },
         "2vo79zx2c88qt": {
             "source": "Euro",
@@ -10335,6 +10340,11 @@
             "context": "option",
             "locations": ["src/file-item/limits.ts"],
             "translation": "video"
+        },
+        "ns6887jq1mr4": {
+            "source": "Linked to {$object}",
+            "locations": ["src/object-layout/transfer.ts"],
+            "translation": "Collegato a {$object}"
         },
         "ntuxgvz9r5k8": {
             "source": "Copied",

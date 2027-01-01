@@ -148,7 +148,11 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         borderRadius: radius[2],
-        backgroundColor: { default: null, ":is([data-menu-open])": color.hover },
+        backgroundColor: {
+            default: null,
+            ":is([data-menu-open])": color.hover,
+            ":is([data-drop-over])": color.hover,
+        },
         cursor: "default",
     },
     square: {
