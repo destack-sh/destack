@@ -313,6 +313,24 @@ export const CanvasClip = Object.assign(canvasClip, {
         }));
     },
 
+    /** Draw objects as cards, in rows. */
+    cards(objects: readonly ObjectReference[]): readonly CanvasShape[] {
+        const sizes = objects.map(() => EMBED_CARD);
+        const boxes = CanvasBox.rows(sizes, { x: 0, y: 0 });
+
+        return boxes.map(({ x, y, width, height }, index) => ({
+            id: String(index),
+            parent: null,
+            x,
+            y,
+            rotation: 0,
+            isLocked: false,
+            style: FIRST_STYLE,
+            label: "",
+            form: CanvasForm.parse({ kind: "embed", width, height, object: objects[index] }),
+        }));
+    },
+
     /** Draw a picture's object behind shapes, where an eraser or a drag leaves it in place. */
     backdrop(id: string, object: ObjectReference, box: CanvasBox): CanvasShape {
         const { x, y, width, height } = box;
