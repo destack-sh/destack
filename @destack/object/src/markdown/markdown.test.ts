@@ -1,13 +1,7 @@
 import { canonicalize, type JsonValue, nth } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Subject } from "@destack/sync";
-import {
-    RICH_TEXT,
-    TEXT_DEPTH,
-    type TextBlock,
-    TextSchema,
-    type TextSpan,
-} from "../sequence/index.ts";
+import { RICH_TEXT, TEXT_DEPTH, type TextBlock, TextSchema, TextSpan } from "../sequence/index.ts";
 import { Embed, Markdown, MarkdownParser, Mention } from "./index.ts";
 import { CALLOUT_KINDS, CALLOUTS } from "./dialect.ts";
 import { Writer } from "./writer.ts";
@@ -938,6 +932,24 @@ test("read brackets in time that grows with their number", () => {
     const text = "[".repeat(20_000);
 
     expect(outlineOf(Markdown.parse(text))).toEqual([paragraph({ text })]);
+});
+
+test("write plain text", () => {
+    // draw text of the characters that Markdown reads as more than themselves
+    const random = new Random(2);
+    const characters = "#*_`[]()<>&$~!|\\:.@-+=1a \n".split("");
+    const changed = Array.from({ length: 500 }, () =>
+        Array.from({ length: 24 }, () => characters[random.below(characters.length)])
+            .join("")
+            .replace(/[ \n]*\n[ \n]*/gu, "\n")
+            .trim(),
+    ).filter((written) => {
+        const read = Markdown.parse(Markdown.plain(written));
+
+        return read.length > 1 || TextSpan.plain(read[0]?.spans ?? []) !== written;
+    });
+
+    expect(changed).toEqual([]);
 });
 
 test("roundtrip prices beside formulas", () => {

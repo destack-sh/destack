@@ -87,6 +87,19 @@ export const Markdown = {
         return new BlockWriter(label, form).lines(blocks).join("\n");
     },
 
+    /** Write plain text as Markdown that shows the same characters. */
+    plain(text: string): string {
+        const paragraphs = text.split(/\n{2,}/u).map((each, index) => ({
+            key: String(index),
+            type: "paragraph",
+            value: null,
+            spans: [{ text: each }],
+            blocks: [],
+        }));
+
+        return Markdown.stringify(paragraphs);
+    },
+
     /** Write spans as one line of Markdown, mentions in a form. */
     inline(
         spans: readonly TextSpan[],
