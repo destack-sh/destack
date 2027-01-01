@@ -9,8 +9,8 @@ import {
     schema,
 } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { TABLE } from "@destack/db";
-import { type BlobStore, BlobUpload, type Transaction } from "@destack/db/database";
+import { BlobUpload, TABLE } from "@destack/db";
+import type { BlobStore, Transaction } from "@destack/db/database";
 import { Pipe } from "@destack/environment";
 import { ObjectError } from "../error/index.ts";
 import type { ObjectStore } from "../server/store.ts";

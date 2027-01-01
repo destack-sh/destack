@@ -9,18 +9,10 @@ import { columnDigests } from "../query/statement.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { readBlobStates } from "../migration/state.ts";
 import type { BlobEntry, BlobPlacement, BlobStorage, ContentStore } from "@destack/resource";
-import {
-    canonicalize,
-    Digest,
-    type DigestCrypto,
-    type JsonValue,
-    nth,
-    Ordinal,
-    present,
-    schema,
-} from "@destack/schema";
+import { Digest, type JsonValue, nth, Ordinal, present, schema } from "@destack/schema";
 import type { Controller } from "../control/control.ts";
 import { blobPackTable, blobTable } from "./table.ts";
+import { BlobUpload, chunks } from "./upload.ts";
 import { Now } from "../query/now.ts";
 
 /** How long a store leases what it writes for a row to reference, by default: half an hour. */
@@ -88,31 +80,6 @@ export interface BlobLease {
     /** Whether the blobs' packs lock until then, refusing any deletion before. */
     readonly isLocked: boolean;
 }
-
-/** A blob to store: its digest, its size, and how to read its bytes once the store lacks it. */
-export interface BlobUpload {
-    /** The blob's digest. */
-    readonly digest: Digest;
-    /** Its size in bytes. */
-    readonly size: number;
-    /** Read its bytes. */
-    readonly open: () => Promise<AsyncIterable<Uint8Array>>;
-}
-
-/** How blobs to store are made. */
-export const BlobUpload = {
-    /** Take some bytes as an upload. */
-    async bytes(bytes: Uint8Array<ArrayBuffer>, crypto: DigestCrypto): Promise<BlobUpload> {
-        const digest = await Digest.of(bytes, crypto);
-
-        return { digest, size: bytes.byteLength, open: async () => chunks(bytes) };
-    },
-
-    /** Take a JSON value's canonical form as an upload, as `BlobStore.writeJson` stores it. */
-    json(value: JsonValue, crypto: DigestCrypto): Promise<BlobUpload> {
-        return BlobUpload.bytes(new TextEncoder().encode(canonicalize(value)), crypto);
-    },
-};
 
 /** A partition's blobs in packs, each alive while a row's blob column or a lease references it. */
 export class BlobStore<Storage extends BlobStorage = BlobStorage> implements ContentStore {
@@ -1133,9 +1100,4 @@ export async function gathered(body: AsyncIterable<Uint8Array>): Promise<Uint8Ar
     const parts = await Array.fromAsync(body);
 
     return new Blob(parts.map((part) => new Uint8Array(part))).bytes();
-}
-
-/** Read some bytes as one chunk. */
-async function* chunks(bytes: Uint8Array): AsyncIterable<Uint8Array> {
-    yield bytes;
 }

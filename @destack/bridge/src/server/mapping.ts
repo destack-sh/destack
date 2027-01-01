@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import type { BlobUpload } from "@destack/db/database";
+import type { BlobUpload } from "@destack/db";
 import { Chunk, ObjectFile, type ObjectType, TextSpan } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import type { DeclarationReference } from "@destack/package/declare";

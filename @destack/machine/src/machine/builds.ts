@@ -8,7 +8,7 @@ import {
     RemoteBuildStore,
 } from "@destack/build/store";
 import type * as packageRuntime from "@destack/package/runtime";
-import type { BlobUpload } from "@destack/db/database";
+import type { BlobUpload } from "@destack/db";
 import type { TelemetryScope } from "@destack/telemetry";
 import { Account } from "@destack/account/object";
 import type { Directory, Session } from "@destack/account/client";
