@@ -209,7 +209,7 @@ export class Inbox {
     unread(
         filter: {
             readonly space?: string;
-            readonly appId?: string;
+            readonly packageId?: string;
             readonly levels?: readonly InterruptionLevel[];
             readonly isMuted?: (occurrence: Notice) => boolean;
         } = {},
@@ -218,7 +218,8 @@ export class Inbox {
             (entry) =>
                 entry.isUnread &&
                 (filter.space === undefined || entry.notice.scope === filter.space) &&
-                (filter.appId === undefined || entry.notice.host.packageId === filter.appId) &&
+                (filter.packageId === undefined ||
+                    entry.notice.host.packageId === filter.packageId) &&
                 (filter.levels === undefined ||
                     filter.levels.includes(entry.notice.interruption)) &&
                 filter.isMuted?.(entry.notice) !== true,

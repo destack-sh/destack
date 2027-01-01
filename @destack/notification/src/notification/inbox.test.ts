@@ -101,6 +101,25 @@ test("wait for the person on a state with a request or an action", () => {
     expect(entries.map((entry) => entry.isActionable)).toEqual([true, true, false, false, false]);
 });
 
+test("count the unread lines of one package", () => {
+    // tell of a page, and of an object of another package
+    const page = { packageId: PACKAGE, type: "page", scope: SPACE, id: "page-1" };
+    const other = {
+        ...page,
+        packageId: PackageId.parse("package-01a0d462-1b26-7401-be27-6258e0a32141"),
+    };
+    const inbox = new Inbox(
+        [
+            inboxRow({ name: "comment", host: page, occurredAt: 1 }),
+            inboxRow({ name: "assigned", host: other, occurredAt: 2 }, "2"),
+        ],
+        [],
+        0,
+    );
+
+    expect([inbox.unread(), inbox.unread({ packageId: PACKAGE })]).toEqual([2, 1]);
+});
+
 test("list a line by object, and one for each that waits for the person", () => {
     // tell a page of its comments and reaction, a task of its assignment and two states
     const page = { packageId: PACKAGE, type: "page", scope: SPACE, id: "page-1" };
