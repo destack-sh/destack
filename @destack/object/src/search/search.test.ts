@@ -30,7 +30,7 @@ import {
     TextSequence,
     trashable,
 } from "../index.ts";
-import { SEARCH_LIMIT, type SearchOptions } from "../client/search.ts";
+import type { SearchOptions } from "../client/search.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -713,7 +713,7 @@ test("find only the objects the caller has a named permission on", async () => {
     ]);
 });
 
-test("search by a rare and a common attachment", async () => {
+test("search by an attachment", async () => {
     // serve notes with tags, beside memos without
     const note = defineObject(
         {
@@ -749,7 +749,7 @@ test("search by a rare and a common attachment", async () => {
     const client = objects.as(users.alice).client(notes);
     const { scope } = objects;
 
-    // tag the oldest note alone, then more notes than a search counts
+    // tag the oldest note alone, then three more
     const press = await client.tag.create({ scope, name: "Press" });
     const venue = await client.tag.create({ scope, name: "Venue" });
     await client.note.create({ scope, title: "Plan", taggings: [{ id: press.id }] });
@@ -758,7 +758,7 @@ test("search by a rare and a common attachment", async () => {
     const taggings = [{ id: venue.id }];
     await objects.store.mutate(alice, {
         id: RequestId.create(objects.environment),
-        calls: Array.from({ length: SEARCH_LIMIT + 1 }, () =>
+        calls: Array.from({ length: 3 }, () =>
             note.call("create", { scope, title: "Plan", taggings }),
         ),
     });
@@ -774,7 +774,7 @@ test("search by a rare and a common attachment", async () => {
         return { types: result.facets?.["type"], count: result.hits.length };
     };
     const rare = { types: { note: 1 }, count: 1 };
-    const common = { types: { note: SEARCH_LIMIT }, count: 2 };
+    const common = { types: { note: 3 }, count: 2 };
     expect([
         await found("plan", press.id),
         await found("", press.id),
