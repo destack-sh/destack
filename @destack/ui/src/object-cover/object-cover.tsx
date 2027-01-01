@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { Hue, type SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { color, radius, shadow, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     CoverCaptureContext,
     For,
@@ -61,8 +61,6 @@ const styles = style.create({
         boxSizing: "border-box",
         inlineSize: "100%",
         blockSize: "100%",
-        paddingBlockStart: space[4],
-        paddingInline: space[4],
         overflow: "hidden",
         pointerEvents: "none",
         [icons.size]: space[4],
@@ -72,17 +70,14 @@ const styles = style.create({
     waiting: {
         backgroundColor: color.muted,
     },
-    ground: (tint: string) => ({
-        backgroundColor: tint,
-    }),
     // show what it is in the middle where it has nothing else to show
     mark: (tone: string) => ({
         [icons.size]: space[8],
         placeItems: "center",
-        padding: 0,
+        backgroundColor: color.muted,
         color: tone,
     }),
-    // stand a sheet of paper on the lower edge
+    // fade what does not fit out at the lower edge
     sheet: {
         display: "flex",
         flexDirection: "column",
@@ -92,9 +87,7 @@ const styles = style.create({
         overflow: "hidden",
         backgroundColor: color.card,
         color: color.foreground,
-        borderStartStartRadius: radius[3],
-        borderStartEndRadius: radius[3],
-        boxShadow: shadow.raised,
+        maskImage: `linear-gradient(to top, transparent, black ${space[8]})`,
     },
     // set what matters most on one line, ruled off
     header: {
@@ -104,7 +97,7 @@ const styles = style.create({
         gap: space[2],
         flexShrink: 0,
         paddingBlock: space[2],
-        paddingInline: space[3],
+        paddingInline: space[4],
         borderBlockEndWidth: stroke.border,
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
@@ -120,8 +113,8 @@ const styles = style.create({
         display: { default: "flex", ":empty": "none" },
         flexDirection: "column",
         gap: space[2],
-        paddingBlockStart: space[2],
-        paddingInline: space[3],
+        paddingBlockStart: { default: space[4], ":not(:first-child)": space[2] },
+        paddingInline: space[4],
     },
     fact: {
         display: "flex",
@@ -266,14 +259,14 @@ function ObjectCoverMark(properties: {
         <span
             data-slot="object-cover"
             aria-hidden="true"
-            {...style.attrs(styles.cover, styles.ground(shades().tint), styles.mark(shades().text))}
+            {...style.attrs(styles.cover, styles.mark(shades().text))}
         >
             {properties.children}
         </span>
     );
 }
 
-/** Render a sheet with an object's state, person and contents on its color, else its icon. */
+/** Render an object's state, person and contents, else its icon. */
 function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
     // read when it takes place within a day
     const locale = useLocale();
@@ -325,6 +318,12 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
     const person = () =>
         facts().find((name) => properties.object.type.valueType(name).kind === "person");
     const date = () => facts().find((name) => name === properties.object.type.timed?.property);
+    const isHeaded = () =>
+        LookupObject.isPerson(properties.object) ||
+        event() !== undefined ||
+        Presentation.progress(properties.object.type.presentation, properties.object.row) !==
+            undefined ||
+        [state(), person(), date()].some((name) => name !== undefined);
     const others = () =>
         facts().filter((name) => name !== state() && name !== person() && name !== date());
     const fields = () => (
@@ -369,32 +368,33 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
 
     return (
         <Show when={isTold()} fallback={mark()}>
-            <span
-                data-slot="object-cover"
-                aria-hidden="true"
-                {...style.attrs(styles.cover, styles.ground(swatches[colors.ground()].tint))}
-            >
+            <span data-slot="object-cover" aria-hidden="true" {...style.attrs(styles.cover)}>
                 <span {...style.attrs(text.sm, styles.sheet)}>
                     {/* State, date and person */}
-                    <span {...style.attrs(styles.header)}>
-                        <ObjectCoverLead
-                            object={properties.object}
-                            occurrence={event()}
-                            state={state()}
-                        />
-                        <span {...style.attrs(styles.fact, styles.end)}>
-                            <Show when={event() === undefined ? date() : undefined}>
-                                {(name) => (
-                                    <ObjectCoverValue object={properties.object} name={name()} />
-                                )}
-                            </Show>
-                            <Show when={person()}>
-                                {(name) => (
-                                    <ObjectCoverFace object={properties.object} name={name()} />
-                                )}
-                            </Show>
+                    <Show when={isHeaded()}>
+                        <span {...style.attrs(styles.header)}>
+                            <ObjectCoverLead
+                                object={properties.object}
+                                occurrence={event()}
+                                state={state()}
+                            />
+                            <span {...style.attrs(styles.fact, styles.end)}>
+                                <Show when={event() === undefined ? date() : undefined}>
+                                    {(name) => (
+                                        <ObjectCoverValue
+                                            object={properties.object}
+                                            name={name()}
+                                        />
+                                    )}
+                                </Show>
+                                <Show when={person()}>
+                                    {(name) => (
+                                        <ObjectCoverFace object={properties.object} name={name()} />
+                                    )}
+                                </Show>
+                            </span>
                         </span>
-                    </span>
+                    </Show>
 
                     {/* Hours, else text and the other fields */}
                     <Show

@@ -65,13 +65,19 @@ const DAY = 24 * 60 * 60 * 1000;
 /** The lines of an object's description its card shows at most. */
 const DESCRIPTION_LINES = 4;
 
+/** A card with a cover, or whose picture is drawn. */
+const COVERED =
+    ":has([data-slot=object-card-cover], [data-slot=object-card-picture] [data-slot=object-picture])";
+
 /** The styles of an object's card. */
 const styles = style.create({
     // reach the layer's edges, then keep the same room on every side
     card: {
         display: "flex",
         flexDirection: "column",
+        flexGrow: 1,
         minInlineSize: 0,
+        minBlockSize: 0,
         marginBlockStart: `calc(-1 * ${inset.top})`,
         marginBlockEnd: `calc(-1 * ${inset.size})`,
         marginInline: `calc(-1 * ${inset.size})`,
@@ -79,7 +85,8 @@ const styles = style.create({
     },
     // skip an unreadable object
     link: {
-        display: { default: "block", ":empty": "none" },
+        display: { default: "flex", ":empty": "none" },
+        flexDirection: "column",
         minInlineSize: 0,
         overflow: "hidden",
         borderRadius: radius[4],
@@ -96,9 +103,11 @@ const styles = style.create({
     waiting: {
         aspectRatio: "3 / 2",
     },
-    // fill the top edge to edge, in the shape apps draw covers in
+    // fill the top edge to edge, in the shape apps draw covers in, less high in a low card
     cover: {
         aspectRatio: "3 / 2",
+        flexShrink: 1,
+        minBlockSize: 0,
         minInlineSize: 0,
         marginBlockStart: `calc(-1 * ${space[4]})`,
         marginBlockEnd: space[3],
@@ -120,6 +129,7 @@ const styles = style.create({
     },
     header: {
         display: "flex",
+        flexShrink: 0,
         alignItems: "center",
         gap: space[2],
         minInlineSize: 0,
@@ -146,9 +156,22 @@ const styles = style.create({
         minInlineSize: 0,
     },
     title: {
+        display: {
+            default: "block",
+            [style.when.ancestor(COVERED, cardMarker)]: "flex",
+        },
+        alignItems: "center",
+        gap: space[2],
         minInlineSize: 0,
         fontWeight: weight.semibold,
         color: color.foreground,
+    },
+    // write the title on one line below a picture, so every picture is as high
+    words: {
+        minInlineSize: 0,
+        overflow: { default: null, [style.when.ancestor(COVERED, cardMarker)]: "hidden" },
+        textOverflow: "ellipsis",
+        whiteSpace: { default: null, [style.when.ancestor(COVERED, cardMarker)]: "nowrap" },
     },
     line: {
         display: "flex",
@@ -157,6 +180,19 @@ const styles = style.create({
         minInlineSize: 0,
         color: color.mutedForeground,
         whiteSpace: "nowrap",
+    },
+    // stand before the title below a picture, where the tile is left out
+    mark: {
+        display: {
+            default: "none",
+            [style.when.ancestor(COVERED, cardMarker)]: "inline-grid",
+        },
+        placeItems: "center",
+        flexShrink: 0,
+        inlineSize: space[5],
+        blockSize: space[5],
+        borderRadius: radius[2],
+        [icons.size]: space[3],
     },
     // cut the first fact short before the time
     first: {
@@ -186,10 +222,7 @@ const styles = style.create({
     tile: {
         display: {
             default: "grid",
-            [style.when.ancestor(
-                ":has(:is([data-slot=object-card-cover], [data-slot=object-card-picture]) :is([data-slot=object-picture], [data-slot=object-cover]))",
-                cardMarker,
-            )]: "none",
+            [style.when.ancestor(COVERED, cardMarker)]: "none",
         },
         placeItems: "center",
         alignContent: "center",
@@ -200,7 +233,7 @@ const styles = style.create({
         borderRadius: radius[3],
         [icons.size]: icon.lg,
     },
-    tint: (tint: string, ink: string) => ({ backgroundColor: tint, color: ink }),
+    fill: (solid: string, label: string) => ({ backgroundColor: solid, color: label }),
     // set the month over the day, as a tear-off calendar does
     month: {
         fontWeight: weight.semibold,
@@ -300,7 +333,7 @@ export function ObjectCard(properties: ObjectCardProperties): JSX.Element {
                             object,
                             appearance: () =>
                                 appearance() ?? ObjectAppearance.absent("missing", locale()),
-                            color: colors.own,
+                            color: colors.ground,
                             occurrence,
                             first: () =>
                                 occurrence() === undefined
@@ -385,6 +418,8 @@ export function ObjectCardHeader(properties: ObjectCardHeaderProperties): JSX.El
 
 /** The properties of an object card's title. */
 export interface ObjectCardTitleProperties {
+    /** The styles of the title, applied after its own. */
+    readonly xstyle?: style.Styles;
     /** What follows the first fact, such as when the object changed. */
     readonly children?: JSX.Element;
 }
@@ -401,8 +436,17 @@ export function ObjectCardTitle(properties: ObjectCardTitleProperties): JSX.Elem
                 <Show
                     when={card.isEditable}
                     fallback={
-                        <div {...style.attrs(text.base, styles.title)}>
-                            <LineText text={card.appearance().title} />
+                        <div {...style.attrs(text.base, styles.title, properties.xstyle)}>
+                            <span
+                                data-slot="object-card-mark"
+                                aria-hidden="true"
+                                {...style.attrs(styles.mark, fillOf(card.color()))}
+                            >
+                                <Icon icon={object().type.declared.icon ?? "box"} />
+                            </span>
+                            <span {...style.attrs(styles.words)}>
+                                <LineText text={card.appearance().title} />
+                            </span>
                         </div>
                     }
                 >
@@ -436,7 +480,7 @@ function ObjectCardTile(): JSX.Element {
             <span
                 data-slot="object-card-tile"
                 aria-hidden="true"
-                {...style.attrs(styles.tile, tintOf(card.color()))}
+                {...style.attrs(styles.tile, fillOf(card.color()))}
             >
                 <Show
                     when={card.occurrence()}
@@ -725,7 +769,7 @@ function rest(names: readonly string[], first: string | undefined): readonly str
     return names.filter((name) => name !== first);
 }
 
-/** Tint a card's icon in a color. */
-function tintOf(name: SwatchName): style.Styles {
-    return styles.tint(swatches[name].tint, swatches[name].tintText);
+/** Fill a card's icon with a color. */
+function fillOf(name: SwatchName): style.Styles {
+    return styles.fill(swatches[name].solid, swatches[name].label);
 }
