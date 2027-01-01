@@ -65,6 +65,12 @@ const NPM_PATH = "/.npm";
 /** The path of the universe's issuer below its origin, the account's oauth mount. */
 export const OAUTH_PATH = "/oauth";
 
+/** The path of the phone app's redirect below Home's origin, which iOS opens the app at. */
+const MOBILE_PATH = "/mobile/callback";
+
+/** The redirect of a local universe's phone app, as iOS opens apps only at https origins. */
+const MOBILE_LOCAL_REDIRECT = "app.destack.mobile:/callback";
+
 /** The path of destack.json's JSON Schema below the universe's origin. */
 const SCHEMA_PATH = "/schemas/destack.json";
 
@@ -307,6 +313,13 @@ export class UniverseOrigin {
     /** The origin of Home's account pages, such as `https://destack.app`. */
     get pages(): string {
         return this.url(this.domains.home);
+    }
+
+    /** The redirect of the universe's phone app, which no other app receives (RFC 8252 7.2). */
+    get mobile(): string {
+        const { pages } = this;
+
+        return pages.startsWith("https:") ? `${pages}${MOBILE_PATH}` : MOBILE_LOCAL_REDIRECT;
     }
 
     /** Build the URL of one of Home's account pages, such as `https://destack.app/sign-in`. */
