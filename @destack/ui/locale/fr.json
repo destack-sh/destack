@@ -1784,6 +1784,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "Déplacement annulé. {$p0} est revenu en position {$p1} sur {$p2} dans {$p3}."
         },
+        "1m8vrnqxoxx0n": {
+            "source": "Drawing",
+            "context": "title",
+            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
+            "translation": "Dessin"
+        },
         "1ma3gqpdpllxs": {
             "source": "View only",
             "context": "label",
@@ -1818,12 +1824,6 @@
             "context": "option",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Bordure"
-        },
-        "1mi03seht6oxv": {
-            "source": "Picture",
-            "context": "title",
-            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
-            "translation": "Image"
         },
         "1mnb41gfwhe7s": {
             "source": "{$p0}, end",

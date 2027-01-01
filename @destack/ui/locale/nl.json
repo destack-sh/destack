@@ -1784,6 +1784,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "Verplaatsen geannuleerd. {$p0} staat weer op positie {$p1} van {$p2} in {$p3}."
         },
+        "1m8vrnqxoxx0n": {
+            "source": "Drawing",
+            "context": "title",
+            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
+            "translation": "Tekening"
+        },
         "1ma3gqpdpllxs": {
             "source": "View only",
             "context": "label",
@@ -1818,12 +1824,6 @@
             "context": "option",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Rand"
-        },
-        "1mi03seht6oxv": {
-            "source": "Picture",
-            "context": "title",
-            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
-            "translation": "Afbeelding"
         },
         "1mnb41gfwhe7s": {
             "source": "{$p0}, end",

@@ -1784,6 +1784,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "Movimiento cancelado. {$p0} vuelve a la posición {$p1} de {$p2} en {$p3}."
         },
+        "1m8vrnqxoxx0n": {
+            "source": "Drawing",
+            "context": "title",
+            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
+            "translation": "Dibujo"
+        },
         "1ma3gqpdpllxs": {
             "source": "View only",
             "context": "label",
@@ -1818,12 +1824,6 @@
             "context": "option",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Borde"
-        },
-        "1mi03seht6oxv": {
-            "source": "Picture",
-            "context": "title",
-            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
-            "translation": "Imagen"
         },
         "1mnb41gfwhe7s": {
             "source": "{$p0}, end",

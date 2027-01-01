@@ -163,7 +163,7 @@ export function CanvasOverlay(properties: CanvasOverlayProperties): JSX.Element 
     return (
         <Canvas
             shapes={annotation().shapes}
-            name={locale().render(t.context("title")`Picture`)}
+            name={locale().render(t.context("title")`Drawing`)}
             newId={() => Uuid.v4(environment.random)}
             onShapesChange={change}
             backdrop={null}
@@ -375,7 +375,7 @@ function OverlayTools(
                 {
                     isEnabled: isCapturable,
                     run: async () => {
-                        const name = untrack(locale).render(t.context("title")`Picture`);
+                        const name = untrack(locale).render(t.context("title")`Drawing`);
                         dialog.save(await picture(view), `${name}.png`);
                     },
                 },

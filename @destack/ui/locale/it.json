@@ -1784,6 +1784,12 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "Spostamento annullato. {$p0} è tornato alla posizione {$p1} di {$p2} in {$p3}."
         },
+        "1m8vrnqxoxx0n": {
+            "source": "Drawing",
+            "context": "title",
+            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
+            "translation": "Disegno"
+        },
         "1ma3gqpdpllxs": {
             "source": "View only",
             "context": "label",
@@ -1818,12 +1824,6 @@
             "context": "option",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Bordo"
-        },
-        "1mi03seht6oxv": {
-            "source": "Picture",
-            "context": "title",
-            "locations": ["src/overlay/action.ts", "src/overlay/overlay.tsx"],
-            "translation": "Immagine"
         },
         "1mnb41gfwhe7s": {
             "source": "{$p0}, end",
