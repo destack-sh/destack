@@ -322,6 +322,7 @@ import { ObjectPolicy } from "./access.ts";
 import { ObjectGuard } from "./guard.ts";
 import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } from "./table.ts";
 import { FormerKey } from "./former.ts";
+import { ObjectAddress } from "./address.ts";
 import type { ObjectConstraint } from "./constraint.ts";
 
 import { TextSpan } from "../sequence/index.ts";
@@ -950,8 +951,8 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly search: () => SearchFields | undefined;
     /** The schema of the objects' identifiers. */
     readonly idSchema: () => schema.Schema<string>;
-    /** The schema of a value addressing one object: its identifier, or its key. */
-    readonly addressSchema: () => schema.Schema<string>;
+    /** How the objects' addresses are written and read. */
+    readonly address: () => ObjectAddress;
     /** The tables of the objects' rows: their own and their text's, or the event log's. */
     readonly tables: () => readonly Table[];
     /** The presets, by name. */
@@ -1856,32 +1857,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** The schema of a value addressing one object: its identifier, or its key. */
-    get addressSchema(): schema.Schema<string> {
-        return this.derived.addressSchema();
-    }
-
-    /** Read a typed word as an address, a key in either case, absent for a word that is none. */
-    parseAddress(word: string): string | undefined {
-        const words = [word, word.toUpperCase(), word.toLowerCase()];
-
-        return words.find((each) => this.addressSchema.safeParse(each).success);
-    }
-
-    /** Read the column selecting an object by a value: its identifier, live identifier, or key. */
-    identify(value: string): string {
-        // select by identifier, by the number a live identifier names, else by key
-        const isNumbered =
-            this.numbering?.identifier === "live" && Numbered.parse(this, value) !== undefined;
-        if (this.identifies(value)) {
-            return "id";
-        } else if (isNumbered) {
-            return "number";
-        }
-
-        return this.keyed ?? "id";
-    }
-
     /** Find the object a value names in a scope: by identifier, live key, or former key. */
     async holder(
         view: Pick<Snapshot, "read">,
@@ -1889,13 +1864,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         value: string,
     ): Promise<string | undefined> {
         // take an identifier as it is
-        if (this.identify(value) === "id") {
+        if (this.address.identify(value) === "id") {
             return value;
         }
 
         // read the live holder of the key or identifier, else the object that held it before
         const table: Table = this.table;
-        const row = await view.read(table).findFirst({ where: this.match(scope, value) });
+        const row = await view.read(table).findFirst({ where: this.address.match(scope, value) });
 
         return row === undefined
             ? (await FormerKey.find(view, this, value, scope))?.id
@@ -1911,7 +1886,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const table: Table = this.table;
         const rows = await view
             .read(table)
-            .findMany({ where: this.match(undefined, value), limit: 2 });
+            .findMany({ where: this.address.match(undefined, value), limit: 2 });
         const held = schema.array(schema.object({ scope: schema.string(), id: schema.string() }));
         const live = held.parse(rows.map(({ scope, id }) => ({ scope, id })));
         if (live.length > 1) {
@@ -1925,42 +1900,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const [found] = live;
         if (found !== undefined) {
             return found;
-        } else if (this.identify(value) === "id") {
+        } else if (this.address.identify(value) === "id") {
             return undefined;
         } else {
             return await FormerKey.find(view, this, value, undefined);
         }
     }
 
-    /** Write the value that addresses an object: its key, its live number, else its identifier. */
-    address(row: Readonly<Record<string, unknown>>): string {
-        // write the number a live identifier ends with, which no move changes
-        const number = row["number"];
-        const isNumbered = this.numbering?.identifier === "live" && typeof number === "number";
-
-        return (
-            this.readKey(row) ?? (isNumbered ? String(number) : schema.string().parse(row["id"]))
-        );
-    }
-
-    /** Match the object a value addresses, in a scope if given: by identifier, else by live key. */
-    match(scope: string | undefined, value: string): Condition {
-        // match a number with any key written before it
-        const field = this.identify(value);
-        const scoped = scope === undefined ? {} : { scope };
-        if (field === "number") {
-            return { ...scoped, ...Numbered.match(this, value) };
-        }
-
-        // match the identifier, a text key, or a reference key's identifier
-        const isKey = field === this.keyed;
-        const isReference = isKey && (this.fields[field]?.reference ?? "none") !== "none";
-
-        return {
-            ...scoped,
-            [field]: isReference ? { id: value } : value,
-            ...(isKey ? this.lifecycle.unique : {}),
-        };
+    /** How the objects' addresses are written and read. */
+    get address(): ObjectAddress {
+        return this.derived.address();
     }
 
     /** Read an object's key from its record: a text field's value, or a reference's identifier. */
@@ -5468,7 +5417,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         view: Pick<Snapshot, "read">,
     ): Promise<string> {
         // take an identifier as it is
-        if (target.identify(key) === "id") {
+        if (target.address.identify(key) === "id") {
             return key;
         }
 
@@ -6664,20 +6613,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             numbering: once(() => Numbered.of(type.declared)),
             search: once(() => Searchable.of(type.declared)),
             idSchema: once(() => schema.identifier(type.declared.identity)),
-            addressSchema: once(() => {
-                // take the identifier, a live identifier, or the key
-                const { keySchema } = type;
-                const { numbering } = type;
-                const schemas = [
-                    type.idSchema,
-                    ...(numbering?.identifier === "live"
-                        ? [schema.string().regex(Numbered.pattern(numbering))]
-                        : []),
-                    ...(keySchema === undefined ? [] : [keySchema]),
-                ];
-
-                return schemas.length === 1 ? type.idSchema : schema.union(schemas);
-            }),
+            address: once(() => new ObjectAddress(type)),
             tables: once(() => ObjectType.#databaseTables(type)),
         };
     }

@@ -143,7 +143,7 @@ export const FormerKey = {
         scope: string | undefined,
     ): Promise<{ readonly scope: string; readonly id: string } | undefined> {
         // match an identifier in any case, as a live one, and a key exactly
-        const isNumbered = type.identify(key) === "number";
+        const isNumbered = type.address.identify(key) === "number";
         const named = isNumbered ? { ilike: Predicate.literal(key) } : key;
 
         // read the holders, refusing a key several objects held

@@ -2700,7 +2700,7 @@ test("resolve, page and address a space's paths", async () => {
             store.page(scope, { ...memoAt, object: writer }, context),
         ]),
     ).toEqual([
-        { installation: "writer", path: `/${packing.id}` },
+        { installation: "writer", path: `/${Identifier.compact(packing.id)}` },
         { installation: "writer", path: "/" },
     ]);
 

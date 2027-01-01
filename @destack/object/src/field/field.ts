@@ -2146,7 +2146,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         // take the target's identifier, or its key, which a call resolves to the identifier
         const address = schema.lazy(() =>
             target.kind === "object"
-                ? target.target().addressSchema
+                ? target.target().address.schema
                 : schema.identifier(target.target.name),
         );
 

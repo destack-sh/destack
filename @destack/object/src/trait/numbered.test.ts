@@ -226,7 +226,7 @@ test("number issues across the space, each reading its nearest key", async () =>
 
     // address billing by its number, and find it by that address, its former key and no other
     const addressed = [
-        issue.address(moved),
+        issue.address.write(moved),
         await issue.holder(reader, spaceId, "4"),
         await issue.holder(reader, spaceId, "TRK-4"),
         await issue.holder(reader, spaceId, "ISS-4"),
@@ -275,7 +275,7 @@ test("number issues across the space, each reading its nearest key", async () =>
         ],
         identifiers: ["ENG-3", "ENG-4", "ISS-8", "ISS-9", "TRK-1", "TRK-5", "TRK-6", "TRK-7"],
         renamed: ["EN-4", "Billing", "Billing", "Billing", "Billing", "EN"],
-        addressed: ["4", billing.id, billing.id, undefined, undefined, undefined],
+        addressed: ["ENG-4", billing.id, billing.id, undefined, undefined, undefined],
         refused: ["NOT_FOUND", "OBJECT_NOT_FOUND", "issue 'ISS-4' not found"],
     });
 });
@@ -383,7 +383,7 @@ test("find teams by identifier, key and former key", async () => {
 test("store a reference as an identifier alone", () => {
     // accept a key at the input, which the column refuses
     const { json } = present(issue.table[TABLE].columns["projectId"], "the column").definition;
-    const schemas = [project.addressSchema, json];
+    const schemas = [project.address.schema, json];
     const accepted = ["project-01996ab0-0000-7000-8000-000000000001", "TRK"].map((value) =>
         schemas.map((each) => each.safeParse(value).success),
     );
@@ -407,10 +407,10 @@ test("read a typed key in either case", () => {
 
     // expect a goal's key in capitals, a team's as typed, and none for other words
     expect([
-        goal.parseAddress("launch"),
-        goal.parseAddress("LAUNCH"),
-        goal.parseAddress("launch day"),
-        team.parseAddress("trk"),
+        goal.address.parse("launch"),
+        goal.address.parse("LAUNCH"),
+        goal.address.parse("launch day"),
+        team.address.parse("trk"),
     ]).toEqual(["LAUNCH", "LAUNCH", undefined, "trk"]);
 });
 

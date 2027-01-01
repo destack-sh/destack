@@ -18,6 +18,7 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "title",
     "time",
     "titles",
+    "address",
     "byline",
     "subtitle",
     "icon",
@@ -93,6 +94,8 @@ export interface PresentableOptions {
     readonly time?: string;
     /** The titles of the type's predefined objects by their identifiers, in place of the field. */
     readonly titles?: Readonly<Record<string, Message>>;
+    /** What an address has alone, the title before the identifier when absent. */
+    readonly address?: "identifier";
     /** The field that says who each object is from. */
     readonly byline?: string;
     /** The field shown under the title. */
@@ -213,6 +216,8 @@ const PresentationSchema = schema.object({
     time: schema.string().min(1).exactOptional(),
     /** The titles of predefined objects by their identifiers. */
     titles: schema.record(schema.string().min(1), Message).exactOptional(),
+    /** What an address has alone, the title before the identifier when absent. */
+    address: schema.literal("identifier").exactOptional(),
     /** The field that says who each object is from. */
     byline: schema.string().min(1).exactOptional(),
     /** The field shown under the title. */
@@ -548,6 +553,7 @@ export const Presentable = {
             ...(reference === undefined ? {} : { reference }),
             ...(options.time === undefined ? {} : { time: options.time }),
             ...(options.titles === undefined ? {} : { titles: options.titles }),
+            ...(options.address === undefined ? {} : { address: options.address }),
             ...(byline === undefined ? {} : { byline }),
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),

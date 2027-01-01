@@ -207,7 +207,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
 
     // read the written columns, and the caller columns a server-only creation writes
     const written = ObjectProcedure.writtenSchema(object);
-    const target = selection.extend({ id: object.addressSchema });
+    const target = selection.extend({ id: object.address.schema });
 
     // read a unique key's fields: the parent as the creation takes it, the other columns as written
     const keyShape = (key: readonly string[]): InputObject["shape"] => {
@@ -921,7 +921,7 @@ const ObjectProcedure = {
                           packageId: OPTIONAL_PACKAGE_ID,
                           type: OPTIONAL_TYPE,
                           scope: OPTIONAL_SCOPE,
-                          id: parent.addressSchema,
+                          id: parent.address.schema,
                       }),
         };
     },

@@ -1713,8 +1713,9 @@ export class ObjectStore {
 
         // open the object's strongest route, in the view the location names if any
         const shown = ObjectStore.#strongest(this.#views(), object, location.view);
-        const key = await this.#key(scope, object, context);
-        const path = ViewRoute.write(shown.route, { [shown.parameter]: key });
+        const row = await CallError.found(this.#row(scope, object, context));
+        const text = this.#type(object).address.write({ ...row, id: object.id });
+        const path = ViewRoute.write(shown.route, { [shown.parameter]: text });
 
         return this.#page(shown.installation, shown.view, path);
     }
@@ -1812,7 +1813,7 @@ export class ObjectStore {
 
         // find the types this segment can identify
         const identifying = types.filter((type) => type.identifies(segment));
-        const keyed = types.filter((type) => type.addressSchema.safeParse(segment).success);
+        const keyed = types.filter((type) => type.address.schema.safeParse(segment).success);
         const candidates = identifying.length > 0 ? identifying : keyed;
 
         // get the object each candidate finds by the segment, none for one it does not know
@@ -1852,16 +1853,35 @@ export class ObjectStore {
     /** Write the segment that addresses an object in its space: its key, else its identifier. */
     async #key(scope: string, object: ObjectReference, context: RequestContext): Promise<string> {
         // write the identifier of a type without a key
-        const type = present(this.typeOf({ type: object }), `the type '${object.type}'`);
+        const type = this.#type(object);
         if (type.keyed === undefined) {
             return object.id;
         }
 
-        // write the key of the row its get method reads
-        const get = ObjectStore.#get(type);
-        const row = await this.#lookup(type, get, { id: object.id }, scope, context);
+        return type.readKey(await this.#row(scope, object, context)) ?? object.id;
+    }
 
-        return type.address(schema.looseObject({}).parse(row));
+    /** Find the type of an object the store serves. */
+    #type(object: ObjectReference): ObjectType {
+        return present(this.typeOf({ type: object }), `the type '${object.type}'`);
+    }
+
+    /** Read the row of an object as the caller, as its type's get method answers it. */
+    async #row(
+        scope: string,
+        object: ObjectReference,
+        context: RequestContext,
+    ): Promise<Readonly<Record<string, unknown>>> {
+        const type = this.#type(object);
+        const row = await this.#lookup(
+            type,
+            ObjectStore.#get(type),
+            { id: object.id },
+            scope,
+            context,
+        );
+
+        return schema.looseObject({}).parse(row);
     }
 
     /** Read a type's method in a scope as the caller, filling the scope as the type routes it. */

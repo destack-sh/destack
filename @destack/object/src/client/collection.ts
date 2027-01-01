@@ -459,7 +459,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ...options,
             ...this.object.lifecycle.everyPhase,
             scope: reference.scope ?? EVERY_SCOPE,
-            where: this.object.match(reference.scope, reference.id),
+            where: this.object.address.match(reference.scope, reference.id),
             limit: 1,
         };
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the source selects each row as the options ask
@@ -506,7 +506,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         options?: FindInput<Object, Objects, Options, Computed>,
     ): ObjectQuery<readonly FindResult<Object, Objects, Options>[]> {
         // read the addressed objects in every scope and phase
-        const addressed = references.map(({ scope, id }) => this.object.match(scope, id));
+        const addressed = references.map(({ scope, id }) => this.object.address.match(scope, id));
         const opened: Omit<ObjectQueryInput, "object" | "package"> = {
             ...options,
             ...this.object.lifecycle.everyPhase,
