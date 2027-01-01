@@ -12,6 +12,7 @@ import type { CanvasForm, CanvasShape, CanvasStyle } from "@destack/ui/canvas";
 import { type JsonValue, present } from "@destack/schema";
 import type { Hue } from "@destack/style";
 import type { PlanetSize } from "@destack/theme/planet";
+import { type Doodle, doodles } from "./doodle";
 import { ObjectMention } from "./mention";
 import type {
     Art,
@@ -1330,20 +1331,128 @@ export const PLANETS: readonly {
     { size: "small", label: t`below 64 px` },
 ];
 
+/** The colors of the planet, as swatches from its globe to its night. */
+const PLANET_COLORS = ["orange", "foreground", "yellow"] as const;
+
+/** The first sketches of the planet: the tilt of the ring, none at first. */
+const SKETCHES = [null, 0, -0.75, -0.35] as const;
+
+/** The distance from one sketch to the next. */
+const SKETCH_STEP = 148;
+
+/** The top of the sketches, over the planets. */
+const SKETCH_TOP = -112;
+
 /** The size of a planet on the canvas. */
 const PLANET_SIDE = 170;
 
 /** The distance from one planet to the next. */
 const PLANET_STEP = 240;
 
-/** Draw the planet's drawings side by side, the task about them under a headline. */
+/** Place the lines of a doodle around a point of a canvas. */
+function doodle(
+    canvas: string,
+    id: string,
+    x: number,
+    y: number,
+    lines: Doodle,
+    look: Partial<CanvasStyle> = {},
+): readonly CanvasShape[] {
+    return lines.map((points, index) =>
+        shape(
+            canvas,
+            `${id}-${String(index)}`,
+            x,
+            y,
+            "",
+            { kind: "stroke", points, isClosed: false, pen: "ink" },
+            { color: "foreground", ...look },
+        ),
+    );
+}
+
+/** Point from one shape of a canvas to another. */
+function arrow(
+    canvas: string,
+    [from, fromX, fromY]: readonly [id: string, x: number, y: number],
+    [to, toX, toY]: readonly [id: string, x: number, y: number],
+    bend: number,
+): CanvasShape {
+    const end = (id: string, x: number, y: number) =>
+        ({ kind: "bound", shape: `${canvas}/${id}`, anchor: { x, y } }) as const;
+
+    return shape(
+        canvas,
+        `arrow-${from}-${to}`,
+        0,
+        0,
+        "",
+        {
+            kind: "arrow",
+            start: end(from, fromX, fromY),
+            end: end(to, toX, toY),
+            bend,
+            route: "arc",
+            startHead: "none",
+            endHead: "arrow",
+        },
+        { color: "orange" },
+    );
+}
+
+/** Draw how the planet came to be: sketches, the drawings, and the notes about them. */
 function planetShapesOf(render: Render): readonly CanvasShape[] {
     return [
+        // sketches
+        ...SKETCHES.flatMap((tilt, index) =>
+            doodle(
+                "planet",
+                `sketch-${String(index)}`,
+                56 + index * SKETCH_STEP,
+                SKETCH_TOP,
+                doodles.planet(36, tilt),
+            ),
+        ),
+        ...doodle("planet", "shade", 56 + 3 * SKETCH_STEP, SKETCH_TOP, doodles.shade(36), {
+            stroke: "small",
+        }),
+        shape(
+            "planet",
+            "pick",
+            56 + 3 * SKETCH_STEP - 74,
+            SKETCH_TOP - 58,
+            "",
+            { kind: "box", width: 148, height: 116, outline: "ellipse", radius: 0 },
+            { color: "orange", fill: "none" },
+        ),
+        arrow("planet", ["pick", 0.5, 1], ["planet-small", 0.45, 0], 10),
+
+        // sky
+        ...doodle("planet", "rocket", 690, -130, doodles.rocket(), { color: "blue" }),
+        ...doodle("planet", "moon", 800, -190, doodles.moon(26), { color: "purple" }),
+        ...doodle("planet", "star-1", 622, -196, doodles.star(13), { color: "yellow" }),
+        ...doodle("planet", "star-2", 766, -96, doodles.star(10), { color: "yellow" }),
+        ...doodle("planet", "star-3", 842, -128, doodles.star(8), { color: "yellow" }),
+
+        // colors
+        ...PLANET_COLORS.map((name, index) =>
+            shape(
+                "planet",
+                `color-${name}`,
+                index * 62,
+                370,
+                "",
+                { kind: "box", width: 48, height: 48, outline: "ellipse", radius: 0 },
+                { color: name, background: name, fill: "solid" },
+            ),
+        ),
+
+        // drawings
         shape(
             "planet",
             "headline",
             0,
-            -96,
+            -246,
             render(t.context("title")`The planet`),
             { kind: "text", width: 420 },
             { text: "large", align: "start", verticalAlign: "top" },
@@ -1352,7 +1461,7 @@ function planetShapesOf(render: Render): readonly CanvasShape[] {
             "planet",
             "marker",
             0,
-            -58,
+            -208,
             "",
             { kind: "stroke", points: WAVE, isClosed: false, pen: "highlighter" },
             { color: "yellow" },
@@ -1395,12 +1504,31 @@ function planetShapesOf(render: Render): readonly CanvasShape[] {
         shape(
             "planet",
             "note",
-            PLANET_STEP * 2 + 62,
-            256,
+            PLANET_STEP * 2 + 214,
+            250,
             render(t.context("title")`Favicon`),
             { kind: "note", width: 150, height: 150 },
             { color: "pink", background: "pink", fill: "solid" },
         ),
+        shape(
+            "planet",
+            "calmer",
+            PLANET_STEP * 2 + 214,
+            14,
+            render(t.context("title")`Calmer pixels?`),
+            { kind: "note", width: 150, height: 150 },
+            { color: "yellow", background: "yellow", fill: "solid" },
+        ),
+        shape(
+            "planet",
+            "less",
+            PLANET_STEP * 2 + 62,
+            262,
+            render(t`Draw less, like Picasso`),
+            { kind: "text", width: 128 },
+            { font: "serif", align: "start", verticalAlign: "top" },
+        ),
+        arrow("planet", ["less", 0.4, 1], ["bull", 1, 0.7], -18),
     ];
 }
 

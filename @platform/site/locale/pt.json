@@ -1195,6 +1195,12 @@
             "locations": ["src/view/demo/tasks.tsx"],
             "translation": "Lista"
         },
+        "22cvokymgl801": {
+            "source": "Calmer pixels?",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Pixels mais calmos?"
+        },
         "22ehi64tkvd2m": {
             "source": "Backups",
             "context": "title",
@@ -3864,6 +3870,11 @@
             "context": "label",
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "avaliou isto"
+        },
+        "s8xlxkfi3we7": {
+            "source": "Draw less, like Picasso",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Desenhar menos, como Picasso"
         },
         "smygid234t4c": {
             "source": "{$amount} left",
