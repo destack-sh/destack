@@ -3,7 +3,7 @@ import type { IconDescription } from "../declare/icon.ts";
 import type { Emblem } from "../emblem/emblem.ts";
 import { IconDrawing, type IconSheetName } from "../icon/icon.ts";
 import { COMMON } from "../sheet/common.ts";
-import { FILES, type IconSheetFile } from "../sheet/files.ts";
+import type { IconSheetFile } from "../sheet/files.ts";
 import { type CatalogIconName, type IconName, IconReference } from "../name/name.ts";
 
 /** The groups of each split sheet: files of 5 to 9 KB, compressed, and of 9 to 14 KB for flags. */
@@ -16,6 +16,14 @@ const GROUPS: readonly string[] = Array.from({ length: GROUP_COUNTS.logo }, (_, 
 
 /** The icons the engine and its apps draw. */
 const COMMON_NAMES: ReadonlySet<string> = new Set(COMMON);
+
+/** The common sheet files, loaded directly without the rare sheet index. */
+const COMMON_FILES: Readonly<
+    Partial<Record<IconSheetFile, () => Promise<{ readonly SYMBOLS: string }>>>
+> = {
+    "core/common": async () => await import("../sheet/core/common.ts"),
+    "fill/common": async () => await import("../sheet/fill/common.ts"),
+};
 
 /** The id of a sheet's symbol, at the start of its line: `<symbol id="bell"`. */
 const SYMBOL_ID = /^<symbol id="([^"]+)"/u;
@@ -40,6 +48,8 @@ export class IconLibrary {
     readonly #symbols = new Map<IconSheetFile, ReadonlyMap<string, string>>();
     /** The module of the emblems, once loaded. */
     #emblems: typeof import("../emblem/index.ts") | undefined;
+    /** The module of the rare sheet files, once loaded. */
+    #files: typeof import("../sheet/files.ts") | undefined;
 
     /** Collect the icons that the page's packages declare, and how to read those of others. */
     constructor(
@@ -155,7 +165,9 @@ export class IconLibrary {
 
     /** Load every symbol and emblem, so a server draws each page in one pass. */
     async preload(): Promise<void> {
+        // load the emblem drawings and the sheet index
         this.#emblems ??= await import("../emblem/index.ts");
+        const { FILES } = (this.#files ??= await import("../sheet/files.ts"));
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys are the files
         const files = Object.keys(FILES) as IconSheetFile[];
@@ -168,7 +180,10 @@ export class IconLibrary {
 
     /** Import a file and split it into its symbols, one per line. */
     async #import(file: IconSheetFile): Promise<void> {
-        const { SYMBOLS } = await FILES[file]();
+        // load common sheets directly, else load the rare sheet index on demand
+        const load =
+            COMMON_FILES[file] ?? (this.#files ??= await import("../sheet/files.ts")).FILES[file];
+        const { SYMBOLS } = await load();
         const symbols = SYMBOLS.trim()
             .split("\n")
             .map((symbol) => {
