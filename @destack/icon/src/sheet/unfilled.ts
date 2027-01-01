@@ -773,6 +773,7 @@ export const UNFILLED = [
     "screen-share",
     "screen-share-off",
     "screenshot",
+    "scribble",
     "scroll-text",
     "section",
     "selection-invert",
