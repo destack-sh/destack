@@ -3,7 +3,7 @@ import type { Transfer } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { present, schema, Uuid } from "@destack/schema";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createEffect,
@@ -108,6 +108,13 @@ const styles = style.create({
     // stay above the bar at the bottom of a phone
     footer: { insetBlockEnd: `calc(${space[4]} + ${safeArea.bottom})` },
     hidden: { visibility: "hidden" },
+    // hint at the edge of the drawing
+    frame: {
+        position: "absolute",
+        inset: 0,
+        boxShadow: `inset 0 0 0 ${stroke.ring} color-mix(in oklab, ${swatch.accentSolid} 60%, transparent)`,
+        pointerEvents: "none",
+    },
 });
 
 /** The properties of a drawing. */
@@ -507,6 +514,13 @@ function OverlayTools(
 
     return (
         <>
+            {/* Frame */}
+            <div
+                data-slot="overlay-frame"
+                aria-hidden="true"
+                {...style.attrs(styles.frame, isHidden() && styles.hidden)}
+            />
+
             {/* Area */}
             <AnnotationFrame
                 area={shownArea()}
