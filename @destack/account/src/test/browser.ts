@@ -11,7 +11,7 @@ import { PackageMount } from "@destack/object";
 import accountPackage from "../package.ts";
 import { present, schema } from "@destack/schema";
 import { AUTHORIZATION_REQUEST_PATH, DEVICE_REQUEST_PATH } from "../authentication/path.ts";
-import type { SignUp } from "../better-auth/sign-up.ts";
+import type { SignUp } from "../authentication/sign-up.ts";
 import { UniverseOrigin } from "../address/address.ts";
 import { Issuer } from "../client/issuer.ts";
 import { authenticatorCode } from "./authenticator.ts";

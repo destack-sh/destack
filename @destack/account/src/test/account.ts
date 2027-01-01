@@ -34,11 +34,11 @@ import { found, Identifier, type JsonValue, present, schema } from "@destack/sch
 import { CallError, type Fetch, PackageMount, type InstanceOf, tablesOf } from "@destack/object";
 import { serveSetting } from "@destack/setting/server";
 import settingPackage from "@destack/setting/package";
+import type { SignUp } from "../authentication/sign-up.ts";
 import {
     AccountAuthentication,
     BetterAuthAuthenticator,
     type BetterAuthAuthenticatorOptions,
-    type SignUp,
 } from "../better-auth/index.ts";
 import { MachineKey, DEVICE_SCOPES, Issuer, TokenSet } from "../client/index.ts";
 import { IdentityKeystore, IdentityRegistry, type Identity } from "../identity/index.ts";

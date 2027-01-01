@@ -7,36 +7,17 @@ import { BetterAuthRefusal } from "./refusal.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import { claimTable } from "@destack/object";
 import { Locale, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
-import { schema, TimeZone } from "@destack/schema";
-import { AccountHandle } from "../address/handle.ts";
+import { schema } from "@destack/schema";
 import { DisplayName } from "../object/display-name.ts";
-import { RegionCode } from "../object/region.ts";
 import { Account } from "../object/account.ts";
 import { CODE_SIGN_IN_PATH, HANDLE_CHECK_PATH } from "../authentication/path.ts";
 import { HandleCheck } from "../authentication/request.ts";
+import { SignUp } from "../authentication/sign-up.ts";
 
 /** The query of a handle's check: the handle as the person typed it. */
 const HandleQuery = schema.object({
     /** The handle as typed. */
     handle: schema.string().max(64),
-});
-
-/** The schema of the time zone and locale a person stores. */
-const SignUpPerson = schema.object({
-    /** The IANA time zone the person lives in, one this runtime knows. */
-    timeZone: TimeZone.refine((zone) => TimeZone.isKnown(zone), "unknown time zone"),
-    /** The language and region the person reads. */
-    locale: LocaleTag,
-});
-
-/** The schema of a sign-up. */
-const SignUpValues = SignUpPerson.extend({
-    /** The person's display name. */
-    name: DisplayName,
-    /** The handle the person's personal account claims. */
-    handle: AccountHandle,
-    /** The jurisdiction the person's personal account stores data in. */
-    regionId: RegionCode,
 });
 
 /** What a code sign-in carries: the email, and the handle a sign-up through it adds. */
@@ -49,14 +30,8 @@ const CodeSignIn = schema.looseObject({
     handle: schema.string().exactOptional(),
 });
 
-/** What a person signs up with. */
-export type SignUp = schema.Infer<typeof SignUpValues>;
-
-/** What a person signs up with, which creates the user and their personal account together. */
-export const SignUp = Object.assign(SignUpValues, {
-    /** The schema of the time zone and locale the person stores. */
-    person: SignUpPerson,
-
+/** Better Auth sign-up endpoints, claim parsing and validation. */
+export const BetterAuthSignUp = {
     /** Answer what a sign-up asks before the person exists: handles and regions. */
     plugin(
         database: DatabaseConnection,
@@ -126,7 +101,7 @@ export const SignUp = Object.assign(SignUpValues, {
     require(values: Readonly<Record<string, unknown>>): SignUp {
         // refuse a missing or unknown time zone or locale
         const person = { timeZone: values["timeZone"], locale: values["locale"] };
-        if (!SignUpPerson.safeParse(person).success) {
+        if (!SignUp.person.safeParse(person).success) {
             throw BetterAuthRefusal.answer(
                 AccountError.of(
                     "SIGN_UP_INVALID",
@@ -144,7 +119,7 @@ export const SignUp = Object.assign(SignUpValues, {
         }
 
         // refuse a missing or malformed handle or region
-        const parsed = SignUpValues.safeParse({
+        const parsed = SignUp.safeParse({
             ...person,
             name: name.data,
             handle: values["handle"],
@@ -174,7 +149,7 @@ export const SignUp = Object.assign(SignUpValues, {
         const name = "name" in profile ? DisplayName.safeParse(profile.name) : undefined;
         const zone =
             "zoneinfo" in profile
-                ? SignUpPerson.shape.timeZone.safeParse(profile.zoneinfo)
+                ? SignUp.person.shape.timeZone.safeParse(profile.zoneinfo)
                 : undefined;
         const tag =
             "locale" in profile && typeof profile.locale === "string"
@@ -189,7 +164,7 @@ export const SignUp = Object.assign(SignUpValues, {
             regionId: state["regionId"],
         };
     },
-});
+};
 
 /** Read the first well-formed tag of an Accept-Language header or a single tag. */
 function firstLocale(header: string): LocaleTag | undefined {

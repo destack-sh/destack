@@ -62,7 +62,7 @@ import { DEVICE_CODE, EMAIL_CODE } from "../oauth/party.ts";
 import { type SubjectToken, TOKEN_EXCHANGE } from "../oauth/subject.ts";
 import accountPackage from "../package.ts";
 import type { Region } from "../object/region.ts";
-import type { SignUp } from "../better-auth/sign-up.ts";
+import type { SignUp } from "../authentication/sign-up.ts";
 import { AccountError } from "../error/error.ts";
 import { UniverseOrigin } from "../address/address.ts";
 
