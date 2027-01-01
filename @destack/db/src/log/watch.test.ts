@@ -139,3 +139,35 @@ test("drop a stale head read after a commit", () => {
         position: undefined,
     });
 });
+
+test("trim cached tail entries past the byte bound", () => {
+    // watch commits without a channel and record 20 large 40 KiB entries (800 KiB > 512 KiB bound)
+    const scope = TelemetryScope.of(import.meta.destack.package, Telemetry.none(testHost().clock));
+    const watch = new CommitWatch(undefined, new Set(), "writer", scope, "test");
+    const payload = "x".repeat(20_000);
+    for (let sequence = 1; sequence <= 20; sequence += 1) {
+        watch.recordTail("epoch", sequence - 1, sequence, [
+            {
+                kind: "change",
+                sequence,
+                transaction: null,
+                table: "replica_subscription",
+                scope: "space-1",
+                key: ["durable"],
+                operation: "update",
+                row: { subscription: payload },
+                previous: null,
+                changedAt: sequence,
+            },
+        ]);
+    }
+
+    // drop the oldest entries past 512 KiB while keeping the newest entries readable
+    expect({
+        fromStart: watch.tail("epoch", 0, 20),
+        newest: watch.tail("epoch", 15, 20)?.map((entry) => entry.sequence),
+    }).toEqual({
+        fromStart: undefined,
+        newest: [16, 17, 18, 19, 20],
+    });
+});

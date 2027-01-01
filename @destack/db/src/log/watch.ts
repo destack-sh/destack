@@ -3,11 +3,15 @@ import { type Channel, type Commit, DELIVERED, type Delivery } from "../channel/
 import type { LogTransaction, SequencedEntry } from "./entry.ts";
 import type { LogPosition } from "./position.ts";
 import { LOG_START, LOG_TABLES } from "./schema.ts";
+import { estimateEntryBytes } from "./tail.ts";
 import type { DatabaseConnectionRole } from "../database/connection.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
-/** The most recent log entries and transaction headers kept in memory per connection. */
-const LOG_CACHE_LIMIT = 2048;
+/** The most transaction headers in memory per connection. */
+const TRANSACTION_LIMIT = 2048;
+
+/** The most estimated bytes of log entries in memory per connection: 512 KiB. */
+const TAIL_BYTES = 512 * 1024;
 
 /** Who announces a connection's commits: the connection after commit, or the database inside it. */
 export type Announcer = "connection" | "database";
@@ -73,14 +77,7 @@ export class CommitWatch {
     /** Immutable transaction begin headers read so far, bounded to recent transactions. */
     readonly #transactions = new Map<string, LogTransaction>();
     /** Contiguous recent log entries for the current epoch, shared by every log reader. */
-    #tail:
-        | {
-              readonly epoch: string;
-              from: number;
-              through: number;
-              entries: SequencedEntry[];
-          }
-        | undefined;
+    #tail: CachedTail | undefined;
 
     /** Watch the commits announced on a channel, or only this connection's without one. */
     constructor(
@@ -461,7 +458,7 @@ export class CommitWatch {
             }
         }
         for (const oldest of this.#transactions.keys()) {
-            if (this.#transactions.size <= LOG_CACHE_LIMIT) {
+            if (this.#transactions.size <= TRANSACTION_LIMIT) {
                 break;
             }
             this.#transactions.delete(oldest);
@@ -500,24 +497,46 @@ export class CommitWatch {
         ) {
             for (const entry of entries) {
                 if (entry.sequence > tail.through) {
+                    const size = estimateEntryBytes(entry);
                     tail.entries.push(entry);
+                    tail.sizes.push(size);
+                    tail.bytes += size;
                 }
             }
             tail.through = through;
-            if (tail.entries.length > LOG_CACHE_LIMIT) {
-                const dropped = tail.entries.splice(0, tail.entries.length - LOG_CACHE_LIMIT);
-                const lastDropped = dropped.at(-1);
-                if (lastDropped !== undefined) {
-                    tail.from = Math.max(tail.from, lastDropped.sequence);
-                }
-            }
+            this.#trimTail(tail);
 
             return;
         }
 
-        // start a fresh tail from this complete read when it fits within the bound
-        if (entries.length <= LOG_CACHE_LIMIT) {
-            this.#tail = { epoch, from, through, entries: [...entries] };
+        // start a fresh tail from this complete read and trim it to the bound
+        const fresh = [...entries];
+        const sizes = fresh.map((entry) => estimateEntryBytes(entry));
+        const bytes = sizes.reduce((sum, size) => sum + size, 0);
+        this.#tail = { epoch, from, through, entries: fresh, sizes, bytes };
+        this.#trimTail(this.#tail);
+    }
+
+    /** Drop the oldest entries of a tail past the byte bound. */
+    #trimTail(tail: CachedTail): void {
+        // count the oldest entries past the bound
+        let drop = 0;
+        let remaining = tail.bytes;
+        while (remaining > TAIL_BYTES) {
+            remaining -= tail.sizes[drop] ?? 0;
+            drop += 1;
+        }
+        if (drop === 0) {
+            return;
+        }
+
+        // advance the tail's start past the last dropped entry
+        const dropped = tail.entries.splice(0, drop);
+        tail.sizes.splice(0, drop);
+        tail.bytes = remaining;
+        const lastDropped = dropped.at(-1);
+        if (lastDropped !== undefined) {
+            tail.from = Math.max(tail.from, lastDropped.sequence);
         }
     }
 
@@ -701,4 +720,20 @@ interface HeadRead {
     readonly sequence: number;
     /** The sequence of this connection's latest commit to each table. */
     readonly written: Map<string, number>;
+}
+
+/** Contiguous recent log entries for one epoch, bounded by estimated bytes. */
+interface CachedTail {
+    /** The epoch of the cached entries. */
+    readonly epoch: string;
+    /** The sequence the tail starts after. */
+    from: number;
+    /** The latest sequence covered by the tail. */
+    through: number;
+    /** The cached log entries in sequence order. */
+    entries: SequencedEntry[];
+    /** The estimated byte size of each entry in `entries`, in matching order. */
+    sizes: number[];
+    /** The total estimated bytes of `entries`. */
+    bytes: number;
 }

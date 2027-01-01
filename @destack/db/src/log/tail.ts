@@ -228,7 +228,7 @@ export class LogTail<Entry extends TailEntry> {
 }
 
 /** Estimate the retained bytes of one log entry. */
-function estimateEntryBytes(entry: TailEntry): number {
+export function estimateEntryBytes(entry: TailEntry): number {
     // sum string and byte lengths across row and previous images
     let bytes = ENTRY_OVERHEAD_BYTES;
     if (entry.row !== undefined && entry.row !== null) {
