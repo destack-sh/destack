@@ -109,7 +109,9 @@ export function Settings() {
                         </div>
                     </Match>
                     <Match when={demo().view() === "notices"}>
-                        <Notices />
+                        <div data-note="notices">
+                            <Notices />
+                        </div>
                     </Match>
                     <Match when={demo().view() === "connections"}>
                         <Connections />
@@ -160,7 +162,7 @@ function Profile() {
             </PageHeader>
 
             {/* Preferences */}
-            <ItemGroup variant="inset">
+            <ItemGroup data-note="preferences" variant="inset">
                 <Item>
                     <ItemContent>
                         <ItemTitle>{locale().render(t.context("label")`Language`)}</ItemTitle>

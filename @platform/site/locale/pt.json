@@ -874,6 +874,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "Agachamentos com 97,5 kg na próxima semana."
         },
+        "1q684wthylzpx": {
+            "source": "mute anything in **one** place, for all your apps",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "silencie o que quiser em **um** só lugar, para todos os seus apps"
+        },
         "1qgqg67z3tdmk": {
             "source": "added this from the receipt",
             "locations": ["src/view/demo/content.ts"],
@@ -918,6 +923,11 @@
             "source": "the **same** tags work in every app",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "as **mesmas** tags funcionam em todos os apps"
+        },
+        "1sd8tv9duihm": {
+            "source": "your agent sorts, sums up and drafts, you press send",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "seu agente organiza, resume e escreve, você clica em enviar"
         },
         "1se10ohkwh6rd": {
             "source": "New email",
@@ -1411,6 +1421,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "Desenhar mais emblemas"
         },
+        "27nfeebwlsui9": {
+            "source": "add a deal, a stage or any field you like",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "adicione um negócio, uma fase ou o campo que quiser"
+        },
         "27r15dh01y97k": {
             "source": "Text",
             "context": "label",
@@ -1437,6 +1452,11 @@
             ],
             "translation": "moveu isto para {$p0}"
         },
+        "28j60id6cry11": {
+            "source": "**move** anytime, all your apps and data come along",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "**mude** quando quiser, com todos os seus apps e dados"
+        },
         "28phm2lct7re3": {
             "source": "people and agents share the **same** apps",
             "locations": ["src/view/demo/comment.ts"],
@@ -1452,6 +1472,11 @@
             "source": "create a task, event or page **without** leaving the app you're in",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "crie uma tarefa, um evento ou uma página **sem** sair do app"
+        },
+        "2a5pha8uksmog": {
+            "source": "Gmail, Outlook and your own domain, all in **one** inbox",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "Gmail, Outlook e seu próprio domínio, tudo em **uma** só caixa"
         },
         "2a9pvjaopd782": {
             "source": "Rice",
@@ -1716,6 +1741,11 @@
             "context": "title",
             "locations": ["src/view/demo/cookbook.tsx"],
             "translation": "Nova receita"
+        },
+        "2jgscfbtjulqn": {
+            "source": "set your language **once** for every app, even your own",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "escolha seu idioma **uma vez** para todos os apps, até os seus"
         },
         "2jji2nkhauqrp": {
             "source": "For you",
@@ -2715,6 +2745,11 @@
             "locations": ["src/view/demo/contacts.tsx"],
             "translation": "Empresas"
         },
+        "3dgco934hqbxq": {
+            "source": "**automate** all of your email",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "**automatize** todo o seu e-mail"
+        },
         "3dhb3w5xski9y": {
             "source": "your **own** apps get links, comments and history too, no extra work",
             "locations": ["src/view/demo/comment.ts"],
@@ -3471,6 +3506,11 @@
             "locations": ["src/view/demo/contacts.tsx"],
             "translation": "Novo contato"
         },
+        "95qx8cgpczmm": {
+            "source": "… and Contacts is your **CRM**",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "… e Contatos é o seu **CRM**"
+        },
         "98jouda88jdp": {
             "source": "Archive",
             "context": "action",
@@ -4162,6 +4202,11 @@
             "context": "title",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Planejar a semana"
+        },
+        "ybe7w5mthzwc": {
+            "source": "assign, invite or share, with the **same** people in every app",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "atribua, convide ou compartilhe, com as **mesmas** pessoas em todos os apps"
         },
         "ybep3occw124": {
             "source": "Every emblem is on the canvas now.",

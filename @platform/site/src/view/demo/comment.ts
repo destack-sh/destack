@@ -104,6 +104,55 @@ const MAILBOX = note(
     { "💯": 4 },
 );
 
+/** The note on the inbox your agent sorts. */
+const SORTED = note(
+    '[data-app="Mail"], [data-bar="Mail"]',
+    [t`**automate** all of your email`, t`your agent sorts, sums up and drafts, you press send`],
+    { "😮": 9, "❤️": 5 },
+);
+
+/** The note on the accounts in one inbox. */
+const ACCOUNTS = note(
+    '[data-note="view-inbox"]',
+    t`Gmail, Outlook and your own domain, all in **one** inbox`,
+    { "🙏": 7 },
+);
+
+/** The note on the task made from an email. */
+const PLANNED = note('[data-note="plan"]', t`turn an email into a task and they stay **linked**`, {
+    "🙏": 4,
+});
+
+/** The note on the answer your agent drafts. */
+const DRAFT = note('[data-note="reply"]', t`your agent writes the **draft**, you press send`, {
+    "❤️": 4,
+});
+
+/** The note on your account in the settings. */
+const ACCOUNT = note('[data-app="Settings"]', t`**one** account for every app you use or build`, {
+    "🙏": 6,
+});
+
+/** The note on the preferences every app reads. */
+const PREFERENCES = note(
+    '[data-note="preferences"]',
+    t`set your language **once** for every app, even your own`,
+    { "😮": 4, "❤️": 2 },
+);
+
+/** The note on the look of every app. */
+const LOOK = note('[data-note="view-look"]', t`pick one theme and **every** app follows, live`, {
+    "❤️": 6,
+    "⚡": 2,
+});
+
+/** The note on the notifications. */
+const NOTICES = note(
+    '[data-note="notices"]',
+    t`mute anything in **one** place, for all your apps`,
+    { "🙏": 5 },
+);
+
 /** The note on the tags of every app. */
 const TAGS = note(
     '[data-tag="website"]',
@@ -400,6 +449,7 @@ const SCENE_NOTES: Readonly<Record<string, readonly Note[]>> = {
             },
         ),
         ANYTHING,
+        DRAFT,
     ],
     agents: [DOCK, CALL, APPROVAL, WORKING],
     history: [
@@ -522,14 +572,10 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
         }),
         PROJECT,
     ],
-    Mail: [SUMMARY, MAILBOX, TAGS, ANYTHING],
+    Mail: [SUMMARY, SORTED, ACCOUNTS, ANYTHING, TAGS, MAILBOX],
     "Mail/object": [
-        note('[data-note="plan"]', t`turn an email into a task and they stay **linked**`, {
-            "🙏": 4,
-        }),
-        note('[data-note="reply"]', t`your agent writes the **draft**, you press send`, {
-            "❤️": 4,
-        }),
+        PLANNED,
+        DRAFT,
         note('[data-note="activity"]', t`talk about an email with your **team**, right here`, {
             "🙏": 5,
             "❤️": 2,
@@ -561,6 +607,16 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
             '[data-object="florian"]',
             t`**everything** about a person in one place: tasks, emails, events`,
             { "❤️": 3 },
+        ),
+        note(
+            '[data-note="view-company"]',
+            [t`add a deal, a stage or any field you like`, t`… and Contacts is your **CRM**`],
+            { "🔥": 6, "😮": 3 },
+        ),
+        note(
+            '[data-note="view-person"]',
+            t`assign, invite or share, with the **same** people in every app`,
+            { "🙏": 4 },
         ),
     ],
     Workouts: [
@@ -616,6 +672,8 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
         ),
     ],
     "Cookbook/object": [OWN_COOKBOOK, SHOPPING, BUILT_IN],
+    Settings: [ACCOUNT, PREFERENCES, LOOK],
+    "Settings/notices": [NOTICES, INBOX, ACCOUNT],
     "Settings/look": [
         note(
             '[data-note="theme"] [role="radiogroup"]',
@@ -625,9 +683,7 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
         note('[data-note="own-apps"]', t`your own apps get your theme too, **out of the box**`, {
             "❤️": 3,
         }),
-        note('[data-app="Settings"]', t`**one** account for every app you use or build`, {
-            "🙏": 6,
-        }),
+        ACCOUNT,
     ],
     "Settings/connections": [
         note(
@@ -659,6 +715,11 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
             '[data-note="view-hosting"], [data-bar="Settings"]',
             t`all the code is **open source**, change what you like`,
             { "❤️": 11, "🔥": 6 },
+        ),
+        note(
+            '[data-host="server"] [data-slot="item-title"]',
+            t`**move** anytime, all your apps and data come along`,
+            { "🙏": 6, "😮": 3 },
         ),
     ],
 };
@@ -696,7 +757,7 @@ const FORM_NOTES: Readonly<Record<Form, readonly Note[]>> = {
 };
 
 /** The most notes at once, which fit around the app without a crowd. */
-const NOTE_LIMIT = 4;
+export const NOTE_LIMIT = 4;
 
 /**
  * Find the notes on what the demo shows, the most telling first.
@@ -725,5 +786,5 @@ export function notesOf(demo: Demo): readonly Note[] {
     const form = demo.form();
     const added = scene?.form === form ? [] : FORM_NOTES[form];
 
-    return [...added, ...(own ?? [])].slice(0, NOTE_LIMIT);
+    return [...added, ...(own ?? [])];
 }

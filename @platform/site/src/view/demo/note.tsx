@@ -29,7 +29,7 @@ import { screen } from "../layout/screen.stylex";
 import { BLEED, DRAWINGS, type Ink, Marker, type Stroke } from "./marker";
 import { ContactFace, Reactions } from "./part";
 import { Rich } from "./rich";
-import { type Note, notesOf } from "./comment";
+import { type Note, NOTE_LIMIT, notesOf } from "./comment";
 
 /** The canvas line width of an arrow, the canvas's medium stroke. */
 const STROKE = 3;
@@ -1677,15 +1677,16 @@ function NoteBody(properties: { readonly note: Note }) {
 
 /** Find the notes' elements in view. */
 function elementsOf(section: HTMLElement, all: readonly Note[]): ReadonlyMap<Note, Element> {
-    return new Map(
-        all.flatMap((note) => {
-            const element = [...section.querySelectorAll(note.target)].find(
-                (found) => found.closest("[data-notes]") === null && isInView(found),
-            );
+    // find the elements in view
+    const found = all.flatMap((note) => {
+        const element = [...section.querySelectorAll(note.target)].find(
+            (each) => each.closest("[data-notes]") === null && isInView(each),
+        );
 
-            return element === undefined ? [] : [[note, element] as const];
-        }),
-    );
+        return element === undefined ? [] : [[note, element] as const];
+    });
+
+    return new Map(found.slice(0, NOTE_LIMIT));
 }
 
 /** Clear the highlights in the section, except on some elements. */
