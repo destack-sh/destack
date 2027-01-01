@@ -1949,3 +1949,44 @@ test("create no journal for an entry closed before its journals are known", asyn
 
     expect(ran).toEqual([]);
 });
+
+test("close the dialog and surface the error when a run throws before calling", async () => {
+    // open a creation dialog whose call resolution throws after the person submits
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = errand.action("create");
+    const actions = new ActionRegistry();
+    render(
+        () => {
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
+
+            return (
+                <MountRoot mount={testMount(null)}>
+                    <ActionDialog />
+                </MountRoot>
+            );
+        },
+        { actions },
+    );
+    const running = actions.run(create, null);
+    await settle();
+    expect(document.querySelectorAll("dialog[open]").length).toBe(1);
+
+    // fail resolution right after submit, before the run enters its call
+    const call = present(create.call, "errand create call");
+    const resolve = vi.spyOn(call, "resolve").mockImplementation(() => {
+        throw new Error("boom before call");
+    });
+    onTestFinished(() => resolve.mockRestore());
+
+    const outcome = running.catch((error: unknown) => error);
+    await submitTitle("Draft");
+    expect(await outcome).toBeInstanceOf(Error);
+    await settle();
+    flush();
+
+    expect({
+        openDialogs: document.querySelectorAll("dialog[open]").length,
+        ran,
+    }).toEqual({ openDialogs: 0, ran: [] });
+});

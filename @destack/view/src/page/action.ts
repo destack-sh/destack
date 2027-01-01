@@ -605,8 +605,14 @@ export const ActionQuestion = {
     },
 };
 
+/** What a prompt answers with, carrying its close callback when it stays open until dispatch. */
+export type ActionPromptAnswer = ActionAnswer & {
+    /** Close the prompt once the action leaves or fails. */
+    readonly close?: () => void;
+};
+
 /** Ask a person before an action runs, answering what they give, absent once they cancel. */
-export type ActionPrompt = (question: ActionQuestion) => Promise<ActionAnswer | undefined>;
+export type ActionPrompt = (question: ActionQuestion) => Promise<ActionPromptAnswer | undefined>;
 
 /** The questions a prompt answers: all, those beside a control, or those of one action. */
 export type ActionQuestions = "all" | "beside" | Action;
@@ -2569,7 +2575,7 @@ export class ActionRegistry {
     }
 
     /** Answer a question through the page's latest prompt, refusing without a part that prompts. */
-    async answer(question: ActionQuestion): Promise<ActionAnswer | undefined> {
+    async answer(question: ActionQuestion): Promise<ActionPromptAnswer | undefined> {
         // prompt through the action's own part, else the latest part that answers it
         const [missing] = question.asked;
         const isBeside = ActionQuestion.isBeside(question);
@@ -2617,7 +2623,12 @@ export class ActionRegistry {
             isAgain: question.isAgain,
         });
 
-        return answer ?? null;
+        if (answer === undefined) {
+            return null;
+        }
+        answer.close?.();
+
+        return { values: answer.values, again: answer.again };
     }
 
     /** Report results to the person through a part of the page until it stops. */
@@ -3491,121 +3502,140 @@ export class ActionRegistry {
         if (answer === undefined) {
             return undefined;
         }
-        const answered = { ...given, ...answer.values };
-        const resolved =
-            handler === undefined ? await until(() => resolve(answered)) : resolve(answered);
 
-        // ask which fields to take once the answer picked the object
-        const opened = resolved.asked.find(
-            (input) =>
-                input.type.kind === "fields" && !asked.some((each) => each.name === input.name),
-        );
-        if (
-            isAsked &&
-            opened !== undefined &&
-            (await this.#isDiffering(action, element, resolved.values, opened))
-        ) {
-            return await this.#run(action, element, answered, asking, press);
-        }
-
-        // prepare the form for a refusal
-        const change = ActionRegistry.change(action, resolved.values, null);
-        const reopen =
-            isAsked && isCreating
-                ? () =>
-                      this.#run(
-                          action,
-                          element,
-                          answered,
-                          answer.again === null ? "refused" : "again",
-                          press,
-                      )
-                : undefined;
-
-        // span the run from its settled inputs to the frame painting its result
-        const ran = this.#span(key);
-        const settle = this.#begin(press);
+        // close the prompt once the action leaves or any step before it throws
+        let isClosed = false;
+        const close = () => {
+            if (!isClosed) {
+                isClosed = true;
+                answer.close?.();
+            }
+        };
         try {
-            // mark the run, so undo assigns its changes and focuses where it ran
-            const run: ActionRun = { action, place: element };
-            this.#undo?.act(run);
+            const answered = { ...given, ...answer.values };
+            const resolved =
+                handler === undefined ? await until(() => resolve(answered)) : resolve(answered);
 
-            // call its method in the space of each target, telling the change by its one target's title
-            let results: readonly unknown[];
-            if (handler === undefined) {
-                const called = present(call, "the call of an action without a handler");
-                const read = async () => {
-                    const title = await this.#title(called, resolved.values);
+            // ask which fields to take once the answer picked the object
+            const opened = resolved.asked.find(
+                (input) =>
+                    input.type.kind === "fields" && !asked.some((each) => each.name === input.name),
+            );
+            if (
+                isAsked &&
+                opened !== undefined &&
+                (await this.#isDiffering(action, element, resolved.values, opened))
+            ) {
+                close();
 
-                    return ActionRegistry.change(action, resolved.values, title);
-                };
-                let told = called.isRemoval ? await read() : change;
-                let isRefused = false;
-                results = await this.#perform(
-                    action,
-                    called,
-                    present(client, "the client of an action without a handler"),
-                    resolved,
-                    () => told,
-                    (error) => {
-                        isRefused = true;
-                        if (ActionRegistry.#isAnswerable(error)) {
-                            void reopen?.().catch((again: unknown) => this.fail(change, again));
-                        }
-                    },
-                );
-
-                // read the title of what is still there, telling a refusal without it before then
-                const titling = called.isRemoval
-                    ? Promise.resolve(told)
-                    : read().then((titled) => (told = titled));
-
-                // enter a plain object, never a link or an attachment
-                const isEntered =
-                    called.object.titledBy === undefined && !called.object.isAttachment;
-
-                // offer to share the object with a principal it set who cannot see it
-                this.#checkAccess(called, resolved.values, results).catch((error: unknown) =>
-                    globalThis.reportError(error),
-                );
-
-                // tell the person what it did, and the one object their own unasked creation made
-                const [made, ...others] = called.created(results);
-                const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
-                const next = isOne ? (made ?? null) : null;
-                void this.#succeed(titling, run, next, () => isRefused).catch((error: unknown) =>
-                    globalThis.reportError(error),
-                );
-            }
-            // hand the handler what its inputs take
-            else {
-                results = await this.#hand(action, handler, element, resolved);
+                return await this.#run(action, element, answered, asking, press);
             }
 
-            // ask again at the same place from the values the person goes on with, as when creating more
-            const { again } = answer;
-            if (again !== null) {
-                void this.#run(action, element, { ...given, ...again }, "again", press).catch(
-                    (error: unknown) =>
-                        this.fail(ActionRegistry.change(action, again, null), error),
-                );
+            // prepare the form for a refusal
+            const change = ActionRegistry.change(action, resolved.values, null);
+            const reopen =
+                isAsked && isCreating
+                    ? () =>
+                          this.#run(
+                              action,
+                              element,
+                              answered,
+                              answer.again === null ? "refused" : "again",
+                              press,
+                          )
+                    : undefined;
+
+            // span the run from its settled inputs to the frame painting its result
+            const ran = this.#span(key);
+            const settle = this.#begin(press);
+            try {
+                // mark the run, so undo assigns its changes and focuses where it ran
+                const run: ActionRun = { action, place: element };
+                this.#undo?.act(run);
+
+                // call its method in the space of each target, telling the change by its one target's title
+                let results: readonly unknown[];
+                if (handler === undefined) {
+                    const called = present(call, "the call of an action without a handler");
+                    const read = async () => {
+                        const title = await this.#title(called, resolved.values);
+
+                        return ActionRegistry.change(action, resolved.values, title);
+                    };
+                    let told = called.isRemoval ? await read() : change;
+                    let isRefused = false;
+                    results = await this.#perform(
+                        action,
+                        called,
+                        present(client, "the client of an action without a handler"),
+                        resolved,
+                        () => told,
+                        (error) => {
+                            isRefused = true;
+                            if (ActionRegistry.#isAnswerable(error)) {
+                                void reopen?.().catch((again: unknown) => this.fail(change, again));
+                            }
+                        },
+                        close,
+                    );
+
+                    // read the title of what is still there, telling a refusal without it before then
+                    const titling = called.isRemoval
+                        ? Promise.resolve(told)
+                        : read().then((titled) => (told = titled));
+
+                    // enter a plain object, never a link or an attachment
+                    const isEntered =
+                        called.object.titledBy === undefined && !called.object.isAttachment;
+
+                    // offer to share the object with a principal it set who cannot see it
+                    this.#checkAccess(called, resolved.values, results).catch((error: unknown) =>
+                        globalThis.reportError(error),
+                    );
+
+                    // tell the person what it did, and the one object their own unasked creation made
+                    const [made, ...others] = called.created(results);
+                    const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
+                    const next = isOne ? (made ?? null) : null;
+                    void this.#succeed(titling, run, next, () => isRefused).catch(
+                        (error: unknown) => globalThis.reportError(error),
+                    );
+                }
+                // hand the handler what its inputs take
+                else {
+                    const running = this.#hand(action, handler, element, resolved);
+                    close();
+                    results = await running;
+                }
+
+                // ask again at the same place from the values the person goes on with, as when creating more
+                const { again } = answer;
+                if (again !== null) {
+                    void this.#run(action, element, { ...given, ...again }, "again", press).catch(
+                        (error: unknown) =>
+                            this.fail(ActionRegistry.change(action, again, null), error),
+                    );
+                }
+
+                return results;
+            } catch (error: unknown) {
+                // show the refusal and ask again
+                close();
+                settle();
+                ran?.reject(error);
+                if (reopen !== undefined && ActionRegistry.#isAnswerable(error)) {
+                    this.fail(change, error);
+
+                    return await reopen();
+                }
+
+                throw error;
+            } finally {
+                settle();
+                ran?.resolve();
             }
-
-            return results;
-        } catch (error: unknown) {
-            // show the refusal and ask again
-            settle();
-            ran?.reject(error);
-            if (reopen !== undefined && ActionRegistry.#isAnswerable(error)) {
-                this.fail(change, error);
-
-                return await reopen();
-            }
-
-            throw error;
         } finally {
-            settle();
-            ran?.resolve();
+            close();
         }
     }
 
@@ -3904,11 +3934,15 @@ export class ActionRegistry {
         resolved: ActionResolution,
         change: () => ActionChange,
         onRefused: (error: unknown) => void,
+        onDispatched?: () => void,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
         const { target } = call;
         if (target === undefined) {
-            return this.#predicted(action, client.$perform(action, resolved), change, onRefused);
+            const submission = client.$perform(action, resolved);
+            onDispatched?.();
+
+            return this.#predicted(action, submission, change, onRefused);
         }
 
         // call it for each space's targets together
@@ -3932,6 +3966,7 @@ export class ActionRegistry {
 
                 // perform it, then let go of the client whatever the home answered
                 const submission = own.$perform(action, { ...resolved, values });
+                onDispatched?.();
                 const settle = () => settling.abort();
                 void Promise.resolve(submission).then(settle, settle);
 

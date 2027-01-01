@@ -25,6 +25,7 @@ import {
     type Accessor,
     type ActionParent,
     type ActionPrompt,
+    type ActionPromptAnswer,
     type ActionAnswer,
     createEffect,
     createMemo,
@@ -411,21 +412,32 @@ export function ActionDialog(properties: {
 
         // answer once the person gives the values or cancels, then show the outer question again,
         //  so a question shows while on top and unanswered, closing in place when it is the last
-        return new Promise<ActionAnswer | undefined>((settle) => {
+        return new Promise<ActionPromptAnswer | undefined>((settle) => {
+            // let the action run close the dialog after dispatch on submit
+            let isSettled = false;
             const [isAnswered, setAnswered] = createSignal(false, { ownedWrite: true });
+            const close = () => {
+                setAnswered(true);
+                if (outer !== undefined) {
+                    setPrompt(outer);
+                }
+            };
             const shown: Prompt = {
                 question,
                 outer,
                 isOpen: () => !isAnswered() && prompt() === shown,
                 isAnswered,
                 answer: (answer) => {
-                    // answer once
-                    if (!untrack(isAnswered)) {
-                        setAnswered(true);
-                        if (outer !== undefined) {
-                            setPrompt(outer);
-                        }
-                        settle(answer);
+                    // answer once, passing close to the action run on submit
+                    if (isSettled) {
+                        return;
+                    }
+                    isSettled = true;
+                    if (answer === undefined) {
+                        close();
+                        settle(undefined);
+                    } else {
+                        settle({ ...answer, close });
                     }
                 },
             };

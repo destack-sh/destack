@@ -45,6 +45,7 @@ export {
 } from "./window.ts";
 export {
     type ActionPrompt,
+    type ActionPromptAnswer,
     type ActionQuestions,
     type ActionEvent,
     type ActionChange,
