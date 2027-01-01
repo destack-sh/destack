@@ -5936,6 +5936,10 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "mail-merge": ["bulk", "letters", "newsletter"],
     "merge-field": ["placeholder", "variable"],
     "color-separations": ["cmyk", "ink", "plates", "print"],
+    "type-plus": ["add", "font", "new"],
+    "type-search": ["find", "font"],
+    "track-changes-check": ["accept", "approve"],
+    "track-changes-x": ["decline", "reject"],
     "widow-orphan": ["control", "line", "page"],
     "page-header-footer": ["bottom", "top"],
     "text-wrap-inline": ["character", "image", "line"],
@@ -5949,4 +5953,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "text-go-to": ["jump", "line", "navigate"],
     "field-autofill": ["complete", "form", "sparkle"],
     "label-sheet": ["address", "labels", "print", "stickers"],
+    "track-changes-arrow-right": ["next"],
+    "track-changes-arrow-left": ["previous"],
 };
