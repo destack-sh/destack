@@ -167,6 +167,24 @@ export const inspectorListArrival = defineScenario({
     ],
 });
 
+/** Show a line beside a list without chores, until the first one. */
+export const inspectorListEmpty = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "empty",
+    parameters: {},
+    render: () => <Outlet view={chores} />,
+    when: [
+        { wait: 100, then: [{ count: { text: "Nothing selected" }, is: 1 }] },
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Buy milk", status: "open" },
+            then: [{ count: { text: "Nothing selected" }, is: 0 }],
+        },
+    ],
+});
+
 /** Show an empty inspector beside equal chores. */
 export const inspectorListNone = defineScenario({
     of: chores,
