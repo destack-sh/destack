@@ -92,6 +92,7 @@ import { computerServer, machineWorkload, deviceWorkload } from "./server/worklo
 import { Environment, HostAddress, Once, type ServerTls } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import { SpaceRequest } from "../space/index.ts";
+import { DEFAULT_IDLE_MILLISECONDS, SpacePool } from "../space/pool.ts";
 
 /** The origin the machine's own exports are addressed below until its owner's home is located. */
 const OWN_TELEMETRY_ORIGIN = "http://machine.local";
@@ -455,6 +456,17 @@ export class Computer implements AsyncDisposable {
                         database,
                         data: join(options.directory, "spaces"),
                         databases: options.databases ?? "files",
+                        ...((options.databases ?? "files") === "files"
+                            ? {
+                                  activation: {
+                                      kind: "on-demand" as const,
+                                      idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
+                                      maxActive: SpacePool.defaultMaxActive(
+                                          options.environment.host.memory,
+                                      ),
+                                  },
+                              }
+                            : {}),
                         ...(options.bucket === undefined ? {} : { bucket: options.bucket }),
                         ...(options.templates === undefined
                             ? {}
