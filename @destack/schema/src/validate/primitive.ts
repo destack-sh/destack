@@ -1,5 +1,8 @@
 import * as z from "zod";
 
+// disable Zod's dynamic code generation so schemas share interpreted validators
+z.config({ jitless: true });
+
 /** Canonical immutable bare primitive schemas, reused when callers pass no options. */
 const PRIMITIVES = {
     string: z.string(),

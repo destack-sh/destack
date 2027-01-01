@@ -2,7 +2,9 @@
     "name": "@destack/schema",
     "license": "Apache-2.0",
     "type": "module",
-    "sideEffects": false,
+    "sideEffects": [
+        "./src/validate/primitive.ts"
+    ],
     "description": "Define Destack's portable values: validation schemas, identifiers, versions, time values, digests and canonical JSON.",
     "exports": {
         ".": "./src/index.ts"
