@@ -521,9 +521,9 @@ export class LocalBuildStore
         return this.environment.files.readFile(path);
     }
 
-    /** The directory of the store's whole builds on disk by digest, for trees and import maps. */
+    /** The directory of the store's whole builds on disk by digest, shared beside shared trees. */
     get pooled(): string {
-        return join(this.directory, POOL_DIRECTORY);
+        return join(dirname(this.trees), POOL_DIRECTORY);
     }
 
     /** Write images with their bundles and attachments to a machine's layer, over its last one. */
@@ -944,13 +944,13 @@ export class LocalBuildStore
             return;
         }
 
-        // write it in this process's temporary directory, then move it in
+        // write beside the pool entry so rename is atomic on the same filesystem
         await files.mkdir(dirname(build), { recursive: true });
-        const staging = await this.makeTemporaryDirectory("pooled-");
+        const staging = join(dirname(build), `.staging-${Uuid.v4(this.environment.random)}`);
         try {
-            // write every file, as trees and import maps of any runtime read the pooled build
-            await this.#writeDirectory(reader, join(staging, "build"), await reader.references());
-            await files.rename(join(staging, "build"), build).catch(async (error: unknown) => {
+            // write every file with its manifest last, then rename atomically into place
+            await this.#writeDirectory(reader, staging, await reader.references());
+            await files.rename(staging, build).catch(async (error: unknown) => {
                 if (!(await files.exists(join(build, MANIFEST_PATH)))) {
                     throw error;
                 }
@@ -1303,11 +1303,14 @@ export class LocalBuildStore
             }
         }
 
-        // delete the pooled builds the store no longer has
-        const pooled = (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
-            name,
-            digest: Digest.safeParse(name).data,
-        }));
+        // delete the pooled builds the store no longer has, leaving a shared pool to its owner
+        const pooled =
+            this.#pruning === "owned"
+                ? (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
+                      name,
+                      digest: Digest.safeParse(name).data,
+                  }))
+                : [];
         const kept = await this.#stored(pooled.map((entry) => entry.digest));
         for (const entry of pooled) {
             if (entry.digest === undefined || !kept.has(entry.digest)) {

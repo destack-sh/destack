@@ -1837,3 +1837,51 @@ test("sync the database at checkpoints alone", async () => {
     // expect 1, SQLite's number for NORMAL
     expect(await store.blobs.database.all(sql`PRAGMA synchronous`)).toEqual([{ synchronous: 1 }]);
 });
+
+test("share a build pool beside shared trees", async () => {
+    // open two stores sharing one trees directory and pool one build from both at once
+    await using simulation = testSimulation();
+    const environment = simulation.environment("host");
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("shared-pool-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    const shared = join(root, "shared");
+    const trees = { directory: join(shared, "trees"), pruning: "shared" } as const;
+    await using base = await LocalBuildStore.open(join(root, "blobs"), environment);
+    await using first = await LocalBuildStore.of({
+        blobs: base.blobs,
+        directory: join(root, "first"),
+        trees,
+        environment,
+    });
+    await using second = await LocalBuildStore.of({
+        blobs: base.blobs,
+        directory: join(root, "second"),
+        trees,
+        environment,
+    });
+
+    // store one build, pool it concurrently from both stores, then clean the second store
+    const buildDigest = await first.put(
+        await written("export const sharedPool = 1;\n", environment.crypto),
+    );
+    const reader = await first.contents(buildDigest);
+    const [firstPath, secondPath] = await Promise.all([first.pool(reader), second.pool(reader)]);
+    await second.clean();
+
+    // expect both stores to share one pool entry, leave no staging dirs, and skip pruning it
+    const entries = (await files.readDirectory(join(shared, "pool"))).map((entry) => entry.name);
+    const isManifest = await files.exists(join(shared, "pool", buildDigest, MANIFEST_PATH));
+
+    expect({
+        firstPath,
+        secondPath,
+        entries,
+        isManifest,
+    }).toEqual({
+        firstPath: join(shared, "pool", buildDigest),
+        secondPath: join(shared, "pool", buildDigest),
+        entries: [buildDigest],
+        isManifest: true,
+    });
+});
