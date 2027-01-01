@@ -774,11 +774,10 @@ export function EventCalendarDots(): JSX.Element {
 
 /** Render the chosen day's events, then later days. */
 export function EventCalendarDayList(): JSX.Element {
-    // read the later events and the end date
+    // read the later events
     const calendar = useEventCalendar();
     const locale = useLocale();
     const upcoming = createMemo(() => calendar.upcoming());
-    const end = () => locale().plainDate(calendar.range().to, { day: "numeric", month: "long" });
 
     return (
         <div data-slot="event-calendar-day-list" {...style.attrs(text.sm, styles.list)}>
@@ -795,7 +794,7 @@ export function EventCalendarDayList(): JSX.Element {
             {/* The end of the days read */}
             <Show when={calendar.status() === "complete"}>
                 <p {...style.attrs(text.sm, styles.listEmpty)}>
-                    {locale().render(t`No more events until ${end()}`)}
+                    {locale().render(t`No more events in these weeks`)}
                 </p>
             </Show>
         </div>

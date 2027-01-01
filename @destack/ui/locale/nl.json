@@ -5421,11 +5421,6 @@
             "locations": ["src/action/action-palette.tsx"],
             "translation": "Openen"
         },
-        "2v35qhi8beuww": {
-            "source": "No more events until {$p0}",
-            "locations": ["src/event-calendar/month.tsx"],
-            "translation": "Geen afspraken meer tot en met {$p0}"
-        },
         "2v366v96gpoqg": {
             "source": "{$apps} in {$space}",
             "locations": ["src/connection/connection.tsx"],
@@ -7261,6 +7256,11 @@
             "context": "title",
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Prullenbak"
+        },
+        "3hxgqbmjvkabz": {
+            "source": "No more events in these weeks",
+            "locations": ["src/event-calendar/month.tsx"],
+            "translation": "Geen afspraken meer in deze weken"
         },
         "3hxz3gqd509f3": {
             "source": "Change “{$p0}”?",
