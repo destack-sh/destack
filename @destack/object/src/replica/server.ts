@@ -278,9 +278,11 @@ export class ObjectChannelServer {
                     const live = ObjectChannelServer.#rows(send, replica);
                     await party.follow(id, replica, live, rowChanges(), signal);
                 } else {
-                    const followed = ObjectChannelServer.#followed(send, replica);
+                    const subscription = ObjectChannelServer.#subscription(send, replica);
                     const live =
-                        send.verb === "hits" ? followed : Subscription.whole(followed, () => false);
+                        send.verb === "hits"
+                            ? subscription
+                            : Subscription.whole(subscription, () => false);
                     await party.follow(id, replica, live, wholeChanges(), signal);
                 }
             }
@@ -627,7 +629,7 @@ export class ObjectChannelServer {
     }
 
     /** Follow a read on a node, its values as the channel sends them. */
-    static #followed(
+    static #subscription(
         send: Extract<Send, { readonly verb: "results" | "hits" | "permissions" }>,
         replica: DeviceReplica,
     ): Subscription<unknown> {

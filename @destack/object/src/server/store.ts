@@ -1235,7 +1235,7 @@ export class ObjectStore {
     }
 
     /** The types this database replicates from their home: authorized and followed. */
-    get #replicating(): readonly ObjectType[] {
+    get #replicaTypes(): readonly ObjectType[] {
         return [...this.#catalog.replicated, ...this.#catalog.replicas];
     }
 
@@ -1328,16 +1328,16 @@ export class ObjectStore {
 
     /** The types the store serves, replicates or follows. */
     get #types(): readonly ObjectType[] {
-        return [...this.objects, ...this.#replicating, ...this.#followed];
+        return [...this.objects, ...this.#replicaTypes, ...this.#follows];
     }
 
     /** The types the store answers queries of: served, replicated and followed ones. */
     get #queryable(): readonly ObjectType[] {
-        return [...this.objects, ...this.replicas, ...this.#followed];
+        return [...this.objects, ...this.replicas, ...this.#follows];
     }
 
     /** The types the served code follows, whose rows live at their homes. */
-    get #followed(): readonly ObjectType[] {
+    get #follows(): readonly ObjectType[] {
         return this.#catalog.follows;
     }
 
@@ -3713,7 +3713,7 @@ export class ObjectStore {
 
         // resolve the call, refusing external work and other storages, except events beside durable rows
         const { object, name, input } = ObjectType.resolve(
-            this.#callable(placed, mutates, this.#replicating),
+            this.#callable(placed, mutates, this.#replicaTypes),
             placed,
             mutates,
             site,
