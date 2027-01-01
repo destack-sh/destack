@@ -5,7 +5,7 @@ const OPEN_DELAY = 500;
 
 /** Open an element, such as an app's icon, once a drag waits over it. */
 export function useDragOpen() {
-    // count the wait over the element
+    // count the wait over the element, but not of a drag that moves a row of its list
     const { clock } = useEnvironment();
     let timer: ReturnType<typeof clock.setTimeout> | undefined;
     const stop = (): void => {
@@ -17,7 +17,7 @@ export function useDragOpen() {
     return {
         onDragEnter: (event: DragEvent) => {
             const element = event.currentTarget;
-            if (!isWithin(event) && element instanceof HTMLElement) {
+            if (!isWithin(event) && element instanceof HTMLElement && !isMoving(element)) {
                 stop();
                 timer = clock.setTimeout(() => element.click(), OPEN_DELAY);
             }
@@ -29,6 +29,13 @@ export function useDragOpen() {
         },
         onDrop: stop,
     };
+}
+
+/** Report whether a drag moves a row of the list an element is in. */
+function isMoving(element: HTMLElement): boolean {
+    const list = element.closest("[role=tree]") ?? element.closest("ul");
+
+    return list?.querySelector("[data-dragging]") != null;
 }
 
 /** Report whether a drag steps within an element, rather than over the edge. */

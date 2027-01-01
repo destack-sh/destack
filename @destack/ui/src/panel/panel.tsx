@@ -37,6 +37,7 @@ import { Checkbox } from "../checkbox/index.ts";
 import { DisclosureCaret, indicator } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { CollectionBuilder } from "../collection/index.ts";
+import { useDragOpen } from "../drag/index.ts";
 import { Icon } from "../icon/index.ts";
 import { icons, weights } from "../icon/icons.stylex.ts";
 import { KbdShortcut } from "../kbd/index.ts";
@@ -446,8 +447,12 @@ export const PanelMenuButton = defineComponent({
             typeof PANEL_MENU_BUTTON_PROPERTIES
         >,
     ): JSX.Element {
-        // render a link for an address, else a button
-        const rest = omit(properties, "active");
+        // render a link for an address, which a waiting drag opens too, else a button
+        const opening = useDragOpen();
+        const rest = mergeProperties(
+            () => (properties.href === undefined ? {} : opening),
+            omit(properties, "active"),
+        );
 
         return renderElement(
             () => (properties.href === undefined ? "button" : "a"),

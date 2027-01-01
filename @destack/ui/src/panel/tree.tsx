@@ -41,7 +41,13 @@ import {
 } from "../object-header/index.ts";
 import { INDENT, indentAt } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
-import { DragAnnouncer, Draggable, useDragManager, useObjectDraggable } from "../drag/index.ts";
+import {
+    DragAnnouncer,
+    Draggable,
+    useDragManager,
+    useDragOpen,
+    useObjectDraggable,
+} from "../drag/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import {
@@ -109,6 +115,7 @@ export function PanelMenuTree(): JSX.Element {
             toggle="hover"
             creation={type.creation()}
             current={shown()}
+            isOpening
             onPick={(row) => navigation.open(type.page(row), "here")}
         />
     );
@@ -183,6 +190,7 @@ function Outline(
                     toggle="always"
                     creation={undefined}
                     current={selected()}
+                    isOpening={false}
                     onPick={(row) => selection.select([type.reference(row.scope, row.id)])}
                 />
             </PanelGroupCollapsible>
@@ -209,6 +217,8 @@ export function ObjectTree(properties: {
     readonly creation: Action | undefined;
     /** The marked object, none for none. */
     readonly current: string | undefined;
+    /** Whether a press on a row opens a place, as a drag waiting over the row does too. */
+    readonly isOpening: boolean;
     /** Handle a press on a row. */
     readonly onPick: (row: ObjectRow) => void;
 }): JSX.Element {
@@ -481,6 +491,7 @@ export function ObjectTree(properties: {
                               drags.manager,
                           );
                 const lifting = draggable?.attributes([" "]);
+                const opening = untrack(() => properties.isOpening) ? useDragOpen() : {};
 
                 return (
                     <TreeItem
@@ -502,6 +513,7 @@ export function ObjectTree(properties: {
                                 ),
                             }}
                             {...useObjectDraggable()}
+                            {...opening}
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
                             xstyle={[state.hoverText, shown() === row().id && styles.shown]}
                         >

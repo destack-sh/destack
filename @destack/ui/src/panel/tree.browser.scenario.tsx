@@ -60,6 +60,7 @@ function Articles(): JSX.Element {
         <>
             <ObjectTree
                 type={article}
+                isOpening={false}
                 rows={rows()}
                 status={rows.status()}
                 order="ascending"

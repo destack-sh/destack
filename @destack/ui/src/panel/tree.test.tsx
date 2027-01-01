@@ -242,6 +242,7 @@ function Tree(): JSX.Element {
             <FrameContext value={view}>
                 <ObjectTree
                     type={page}
+                    isOpening={false}
                     rows={rows()}
                     status="complete"
                     order="ascending"
@@ -317,6 +318,7 @@ test("move a row beside another tree", async () => {
             <FrameContext value={view}>
                 <ObjectTree
                     type={page}
+                    isOpening={false}
                     rows={[home]}
                     status="complete"
                     order="ascending"
@@ -366,6 +368,7 @@ test("open the rows above each row shown, leaving them as a person folds them", 
             <FrameContext value={view}>
                 <ObjectTree
                     type={page}
+                    isOpening={false}
                     rows={rows()}
                     status="complete"
                     order="ascending"
@@ -422,6 +425,7 @@ test("show a page without its parent", () => {
             <FrameContext value={view}>
                 <ObjectTree
                     type={page}
+                    isOpening={false}
                     rows={rows()}
                     status={status()}
                     order="ascending"

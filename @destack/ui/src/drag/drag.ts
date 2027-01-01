@@ -361,9 +361,15 @@ export class Draggable implements DragSource {
         return this.#isDisabled?.() === true;
     }
 
-    /** Read the handlers that lift it by pointer alone, the keys left to its element. */
+    /** Read the handlers that lift it by pointer alone, and mark it while dragged. */
     pointerAttributes() {
-        const taking = { onDragStart: (event: DragEvent) => this.#take(event) };
+        const isDragging = () => this.isDragging();
+        const taking = {
+            onDragStart: (event: DragEvent) => this.#take(event),
+            get "data-dragging"(): "" | undefined {
+                return isDragging() ? "" : undefined;
+            },
+        };
 
         return mergeProperties(this.#move.attributes(), taking);
     }
@@ -385,8 +391,7 @@ export class Draggable implements DragSource {
                 manager.current()?.pointer === "keyboard" ? manager.cancel() : undefined,
         };
 
-        // describe the element and mark it while dragged
-        const isDragging = () => this.isDragging();
+        // describe the element
         const isDisabled = () => this.isDisabled();
         const state = {
             get role(): "button" | undefined {
@@ -399,9 +404,6 @@ export class Draggable implements DragSource {
             },
             get "aria-describedby"(): string | undefined {
                 return isDisabled() ? undefined : manager.instructionsId;
-            },
-            get "data-dragging"(): "" | undefined {
-                return isDragging() ? "" : undefined;
             },
         };
 
