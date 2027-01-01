@@ -105,6 +105,7 @@ test("read app and repository links", () => {
             "/@ada/Home.git",
             "/ada",
             "/@A",
+            "/@ada/work/",
         ].map((path) => UniverseOrigin.link(path)),
     ).toEqual([
         undefined,
@@ -113,7 +114,7 @@ test("read app and repository links", () => {
         { kind: "repository", handle: "ada", name: "home", path: "" },
         { kind: "repository", handle: "ada", name: "home", path: "/info/refs" },
         { kind: "repository", handle: "ada", name: "home", path: "/git-receive-pack" },
-        undefined,
+        { kind: "app", installation: { name: "home", space: "home", handle: "ada" }, path: "" },
         {
             kind: "app",
             installation: { name: "notes", space: "home", handle: "ada" },
@@ -122,6 +123,7 @@ test("read app and repository links", () => {
         undefined,
         undefined,
         undefined,
+        { kind: "app", installation: { name: "home", space: "work", handle: "ada" }, path: "" },
     ]);
 });
 

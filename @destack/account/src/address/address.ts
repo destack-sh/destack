@@ -140,7 +140,7 @@ export type UniversePath =
 /** A link at the universe's origin: an account's app or repository. */
 export type UniverseLink =
     | {
-          /** An app's view at `/@<handle>/<space>/<app>/<path>`. */
+          /** An app's view at `/@<handle>/<space>/<app>/<path>`, Home's at `/@<handle>/<space>`. */
           readonly kind: "app";
           /** The installation the link opens. */
           readonly installation: InstallationOrigin;
@@ -238,6 +238,7 @@ export class UniverseOrigin {
         const isHandle = AccountHandle.safeParse(account).success;
         const repository = RepositoryName.safeParse(space?.replace(/\.git$/u, ""));
         const below = [name, ...rest].filter((each) => each !== undefined);
+        const app = name ?? HOME_INSTALLATION;
 
         // read a repository with the Git path below it
         if (isHandle && space?.endsWith(".git") === true && repository.success) {
@@ -245,17 +246,16 @@ export class UniverseOrigin {
 
             return { kind: "repository", handle: account, name: repository.data, path };
         }
-        // read an app with the path of its view below it
+        // read an app with the path of its view below it, Home for the space alone
         else if (
             isHandle &&
             space !== undefined &&
-            name !== undefined &&
             SpaceName.safeParse(space).success &&
-            InstallationName.safeParse(name).success
+            InstallationName.safeParse(app).success
         ) {
             const path = rest.length === 0 ? "" : `/${rest.join("/")}`;
 
-            return { kind: "app", installation: { name, space, handle: account }, path };
+            return { kind: "app", installation: { name: app, space, handle: account }, path };
         }
 
         return undefined;
