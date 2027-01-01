@@ -35,6 +35,7 @@ import {
     PlaceKey,
     ObjectInput,
 } from "./variable.ts";
+import { Transfer, TransferInput } from "./transfer.ts";
 
 /** The kinds of input a person picks from a list, however short. */
 const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice", "person"]);
@@ -200,6 +201,8 @@ export class ActionInput {
     readonly type: ActionType;
     /** The key places give it by, absent for any other input. */
     readonly placeKey: string | undefined;
+    /** The types of the transfer it takes, such as `image/png`, absent for other values. */
+    readonly accept: readonly string[] | undefined;
     /** The icon beside its name, absent for none. */
     readonly icon: IconName | undefined;
     /** One sentence on what it takes and when to change it, absent for none. */
@@ -217,7 +220,7 @@ export class ActionInput {
             Partial<
                 Pick<ActionInput, "icon" | "description" | "default" | "isHidden" | "isNullable">
             > &
-            Partial<Pick<ActionInput, "placeKey">>,
+            Partial<Pick<ActionInput, "placeKey" | "accept">>,
     ) {
         // take the name, the label, the presence and the value
         this.name = definition.name;
@@ -225,6 +228,7 @@ export class ActionInput {
         this.presence = definition.presence;
         this.type = definition.type;
         this.placeKey = definition.placeKey;
+        this.accept = definition.accept;
         this.icon = definition.icon;
         this.description = definition.description;
         this.default = definition.default;
@@ -307,6 +311,7 @@ export class ActionInput {
             presence,
             type,
             placeKey,
+            accept: this.accept,
             icon,
             description,
             default: this.default,
@@ -410,6 +415,14 @@ export class ActionInput {
                     initial: undefined,
                     permission: undefined,
                 },
+            });
+        } else if (definition instanceof TransferInput) {
+            return new ActionInput({
+                name,
+                label: undefined,
+                presence: "required",
+                type: { kind: "json", schema: JsonValue.object(toJsonSchema(Transfer)) },
+                accept: definition.types,
             });
         } else if (definition instanceof PlaceKey) {
             const { label, key: placeKey, isOptional } = definition;
@@ -662,13 +675,14 @@ export class ActionInput {
         // describe what each kind needs: choices, numbers, a schema, objects, a form or a unit
         const { name, label, presence, type, placeKey, icon, description, isHidden, isNullable } =
             this;
-        const given = this.default;
+        const { default: given, accept } = this;
         const shared = {
             name,
             ...(label === undefined ? {} : { label }),
             presence,
             kind: type.kind,
             ...(placeKey === undefined ? {} : { placeKey }),
+            ...(accept === undefined ? {} : { accept: [...accept] }),
             ...(icon === undefined ? {} : { icon }),
             ...(description === undefined ? {} : { description }),
             ...(given === undefined ? {} : { default: given }),
@@ -749,6 +763,7 @@ export class ActionInput {
             presence,
             type: ActionInput.#type(description),
             placeKey: description.placeKey,
+            accept: description.accept,
             icon,
             description: description.description,
             default: description.default,
@@ -940,7 +955,8 @@ export class ActionInput {
     /** Read an input a JSON Schema takes. */
     static ofSchema(name: string, value: JsonValue, presence: InputPresence): ActionInput {
         // unwrap a schema that also allows null
-        const { type, anyOf, enum: choices, default: given, label } = PROPERTY.parse(value);
+        const property = PROPERTY.parse(value);
+        const { type, anyOf, enum: choices, default: given, label } = property;
         const rest = Object.fromEntries(
             Object.entries(JsonValue.object(value)).filter(([key]) => key !== "anyOf"),
         );
@@ -995,7 +1011,13 @@ export class ActionInput {
                         typeof type === "string" ? SCHEMA_KINDS[type] : undefined,
                     );
 
-        return new ActionInput({ name, label, presence, type: taken, default: given });
+        return new ActionInput({
+            name,
+            label,
+            presence,
+            type: taken,
+            default: given,
+        });
     }
 }
 
@@ -1011,6 +1033,8 @@ export const ActionInputDescription = schema.object({
     kind: schema.enum(VALUE_KINDS),
     /** The key places give it by. */
     placeKey: schema.string().min(1).exactOptional(),
+    /** The types of the transfer it takes. */
+    accept: schema.array(schema.string().min(1)).exactOptional(),
     /** Whether no form asks for it. */
     isHidden: schema.literal(true).exactOptional(),
     /** Whether it takes null to clear a value. */

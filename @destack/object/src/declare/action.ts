@@ -181,7 +181,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         return !this.inputs.some(
             (input) =>
                 input.presence === "required" &&
-                (input.objects?.source === "selected" || input.objects?.source === "current"),
+                (input.accept !== undefined ||
+                    input.objects?.source === "selected" ||
+                    input.objects?.source === "current"),
         );
     }
 
@@ -219,9 +221,11 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         // take what a call is on, else the first input a place gives
         const { target } = this.call ?? {};
 
-        return this.inputs.find(({ name, type, placeKey }) =>
+        return this.inputs.find(({ name, type, placeKey, accept }) =>
             target === undefined
-                ? placeKey !== undefined || (type.kind === "object" && type.source !== "picked")
+                ? placeKey !== undefined ||
+                  accept !== undefined ||
+                  (type.kind === "object" && type.source !== "picked")
                 : name === target,
         );
     }

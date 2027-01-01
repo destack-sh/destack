@@ -8,6 +8,7 @@ import type { CallInput, MethodName } from "../method/procedure.ts";
 import type { InstanceOf, ObjectType } from "../object/object.ts";
 import type { ConditionOf } from "../query/index.ts";
 import { Place } from "./place.ts";
+import type { Transfer, TransferInput } from "./transfer.ts";
 
 /** The name of the variable that reads the person an action runs for. */
 export const ME = "me";
@@ -366,7 +367,13 @@ export function definePlaceKey<const Type extends schema.Schema>(
 }
 
 /** An input of an action: objects, a variable places give, or a field or schema a person gives. */
-export type ActionInputDefinition = ObjectInput | AnyObject | PlaceKey | Field | schema.Schema;
+export type ActionInputDefinition =
+    | ObjectInput
+    | AnyObject
+    | TransferInput
+    | PlaceKey
+    | Field
+    | schema.Schema;
 
 /** The inputs of an action, by name. */
 export type ActionInputs = Readonly<Record<string, ActionInputDefinition>>;
@@ -383,13 +390,15 @@ type VariableOf<Definition> =
         ? ObjectVariable<Object>
         : Definition extends AnyObject<infer Source>
           ? Variable<"selected" extends Source ? readonly ObjectReference[] : ObjectReference>
-          : Definition extends PlaceKey<infer Type>
-            ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
-            : Definition extends Field
-              ? Variable<ValueOf<Definition>>
-              : Definition extends schema.Schema
-                ? Variable<schema.Output<Definition>>
-                : never;
+          : Definition extends TransferInput
+            ? Variable<Transfer>
+            : Definition extends PlaceKey<infer Type>
+              ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
+              : Definition extends Field
+                ? Variable<ValueOf<Definition>>
+                : Definition extends schema.Schema
+                  ? Variable<schema.Output<Definition>>
+                  : never;
 
 /** The variables of an action's inputs, which its call reads. */
 export type VariablesOf<Inputs extends ActionInputs> = {
@@ -406,21 +415,23 @@ type ValueOf<Definition> =
           ? "selected" extends Source
               ? ObjectReference | readonly ObjectReference[]
               : ObjectReference
-          : Definition extends PlaceKey<infer Type>
-            ? schema.Output<Type>
-            : Definition extends Field<infer Configuration>
-              ? Configuration["reference"] extends "none"
-                  ? Configuration["value"]
-                  : ObjectReference
-              : Definition extends schema.Schema
-                ? schema.Output<Definition>
-                : never;
+          : Definition extends TransferInput
+            ? Transfer
+            : Definition extends PlaceKey<infer Type>
+              ? schema.Output<Type>
+              : Definition extends Field<infer Configuration>
+                ? Configuration["reference"] extends "none"
+                    ? Configuration["value"]
+                    : ObjectReference
+                : Definition extends schema.Schema
+                  ? schema.Output<Definition>
+                  : never;
 
 /** Whether an input's value may be absent: an optional one, which its default does not fill. */
 type IsOptional<Definition> =
     Definition extends ObjectInput<ObjectType, ActionSource, infer Optional>
         ? Optional
-        : Definition extends AnyObject
+        : Definition extends AnyObject | TransferInput
           ? false
           : Definition extends PlaceKey<schema.Schema, infer Optional>
             ? Optional
