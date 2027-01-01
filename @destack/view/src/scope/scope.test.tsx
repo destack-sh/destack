@@ -1768,6 +1768,7 @@ const folds = defineSetting({
     scope: "user",
     overrides: ["installation"],
     place: "installation",
+    isUndoable: true,
 });
 
 /** Show the person's editor mode and folds, setting both on a press. */
@@ -1832,6 +1833,11 @@ test("store a setting with a place for the app of the page", async () => {
     present(app.querySelector("button"), "the app's button").click();
     await changed(app, () => app.textContent === "vim notes 0", RENDER_MILLISECONDS);
     await changed(home, () => home.textContent === "vim none 0", RENDER_MILLISECONDS);
+
+    // undo the folds, the one undoable setting
+    await client.$undoStack.undo();
+    await changed(app, () => app.textContent === "vim none 0", RENDER_MILLISECONDS);
+    expect(await client.$undoStack.undo().predicted).toBe(false);
 });
 
 /** A device's zoom, stored on the device. */

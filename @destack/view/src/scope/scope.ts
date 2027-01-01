@@ -130,10 +130,12 @@ export function useSetting<Value extends schema.Schema>(
         );
     };
 
-    // place a value where a write says
+    // place a value where a write says, as an edit where the setting is undoable
     const client = useClient({ setting }, { scope });
     const write = (next: schema.Infer<Value>, place: Omit<SettingPlacement, "scope">) =>
-        client.setting.set(declared.write(next, place));
+        declared.definition.isUndoable === true
+            ? client.setting.edit(declared.write(next, place))
+            : client.setting.set(declared.write(next, place));
 
     // read where a new value goes: the setting's own place, else where the value applies now
     const { overrides, place: own } = declared.definition;
