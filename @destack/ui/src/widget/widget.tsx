@@ -967,6 +967,8 @@ interface WidgetItemState {
     readonly isPlain: Accessor<boolean>;
     /** Whether a person arranges the widgets. */
     readonly isEditing: Accessor<boolean>;
+    /** Whether the widget is a picture of a widget that a person may add. */
+    readonly isPreview: Accessor<boolean>;
     /** Set the height of the content. */
     readonly fit: (height: WidgetHeight) => void;
 }
@@ -1242,6 +1244,7 @@ export function WidgetItem(properties: WidgetItemProperties): JSX.Element {
         ),
         isPlain: () => properties.variant === "plain",
         isEditing,
+        isPreview: () => false,
         fit,
     };
     const rest = omit(
@@ -1542,6 +1545,7 @@ export function WidgetPreview(properties: WidgetPreviewProperties): JSX.Element 
         size: () => properties.size,
         isPlain: () => properties.variant === "plain",
         isEditing: () => true,
+        isPreview: () => true,
         fit: () => undefined,
     };
 
@@ -1641,7 +1645,7 @@ export function WidgetFlow(properties: WidgetFlowProperties): JSX.Element {
     const item = useWidgetItem();
     let room: HTMLElement | undefined;
     const [flow, setFlow] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
-    const isLimited = () => properties.isLimited === true;
+    const isLimited = () => properties.isLimited === true || item.isPreview();
     createResizeObserver(flow, (_, element) => {
         if (room !== undefined) {
             const pixels = endOf(room, element.offsetHeight);
@@ -1649,7 +1653,7 @@ export function WidgetFlow(properties: WidgetFlowProperties): JSX.Element {
         }
     });
 
-    // fade the edges with more content beyond
+    // fade the edges with more content beyond, also where a preview cuts
     const [scroller, setRoom] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
