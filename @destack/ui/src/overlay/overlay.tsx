@@ -493,6 +493,7 @@ function OverlayTools(
             "keydown",
             (event) => {
                 if (event.key === "Escape" && isIdle && !event.defaultPrevented) {
+                    event.preventDefault();
                     properties.onClose();
                 }
             },
