@@ -28,7 +28,7 @@ import {
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { measure } from "../layout/measure.stylex";
 import { useDemo } from "./demo";
-import { FIRST_SCENE, type Form, FORMS, type Scene, SCENES } from "./scene";
+import { type Form, FORMS, type Scene, SCENES } from "./scene";
 
 /** The windows too narrow for a second window beside, where the space itself is the phone. */
 export const NARROW_QUERY = "(width < 64rem)";
@@ -56,10 +56,9 @@ export function SceneSwitcher() {
         }
     });
 
-    // follow the scene the reader is in, none in an app without one
-    const shown = () => demo().match();
-    const link = (scene: Scene | undefined, picked: Form) => {
-        const { name, form: own } = scene ?? FIRST_SCENE;
+    // stay on the scene while the reader looks around
+    const shown = () => demo().scene();
+    const link = ({ name, form: own }: Scene, picked: Form) => {
         const suffix = picked === (own ?? "browser") ? "" : `/${picked}`;
         navigation.navigate(`#${name}${suffix}`, { history: "replace" });
     };
@@ -72,7 +71,7 @@ export function SceneSwitcher() {
     createEffect(
         () => [scenes(), shown()] as const,
         ([element, scene]) => {
-            const tab = element?.querySelector<HTMLElement>(`[data-scene="${scene?.name ?? ""}"]`);
+            const tab = element?.querySelector<HTMLElement>(`[data-scene="${scene.name}"]`);
             if (element !== undefined && tab !== null && tab !== undefined) {
                 element.scrollTo({
                     left: tab.offsetLeft - (element.clientWidth - tab.offsetWidth) / 2,
@@ -114,7 +113,7 @@ export function SceneSwitcher() {
                             aria-current={shown() === scene ? "true" : undefined}
                             onClick={() => {
                                 // open the form the scene needs, and leave the one the last needed
-                                const isForced = shown()?.form === demo().form();
+                                const isForced = shown().form === demo().form();
                                 const next = scene.form ?? (isForced ? "browser" : demo().form());
                                 demo().setForm(next);
                                 play(scene);
