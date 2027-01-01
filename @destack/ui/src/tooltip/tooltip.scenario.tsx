@@ -1,6 +1,7 @@
 import { Button } from "../button/index.ts";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
+import { KbdShortcut } from "../kbd/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -34,6 +35,25 @@ export const tooltipContentDefault = defineScenario({
                 <Icon icon="archive" />
             </TooltipTrigger>
             <TooltipContent {...properties}>Archive note</TooltipContent>
+        </Tooltip>
+    ),
+});
+
+/** A tooltip with the keys that run the action. */
+export const tooltipShortcut = defineScenario({
+    of: TooltipContent,
+    name: "shortcut",
+    render: (properties) => (
+        <Tooltip defaultOpen>
+            <TooltipTrigger
+                render={(attributes) => <Button isIconOnly {...attributes} variant="ghost" />}
+                aria-label="Archive"
+            >
+                <Icon icon="archive" />
+            </TooltipTrigger>
+            <TooltipContent {...properties}>
+                Archive note <KbdShortcut keys="shift+d" />
+            </TooltipContent>
         </Tooltip>
     ),
 });

@@ -211,6 +211,9 @@ const styles = style.create({
         borderRadius: radius[3],
         backgroundColor: color.foreground,
         color: color.inverse,
+        // mute text and fill keys against the inverted ground
+        [color.mutedForeground]: `color-mix(in oklab, ${color.inverse} 80%, transparent)`,
+        [color.selected]: `color-mix(in oklab, ${color.inverse} 18%, transparent)`,
         textWrap: "balance",
         overflowWrap: "anywhere",
     },

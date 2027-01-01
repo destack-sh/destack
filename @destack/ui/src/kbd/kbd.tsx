@@ -27,9 +27,10 @@ const styles = style.create({
     group: {
         display: "inline-flex",
         alignItems: "center",
-        gap: space[1],
+        gap: `calc(${space[1]} / 2)`,
     },
     then: {
+        marginInline: `calc(${space[1]} / 2)`,
         fontFamily: font.text,
         color: color.mutedForeground,
         letterSpacing: "normal",
