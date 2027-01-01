@@ -2,7 +2,9 @@ import type { UniverseOrigin } from "../address/address.ts";
 import type { DatabaseConnection } from "@destack/db/database";
 import { AccessToken } from "@destack/access/token";
 import { schema } from "@destack/schema";
+import { RequestId, Scope } from "@destack/sync";
 import type { Environment } from "@destack/environment";
+import { AccessContext, Caller, principal } from "@destack/access";
 import type { ObjectStore } from "@destack/object/server";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { RefreshToken } from "../object/refresh-token.ts";
@@ -30,7 +32,7 @@ export interface TokenReadOptions {
     readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
 }
 
-/** The revocation endpoint: end a client's refresh token and its family (RFC 7009). */
+/** The revocation endpoint: end a client's refresh tokens, and a device's sign-in (RFC 7009). */
 export class RevocationEndpoint {
     /** What the endpoint reads tokens with. */
     readonly #options: TokenReadOptions;
@@ -59,9 +61,18 @@ export class RevocationEndpoint {
             );
         }
 
-        // revoke the family of the client's refresh token
+        // withdraw the client of a device, which signs out
         const row = await readRefreshToken(token, party, this.#options);
-        if (row !== undefined) {
+        if (row !== undefined && party.registration.kind === "device") {
+            const person = principal.user.reference(Scope.universe.id, row.scope);
+            const target = { scope: row.scope, id: client.identifier(party.clientId) };
+            await objects.mutate(AccessContext.of(Caller.of(person), environment.clock.now()), {
+                id: RequestId.create(environment),
+                calls: [client.call("revoke", client.target(target))],
+            });
+        }
+        // revoke the family of another client's refresh token
+        else if (row !== undefined) {
             await RefreshToken.revoke(objects, database, row, environment);
         }
 
