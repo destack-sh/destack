@@ -1,5 +1,6 @@
+import { principal } from "@destack/access";
 import { now } from "@destack/db";
-import { Account } from "@destack/account/object";
+import { Account, devicePlace } from "@destack/account/object";
 import { Subject } from "@destack/sync";
 import { Destination } from "@destack/message/object";
 import { setting } from "@destack/setting/object";
@@ -9,6 +10,8 @@ import {
     type ObjectReconciliation,
     type ObjectServer,
     type ResultOf,
+    presence,
+    Place,
 } from "@destack/object";
 import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Settings } from "../message/index.ts";
@@ -24,7 +27,30 @@ import type { NotificationServer } from "./server.ts";
 /** Serve a home's notifications: deliver each occurrence to the destinations due. */
 export function notificationServer(server: NotificationServer): ObjectServer<typeof notification> {
     return {
-        methods: { deliver: (context) => deliver(context, server) },
+        methods: {
+            deliver: {
+                prepare: async (context) => {
+                    // read the presences from memory, before the transaction
+                    const call = presence.call("list", presence.in(context.scope));
+                    const { items } = await context.query(context.self, call);
+
+                    // list the devices in use, reading only the home's own person
+                    const account = Account.ofHome(context.scope);
+                    const active = items
+                        .filter(({ status }) => status !== "idle")
+                        .filter(
+                            (row) =>
+                                principal.user.is(row.principal) &&
+                                Account.personal(row.principal.id) === account,
+                        )
+                        .map(({ place }) => devicePlace.read([Place.of(place)]))
+                        .filter((client) => client !== undefined);
+
+                    return { active };
+                },
+                handle: (context) => deliver(context, server),
+            },
+        },
         controllers: [
             {
                 name: "plan",
@@ -151,7 +177,8 @@ async function deliver(
     // decide each destination the occurrence has not reached, under the person's settings
     const recipient = await Recipient.read(context, entry.person);
     const settings = nth(await Settings.read(context, entry.person, [entry.notice]), 0);
-    const decided = { entry, settings, now: context.now };
+    const { active } = context.prepared;
+    const decided = { entry, settings, active, now: context.now };
     const routes = recipient.destinations
         .filter((to) => !row.delivered.includes(Destination.key(to)))
         .map((to) => ({ to, decision: recipient.decide(to, decided) }));

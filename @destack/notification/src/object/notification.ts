@@ -59,6 +59,10 @@ export const notification = defineObject(
         deliver: method.mutation({
             permission: "write",
             visibility: "package",
+            prepared: schema.object({
+                /** The clients of the devices the person uses now. */
+                active: schema.array(schema.identifier("client")),
+            }),
         }),
         /** Move every notification waiting for one summary to another, or out of any. */
         reschedule: method.updateMany({

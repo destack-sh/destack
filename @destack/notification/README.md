@@ -424,7 +424,7 @@ export async function read(
 
 ### Banners
 
-`Banner.of` writes the `Banner` of a notification, which the desktop shows.
+`Banner.of` writes the `Banner` of a notification, which the desktop shows, and a push sends the same banner to a browser.
 You press a banner to open its `object`, and the desktop marks the object read.
 
 ```ts excerpt src/notification/banner.ts
@@ -465,6 +465,15 @@ A later banner of the same notification replaces the earlier one.
 | `title`    | Ada mentioned you        |
 | `subtitle` | Launch plan              |
 | `body`     | can you check the intro? |
+
+The device you use shows a banner first, and your other devices 30 seconds later unless you read the notification by then.
+A device you use shows your presence on Home, with the device in its place.
+
+| Notification               | Device in use | Other devices    |
+| -------------------------- | ------------- | ---------------- |
+| `"critical"`               | at once       | at once          |
+| any other level            | at once       | after 30 seconds |
+| any, with no device in use |               | at once          |
 
 ### Settings
 

@@ -2,7 +2,7 @@ import { DELIVER_CAPABILITY } from "./message/recipient.ts";
 import { user } from "@destack/account/object";
 import { message, messageAttempt } from "@destack/message/object";
 import { build, catalog, declaration } from "@destack/installation/object";
-import { definePackage } from "@destack/object";
+import { definePackage, presence } from "@destack/object";
 import { NotificationError } from "./error/error.ts";
 import { notice } from "./object/notice.ts";
 import { notification } from "./object/notification.ts";
@@ -35,6 +35,8 @@ export default definePackage({
                         build.permission("read"),
                         declaration.permission("read"),
                         catalog.permission("read"),
+                        // alert on the device in use first
+                        presence.permission("read"),
                     ],
                 },
             },
