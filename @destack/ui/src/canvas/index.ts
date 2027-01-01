@@ -2,6 +2,7 @@ export * from "./canvas.tsx";
 export * from "./comment.tsx";
 export * from "./search.tsx";
 export * from "./inspector.tsx";
+export { CanvasColor } from "./selection.tsx";
 export * from "./state.ts";
 export {
     arrangeShapes,

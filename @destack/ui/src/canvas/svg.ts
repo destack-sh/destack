@@ -97,7 +97,7 @@ export class CanvasSvg {
     #backdrop(box: CanvasBox): string[] {
         // fill the box with its color
         const { backdrop } = this.canvas.options;
-        if (backdrop === undefined) {
+        if (backdrop === undefined || backdrop === null) {
             return [];
         }
         const fill = rectangle(box, 0, `fill="${this.#color(backdropFill(backdrop.color))}"`);

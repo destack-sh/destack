@@ -575,6 +575,35 @@ export const CanvasChange = {
         return { added: [], updated: [], removed: [], moves: [], ...parts };
     },
 
+    /** Read shapes after a change, back to front. */
+    apply(change: CanvasChange, shapes: readonly CanvasShape[]): readonly CanvasShape[] {
+        // add and update the shapes
+        const updated = new Map(change.updated.map((edit) => [edit.id, edit]));
+        let next = [...shapes, ...change.added].map((shape) => ({
+            ...shape,
+            ...updated.get(shape.id),
+        }));
+
+        // take each moved shape out, and put it back after its sibling, first for none
+        for (const { id, after } of change.moves) {
+            const moved = present(
+                next.find((shape) => shape.id === id),
+                `shape '${id}'`,
+            );
+            const rest = next.filter((shape) => shape.id !== id);
+            const index = after === null ? 0 : rest.findIndex((shape) => shape.id === after) + 1;
+            next = rest.toSpliced(index, 0, moved);
+        }
+
+        // remove the shapes and the shapes inside them
+        const parents = new Map(next.map(({ id, parent }) => [id, parent]));
+        const removed = new Set(change.removed);
+        const isRemoved = (id: string | null): boolean =>
+            id !== null && (removed.has(id) || isRemoved(parents.get(id) ?? null));
+
+        return next.filter(({ id }) => !isRemoved(id));
+    },
+
     /** Report whether shapes have a change: what it set as it set it, without what it removed. */
     isIn(change: CanvasChange, shapes: readonly CanvasShape[]): boolean {
         const { added, updated, removed } = change;
@@ -702,8 +731,12 @@ export interface CanvasOptions {
     readonly images?: ReadonlyMap<string, ImageSize & { readonly source: string }> | undefined;
     /** The sizes a new frame takes by name, none to offer no sizes. */
     readonly frameSizes?: Preset | undefined;
-    /** What lies behind the shapes, dots on the page where a person edits by default. */
-    readonly backdrop?: CanvasBackdrop | undefined;
+    /** What lies behind the shapes, null for what the page shows there, dots by default. */
+    readonly backdrop?: CanvasBackdrop | null | undefined;
+    /** The tools it offers, every tool by default. */
+    readonly tools?: readonly CanvasTool[] | undefined;
+    /** Whether the camera stays, each canvas pixel on its screen pixel. */
+    readonly isFixed?: boolean | undefined;
     /** The area it opens at, every shape by default. */
     readonly start?: CanvasBox | undefined;
     /** Submit the area it opens at, null for every shape, the area fixed without it. */
@@ -992,7 +1025,11 @@ export class CanvasState {
                 },
             );
         });
-        this.#setCamera = (next) => void setCamera(next);
+        this.#setCamera = (next) => {
+            if (options.isFixed !== true) {
+                setCamera(next);
+            }
+        };
         this.#setTool = (next) => void setTool(next);
         this.#setOutline = (next) => void setOutline(next);
         this.#setSelection = (next) => {
@@ -1836,11 +1873,16 @@ export class CanvasState {
         return !this.isReadOnly() && !this.isLoading();
     }
 
+    /** Whether presses go to the page behind, as the hand leaves them where the camera stays. */
+    isPassing(): boolean {
+        return this.options.isFixed === true && this.tool() === "hand";
+    }
+
     /** List the tools the canvas offers, only the viewing ones while read only. */
     tools(): readonly CanvasTool[] {
-        return this.isReadOnly()
-            ? CANVAS_TOOLS.filter((tool) => VIEW_TOOLS.has(tool))
-            : CANVAS_TOOLS;
+        const tools = this.options.tools ?? CANVAS_TOOLS;
+
+        return this.isReadOnly() ? tools.filter((tool) => VIEW_TOOLS.has(tool)) : tools;
     }
 
     /** Pick what a press does, keeping the selection but for a pen. */

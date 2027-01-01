@@ -185,11 +185,14 @@ import { surfaces } from "@destack/theme/surface.stylex";
 /** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
+/** The percent of its swatch's fill a highlight shows over a page, whose words stay readable. */
+const HIGHLIGHT_PAGE = 50;
+
 /** The widths without room for six 36 pixel tools beside the 142 pixel zoom and the margins. */
 const STACKED_QUERY = "@container canvas (max-width: 26rem)";
 
 /** The tools a narrow canvas hides last. */
-const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"]);
+const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "highlighter", "note"]);
 
 /** The canvas pixels between two places the eraser reads, half the 16 a line is hit in. */
 const ERASE_STEP = 8;
@@ -200,8 +203,8 @@ const LEAST_STEP = 8;
 /** The tools that start a group: shapes, ink, then the rest. */
 const GROUP_STARTS: ReadonlySet<CanvasTool> = new Set(["box", "pen", "frame"]);
 
-/** The layer a stroke draws on: beneath every shape, or in its own place. */
-type InkLayer = "under" | "over";
+/** The layer a stroke draws on: beneath every shape, in its own place, or over a page. */
+type InkLayer = "under" | "over" | "page";
 
 /** The canvas pixels across the laser pointer's line at the pointer. */
 const LASER_WIDTH = 6;
@@ -285,6 +288,9 @@ const styles = style.create({
         minBlockSize: 0,
         isolation: "isolate",
     },
+    // leave the page behind in view, and presses beside the viewport to it
+    clear: { pointerEvents: "none" },
+    taking: { pointerEvents: "auto" },
     viewport: {
         position: "absolute",
         inset: 0,
@@ -763,12 +769,19 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
         "onShapesChange",
         "onShapeSelect",
         "selected",
+        "backdrop",
+        "tools",
+        "isFixed",
     );
+    const look = () =>
+        properties.backdrop === null
+            ? [styles.canvas, styles.clear]
+            : [surface.page, styles.canvas];
 
     return (
         <CanvasContext value={canvas}>
             <CanvasImagesContext value={images}>
-                {renderElement("div", "canvas", rest, [surface.page, styles.canvas], {
+                {renderElement("div", "canvas", rest, look, {
                     role: "application" as const,
                     get "aria-busy"() {
                         return canvas.isPartial() ? "true" : undefined;
@@ -1177,11 +1190,13 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const step = `${String(canvas.grid() * zoom * 2 ** doublings)}px`;
 
         // lay dots under a canvas a person edits without its own pattern
-        const { backdrop } = canvas.options;
-        const pattern = backdrop?.pattern ?? (canvas.isReadOnly() ? "none" : "dots");
+        const backdrop = canvas.options.backdrop ?? undefined;
+        const isBare = canvas.options.backdrop === null || canvas.isReadOnly();
+        const pattern = backdrop?.pattern ?? (isBare ? "none" : "dots");
 
         return [
             styles.viewport,
+            canvas.isPassing() ? styles.clear : styles.taking,
             backdrop !== undefined && styles.backdrop(backdropFill(backdrop.color)),
             pattern !== "none" && styles[pattern],
             pattern !== "none" && styles.grid(step, `${String(x)}px`, `${String(y)}px`),
@@ -1628,8 +1643,11 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 
     return (
         <div data-slot="canvas-world" {...style.attrs(styles.world(canvas.transform()))}>
-            {/* Highlights beneath every shape */}
-            <For each={ordered()} keyed={(shape) => shape.id}>
+            {/* Highlights beneath every shape, left out over a page whose text they would cover */}
+            <For
+                each={canvas.options.backdrop === null ? [] : ordered()}
+                keyed={(shape) => shape.id}
+            >
                 {(shape) => (
                     <Show when={isHighlight(shape())}>
                         <StrokeView shape={shape()} layer="under" />
@@ -1670,7 +1688,10 @@ function ShapeView(properties: {
                 <ArrowView shape={properties.shape} />
             </Match>
             <Match when={form().kind === "stroke"}>
-                <StrokeView shape={properties.shape} layer="over" />
+                <StrokeView
+                    shape={properties.shape}
+                    layer={canvas.options.backdrop === null ? "page" : "over"}
+                />
             </Match>
             <Match when={form().kind === "path"}>
                 <PathView shape={properties.shape} />
@@ -2012,7 +2033,7 @@ function StrokeView(properties: {
         const { form, style: look } = properties.shape;
 
         return (
-            properties.layer === "over" &&
+            properties.layer !== "under" &&
             form.kind === "stroke" &&
             form.isClosed &&
             look.fill !== "none"
@@ -2066,7 +2087,7 @@ function StrokeView(properties: {
                 />
             </Show>
             <path d={path()} {...style.attrs(inkOf(properties.shape, properties.layer))} />
-            <Show when={properties.layer === "over"}>
+            <Show when={properties.layer !== "under"}>
                 <path
                     data-shape={properties.shape.id}
                     d={path()}
@@ -2600,7 +2621,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
     return renderElement(
         "div",
         "canvas-toolbar",
-        properties,
+        omit(properties, "children"),
         () => [surface.popover, styles.dock, styles.tools, canvas.isLoading() && styles.waiting],
         {
             get inert() {
@@ -2613,16 +2634,20 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
             get children() {
                 return (
                     <Overflow>
-                        <CanvasToolGroup />
-                        <Show when={!canvas.isReadOnly()}>
-                            {/* Undo */}
-                            <Show when={pageWindow.size() === "compact"}>
-                                <CanvasUndo />
-                            </Show>
-                            <CanvasEmbedButton />
-                            <CanvasToolLock />
-                        </Show>
-                        <CanvasMenu />
+                        {properties.children ?? (
+                            <>
+                                <CanvasTools />
+                                <Show when={!canvas.isReadOnly()}>
+                                    {/* Undo */}
+                                    <Show when={pageWindow.size() === "compact"}>
+                                        <CanvasUndo />
+                                    </Show>
+                                    <CanvasEmbedButton />
+                                    <CanvasToolLock />
+                                </Show>
+                                <CanvasMenu />
+                            </>
+                        )}
                     </Overflow>
                 );
             },
@@ -2631,7 +2656,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
 }
 
 /** Render the tools as one group. */
-function CanvasToolGroup(): JSX.Element {
+export function CanvasTools(): JSX.Element {
     // measure again when the tool changes
     const canvas = useCanvas();
     const actions = useActions();
@@ -2673,8 +2698,8 @@ function CanvasToolGroup(): JSX.Element {
     );
 }
 
-/** Render the menu of the tools that do not fit, then the canvas's actions. */
-function CanvasMenu(): JSX.Element {
+/** Render the menu of the tools that do not fit, then the canvas's actions or its own items. */
+export function CanvasMenu(properties: { readonly children?: JSX.Element }): JSX.Element {
     // show the button beside whatever fits
     const locale = useLocale();
     const overflow = useOverflow();
@@ -2697,7 +2722,7 @@ function CanvasMenu(): JSX.Element {
                     </For>
                     <DropdownMenuSeparator />
                 </Show>
-                <CanvasItems point={undefined} />
+                {properties.children ?? <CanvasItems point={undefined} />}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -2749,7 +2774,7 @@ function CanvasToolItem(properties: {
 }
 
 /** Render the Undo button. */
-function CanvasUndo(): JSX.Element {
+export function CanvasUndo(): JSX.Element {
     // hide Undo after other tools
     let element: HTMLElement | undefined;
     useOverflow().add({ kind: "item", element: () => element, priority: () => 1 });
@@ -4000,11 +4025,11 @@ function fillOf(look: CanvasStyle): style.Styles {
 
 /** Read the look of a stroke's pen in its swatch on a layer: filled, without a line. */
 function inkOf(shape: CanvasShape, layer: InkLayer): style.Styles {
-    // fill ink in the swatch's mark, and a highlight strong beneath the shapes and faint over them
+    // fill ink in the swatch's mark, and a highlight by its layer
     const { solid, mark } = swatches[shape.style.color];
-    const share = layer === "under" ? HIGHLIGHT_UNDER : HIGHLIGHT_OVER;
+    const shares = { under: HIGHLIGHT_UNDER, over: HIGHLIGHT_OVER, page: HIGHLIGHT_PAGE };
     const fill = isHighlight(shape)
-        ? `color-mix(in oklab, ${solid} ${String(share)}%, transparent)`
+        ? `color-mix(in oklab, ${solid} ${String(shares[layer])}%, transparent)`
         : mark;
 
     return styles.paint(fill, "none", 0, "none");
@@ -4112,7 +4137,7 @@ async function pictureOf(
     // draw a copy with those shapes alone, at their own size
     const adapt = (copy: HTMLElement): void => {
         // move the backdrop with the shapes, left out of a selection's picture
-        if (isWhole && isBackdropShown && canvas.options.backdrop !== undefined) {
+        if (isWhole && isBackdropShown && (canvas.options.backdrop ?? undefined) !== undefined) {
             const step = `${String(canvas.grid())}px`;
             copy.style.backgroundSize = `${step} ${step}`;
             copy.style.backgroundPosition = `${String(PICTURE_MARGIN - box.x)}px ${String(PICTURE_MARGIN - box.y)}px`;

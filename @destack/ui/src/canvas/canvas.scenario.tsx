@@ -1,5 +1,4 @@
 import { Submission } from "@destack/object/client";
-import { present } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX, untrack } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -12,7 +11,7 @@ import {
     CanvasViewport,
     CanvasZoom,
 } from "./canvas.tsx";
-import type { CanvasShape, CanvasStyle } from "./state.ts";
+import { CanvasChange, type CanvasShape, type CanvasStyle } from "./state.ts";
 
 /** The look of the plan's steps. */
 const STEP: CanvasStyle = {
@@ -243,36 +242,7 @@ export function Plan(properties: {
                 return `shape-${String(count)}`;
             }}
             onShapesChange={(change) => {
-                // keep the change at once
-                setShapes((all) => {
-                    // add and update the shapes
-                    const updated = new Map(change.updated.map((edit) => [edit.id, edit]));
-                    let next = [...all, ...change.added].map((each) => ({
-                        ...each,
-                        ...updated.get(each.id),
-                    }));
-
-                    // take each moved shape out, and put it back after its sibling, first for none
-                    for (const { id, after } of change.moves) {
-                        const moved = present(
-                            next.find((each) => each.id === id),
-                            `shape '${id}'`,
-                        );
-                        const rest = next.filter((each) => each.id !== id);
-                        const index =
-                            after === null ? 0 : rest.findIndex((each) => each.id === after) + 1;
-                        next = rest.toSpliced(index, 0, moved);
-                    }
-
-                    // remove the shapes and the shapes inside them
-                    const removed = new Set(change.removed);
-
-                    return next.filter(
-                        (each) =>
-                            !removed.has(each.id) &&
-                            (each.parent === null || !removed.has(each.parent)),
-                    );
-                });
+                setShapes((all) => CanvasChange.apply(change, all));
 
                 return new Submission(Promise.resolve(), Promise.resolve());
             }}

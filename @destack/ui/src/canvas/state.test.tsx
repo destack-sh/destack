@@ -9,7 +9,7 @@ import { createRoot, createSignal, flush } from "@destack/view";
 import { Outline } from "./outline.ts";
 import {
     type CanvasBox,
-    type CanvasChange,
+    CanvasChange,
     type CanvasDraft,
     type CanvasEdit,
     type CanvasEnd,
@@ -96,7 +96,10 @@ function flushed(canvas: CanvasState): CanvasState {
 }
 
 /** Run a canvas over some shapes, recording each change it tells its owner, and its parts. */
-function canvasOf(shapes: readonly CanvasShape[], options?: Pick<CanvasOptions, "images">) {
+function canvasOf(
+    shapes: readonly CanvasShape[],
+    options?: Pick<CanvasOptions, "images" | "isFixed" | "tools">,
+) {
     const writes: CanvasChange[] = [];
     const orders: [string, string | null][] = [];
     const drafts: CanvasDraft[] = [];
@@ -1576,5 +1579,85 @@ test("free the ends of arrows bound to a removed shape where they met it", () =>
             removed: ["review"],
             moves: [],
         },
+    ]);
+});
+
+test("start highlights on yellow, apart from the pen's color", () => {
+    // color the pen red, then pick the highlighter
+    const { canvas } = canvasOf([]);
+    canvas.use("draw");
+    canvas.restyle({ color: "red" });
+    const pen = canvas.style().color;
+    canvas.use("highlighter");
+
+    expect([pen, canvas.style().color]).toEqual(["red", "yellow"]);
+});
+
+test("leave presses to the page under a fixed camera's hand", () => {
+    // zoom and pick the hand over a page
+    const { canvas } = canvasOf([], { isFixed: true, tools: ["hand", "draw"] });
+    canvas.zoomBy(2, { x: 160, y: 100 }, { x: 10, y: 0 });
+    canvas.use("draw");
+    const isDrawPassing = canvas.isPassing();
+    canvas.use("hand");
+
+    expect([canvas.camera(), canvas.tools(), isDrawPassing, canvas.isPassing()]).toEqual([
+        { x: 0, y: 0, zoom: 1 },
+        ["hand", "draw"],
+        false,
+        true,
+    ]);
+});
+
+test("apply a change to shapes", () => {
+    // add a box at the back, move another, and remove a frame with a group inside
+    const shapes = [
+        shapeOf("frame", null, { kind: "frame", width: 90, height: 90 }),
+        shapeOf("group", "frame", { kind: "group" }),
+        shapeOf("inside", "group", BOX),
+        shapeOf("box", null, BOX),
+    ];
+    const change = CanvasChange.of({
+        added: [shapeOf("new", null, BOX)],
+        updated: [{ id: "box", x: 30 }],
+        moves: [{ id: "new", after: null }],
+        removed: ["frame"],
+    });
+
+    expect(CanvasChange.apply(change, shapes)).toEqual([
+        shapeOf("new", null, BOX),
+        shapeOf("box", null, BOX, 30),
+    ]);
+});
+
+test("pull a note out of a shape, its arrow on the place pulled from", () => {
+    // pull from a quarter into the box to the right, as one change
+    const { canvas, writes } = canvasOf([shapeOf("box", null, BOX)]);
+    canvas.createNote({ x: 10, y: 20 }, { x: 310, y: 20 }, { note: "note", arrow: "arrow" });
+
+    expect([
+        writes.length,
+        writes[0]?.added.map(({ id, x, y, form }) => ({ id, x, y, form })),
+        canvas.editing(),
+    ]).toEqual([
+        1,
+        [
+            {
+                id: "arrow",
+                x: 10,
+                y: 20,
+                form: {
+                    kind: "arrow",
+                    start: { kind: "bound", shape: "note", anchor: { x: 0.5, y: 0.5 } },
+                    end: { kind: "bound", shape: "box", anchor: { x: 0.25, y: 0.5 } },
+                    bend: 45,
+                    route: "arc",
+                    startHead: "none",
+                    endHead: "arrow",
+                },
+            },
+            { id: "note", x: 210, y: -16, form: { kind: "note", width: 200, height: 72 } },
+        ],
+        "note",
     ]);
 });

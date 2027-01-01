@@ -307,7 +307,7 @@ function SelectionControls(): JSX.Element {
 
             {/* Look */}
             <Show when={isStyled("color")}>
-                <ColorControl />
+                <CanvasColor />
             </Show>
             <Show when={isStyled("fill")}>
                 <SelectionChoice action={styleFill} />
@@ -434,12 +434,19 @@ function OpeningButton(properties: {
     );
 }
 
-/** Render the control of the selection's color, a swatch of every color in it. */
-function ColorControl(): JSX.Element {
+/** Render the control of the color, of the selected shapes or of the next one. */
+export function CanvasColor(): JSX.Element {
     // read the colors in the palette's order
     const canvas = useCanvas();
     const actions = useActions();
-    const colors = () => SWATCHES.filter((name) => canvas.looks().color.includes(name));
+    const colors = () => {
+        // show the color of the next shape while the tool draws none
+        const { color: picked } = canvas.looks();
+
+        return picked.length === 0
+            ? [canvas.style().color]
+            : SWATCHES.filter((name) => picked.includes(name));
+    };
 
     return (
         <SelectionEditor
