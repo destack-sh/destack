@@ -60,5 +60,6 @@ export const presence = defineObject(
         set: method.create({
             onConflict: { key: "writer", update: ["status", "place"] },
         }),
+        list: method.list(),
     }),
 );
