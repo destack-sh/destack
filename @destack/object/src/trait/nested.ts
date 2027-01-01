@@ -9,6 +9,9 @@ import { type TraitBehavior, type TraitCapability, callableTrait, traitTag } fro
 /** The label of a nested object's parent. */
 const PARENT = t.context("label")`parent`;
 
+/** The icon of a parent without a type of its own. */
+const PARENT_ICON = "corner-left-up";
+
 /** A parent as a call gives it, in the call's scope when it leaves the scope out. */
 export const ParentInput = ObjectReference.extend({
     scope: ObjectReference.shape.scope.exactOptional(),
@@ -146,16 +149,17 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
         if (options.in === "any") {
             return {
                 parent: isOptional
-                    ? field.reference().local().optional().labeled(PARENT, "corner-left-up")
-                    : field.reference().local().labeled(PARENT, "corner-left-up"),
+                    ? field.reference().local().optional().labeled(PARENT, PARENT_ICON)
+                    : field.reference().local().labeled(PARENT, PARENT_ICON),
             };
         }
 
-        // refer to the owner type by its title, or to the type itself in a tree,
+        // refer to the owner type by its title and icon, or to the type itself in a tree,
         //  cascading a purge of the parent unless restricted
         const target = options.in === "self" ? object.type : options.in;
         const label =
             options.in === "self" ? PARENT : { ...options.in.declared.title, values: { count: 1 } };
+        const icon = (options.in === "self" ? undefined : options.in.declared.icon) ?? PARENT_ICON;
         const action = {
             delete: options.delete === "restrict" ? "restrict" : "cascade",
             ...(options.history === undefined ? {} : { history: options.history }),
@@ -163,12 +167,8 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
 
         return {
             parent: isOptional
-                ? field
-                      .reference(target, action)
-                      .local()
-                      .optional()
-                      .labeled(label, "corner-left-up")
-                : field.reference(target, action).local().labeled(label, "corner-left-up"),
+                ? field.reference(target, action).local().optional().labeled(label, icon)
+                : field.reference(target, action).local().labeled(label, icon),
         };
     },
     columns: (options): Record<string, ColumnBuilder> =>
