@@ -37,6 +37,7 @@ import {
     createProjection,
     createSignal,
     onCleanup,
+    type Signal,
     untrack,
 } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
@@ -472,6 +473,16 @@ function useLayoutLocation(): LayoutLocation {
     return { query: () => location().query, navigate: (query) => navigate({ query }) };
 }
 
+/** The objects a person selected in a list, such as those of a chart's bar. */
+export interface LayoutSelection {
+    /** The field the objects share. */
+    readonly field: string;
+    /** The condition the objects meet. */
+    readonly where: JsonCondition;
+    /** What the objects are, such as the day. */
+    readonly title: string;
+}
+
 /** The objects a route or a section shows: by a layout, filtered, within a condition. */
 export class LayoutQuery<Row extends ObjectRow> {
     /** The layouts of the type. */
@@ -492,6 +503,10 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly #location: LayoutLocation;
     /** Replace the person's filter. */
     readonly #setFilter: (condition: JsonCondition) => void;
+    /** The objects a person selected, and how the list showed them. */
+    readonly #selection: Signal<
+        { readonly key: string; readonly selection: LayoutSelection } | undefined
+    >;
     /** The time a calendar shows, absent until it reports one. */
     readonly #window: Accessor<TimeScale | undefined>;
     /** Replace the time a calendar shows. */
@@ -540,6 +555,11 @@ export class LayoutQuery<Row extends ObjectRow> {
             change(this.#isPage ? { list: next } : { sections: [...others, next] });
         };
         this.#setFilter = (condition) => write(untrack(() => listed(condition)));
+
+        // follow what a person selects
+        this.#selection = createSignal<
+            { readonly key: string; readonly selection: LayoutSelection } | undefined
+        >(undefined, { ownedWrite: true });
 
         // follow the time a calendar shows
         const [window, setWindow] = createSignal<TimeScale | undefined>(undefined, {
@@ -593,7 +613,9 @@ export class LayoutQuery<Row extends ObjectRow> {
         const groups = (limit: number) =>
             source.groups({
                 layout: this.#queryLayout(),
-                where: { AND: [this.filter(), this.#listed()] },
+                where: {
+                    AND: [this.filter(), this.selection()?.where ?? {}, this.#listed()],
+                },
                 ...this.#phased(),
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
@@ -823,9 +845,9 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Report whether it shows nothing: no objects, days or empty groups the layout keeps. */
     isEmpty(): boolean {
-        // keep the days of a calendar, whatever they hold
+        // leave the days of a calendar and a selection shown, whatever they have
         const shown = this.layout();
-        if (shown.display.kind === "calendar") {
+        if (shown.display.kind === "calendar" || this.selection() !== undefined) {
             return false;
         }
 
@@ -864,6 +886,28 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Show another day on its calendar. */
     setDay(day: PlainDate): void {
         this.#location.navigate({ day });
+    }
+
+    /** Read the objects the list shows alone, none once the filter or the layout changes. */
+    selection(): LayoutSelection | undefined {
+        const [selected] = this.#selection;
+        const shown = selected();
+
+        return shown?.key === this.#shownKey() ? shown.selection : undefined;
+    }
+
+    /** List the objects of a selection alone, and all without one, while the totals stay whole. */
+    select(selection: LayoutSelection | undefined): void {
+        const [, setSelected] = this.#selection;
+        const key = untrack(() => this.#shownKey());
+        setSelected(selection === undefined ? undefined : { key, selection });
+    }
+
+    /** Write how the list shows the objects, equal while a selection stays. */
+    #shownKey(): string {
+        const { display, groupBy = [] } = this.layout();
+
+        return JSON.stringify([this.name(), this.phase() ?? null, this.filter(), display, groupBy]);
     }
 
     /** Replace the person's filter. */

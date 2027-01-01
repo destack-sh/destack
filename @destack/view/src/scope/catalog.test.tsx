@@ -294,6 +294,27 @@ function Cards() {
     return <output>{query.name()}</output>;
 }
 
+/** Select the done cards below totals of all cards, and filter them. */
+function Selected(): JSX.Element {
+    const client = useClient({ card });
+    const query = new LayoutQuery(client.card, { catalog: new LayoutCatalog(card), within: {} });
+    const done = { field: "title", where: { title: "Pears" }, title: "Pears" };
+
+    return (
+        <Loading fallback="loading">
+            <output>{titlesOf(query.groups().flatMap(({ rows }) => rows))}</output>
+            <data>{query.count()}</data>
+            <button type="button" name="select" onClick={() => query.select(done)} />
+            <button type="button" name="clear" onClick={() => query.select(undefined)} />
+            <button
+                type="button"
+                name="filter"
+                onClick={() => query.setFilter({ title: { ne: "Figs" } })}
+            />
+        </Loading>
+    );
+}
+
 /** The view of the cards. */
 const cards = defineView({
     name: "cards",
@@ -583,6 +604,44 @@ async function renderSpace(part: () => JSX.Element, space: ObjectReplica): Promi
 
     return renderPage(part, new ActionRegistry(), clients, tab);
 }
+
+/** The view of the cards with a selection. */
+const selecting = defineView({
+    name: "selecting",
+    title: t`Cards`,
+    objects: [card, layout, property],
+    routes: [defineRoute("/", { title: t`Cards`, component: async () => ({ default: Selected }) })],
+    component: async () => ({ default: () => <Outlet view={selecting} /> }),
+});
+
+test("list a selection alone below whole totals", async () => {
+    // show three cards
+    const environment = testWorld().simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    for (const title of ["Apples", "Pears", "Figs"]) {
+        await space.card.create({ title }).predicted;
+    }
+    const element = await renderSpace(() => <Outlet view={selecting} />, space);
+    const press = (name: string) =>
+        element.querySelector<HTMLElement>(`button[name=${name}]`)?.click();
+    const shown = () => [
+        element.querySelector("output")?.textContent,
+        element.querySelector("data")?.textContent,
+    ];
+    await expect.poll(shown).toEqual(["Apples,Pears,Figs", "3"]);
+
+    // list one alone, then all again
+    press("select");
+    await expect.poll(shown).toEqual(["Pears", "3"]);
+    press("clear");
+    await expect.poll(shown).toEqual(["Apples,Pears,Figs", "3"]);
+
+    // drop the selection once the filter changes
+    press("select");
+    await expect.poll(shown).toEqual(["Pears", "3"]);
+    press("filter");
+    await expect.poll(shown).toEqual(["Apples,Pears", "2"]);
+});
 
 test("drop the rows of the last filter before its answer", async () => {
     // show the cards with one title
