@@ -1326,7 +1326,6 @@ export const UNFILLED = [
     "vector-polygon",
     "vector-square",
     "vector-triangle",
-    "vectorscope",
     "velocity",
     "venus",
     "venus-and-mars",

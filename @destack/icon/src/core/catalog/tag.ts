@@ -94,7 +94,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "title-card": ["titles"],
     "lower-third": ["name title"],
     "waveform-monitor": ["luma", "scopes"],
-    vectorscope: ["color", "scopes"],
     lut: ["color grading", "look"],
     "color-wheel": ["grading", "lift gamma gain"],
     "green-screen": ["chroma key", "keying"],

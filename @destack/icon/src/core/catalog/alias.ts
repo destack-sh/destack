@@ -1449,6 +1449,7 @@ export const ALIASES = {
     vacuum: "robot-vacuum",
     "vector-3": "axis-3d",
     "vector-database": "database",
+    vectorscope: "color-wheel",
     velocity: "gauge",
     verified: "badge-check",
     "version-history": "rotate-ccw-clock",

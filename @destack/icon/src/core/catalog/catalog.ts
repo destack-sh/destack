@@ -3276,7 +3276,6 @@ export const CATEGORIES = [
             "timeline",
             "title-card",
             "track-matte",
-            "vectorscope",
             "video",
             "video-track",
             "waveform-monitor",

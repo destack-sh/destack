@@ -4298,7 +4298,6 @@ export const ICON_NAMES = [
     "vector-polygon",
     "vector-square",
     "vector-triangle",
-    "vectorscope",
     "vegan",
     "venetian-mask",
     "venus",
