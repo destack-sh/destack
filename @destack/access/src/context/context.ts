@@ -308,6 +308,11 @@ export const Caller = {
         return !Subject.same(caller.subject, ANONYMOUS);
     },
 
+    /** Report whether a caller is software: an installation or a space. */
+    isSoftware({ subject }: Pick<Caller, "subject">): boolean {
+        return principal.installation.is(subject) || principal.space.is(subject);
+    },
+
     /** Key a caller by subject and sending principal, for retries and writers. */
     key(caller: Pick<Caller, "subject" | "actors">): string {
         return JSON.stringify([Subject.key(caller.subject), Subject.key(Caller.sender(caller))]);
