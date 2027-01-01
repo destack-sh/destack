@@ -2,7 +2,7 @@ import type { RefusalReason, SourceType } from "@destack/bridge/declare";
 import { record, source } from "@destack/bridge/object";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { type FindResult, Place } from "@destack/object";
-import { PanelActions } from "../panel/index.ts";
+import { PanelActions, PanelSection } from "../panel/index.ts";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
@@ -20,7 +20,6 @@ import {
 } from "@destack/view";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectChip, ObjectChipTitle, ObjectChipTrigger } from "../object-chip/index.ts";
-import { ObjectProperties, ObjectPropertiesTitle } from "../object-properties/index.ts";
 import { ObjectSummary, ObjectSummaryLine } from "../object-summary/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import {
@@ -129,10 +128,7 @@ function ConnectionDetailsSource(properties: {
     );
 
     return (
-        <ObjectProperties>
-            <ObjectPropertiesTitle>
-                {locale().render(t.context("title")`Connection`)}
-            </ObjectPropertiesTitle>
+        <PanelSection label={t.context("title")`Connection`} icon="link" add={null}>
             <div
                 ref={place(() =>
                     Place.current(source.reference(properties.source.scope, properties.source.id)),
@@ -243,7 +239,7 @@ function ConnectionDetailsSource(properties: {
                     </PanelActions>
                 </ObjectSummary>
             </div>
-        </ObjectProperties>
+        </PanelSection>
     );
 }
 
