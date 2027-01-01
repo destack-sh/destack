@@ -164,6 +164,56 @@ test("run an action from its button", async () => {
     });
 });
 
+test("spin while its action runs", async () => {
+    // share with a person whom the button asks for, and end the run later
+    stubPopovers();
+    const ran: unknown[] = [];
+    const end = Promise.withResolvers<void>();
+    const actions = new ActionRegistry();
+    const { container } = render(
+        () => {
+            onCleanup(
+                actions.handle(share, {
+                    choices: () => [{ value: "Ada", title: "Ada" }],
+                    run: async ({ values }) => {
+                        ran.push(values);
+                        await end.promise;
+                    },
+                }),
+            );
+
+            return (
+                <>
+                    <ActionButton action={share} />
+                    <ActionButton action={share} given={{ person: "Grace" }} />
+                    <ActionDialog />
+                </>
+            );
+        },
+        { actions },
+    );
+    flush();
+    const read = () =>
+        [...container.querySelectorAll("button")].map((each) => each.getAttribute("aria-busy"));
+    await pressButton(container, "Share");
+    const asking = read();
+
+    // choose the person, then press the button again
+    document.querySelector<HTMLElement>("[role=menuitemradio]")?.click();
+    await settle();
+    const running = read();
+    await pressButton(container, "Share");
+    end.resolve();
+    await settle();
+
+    expect({ asking, running, settled: read(), ran }).toEqual({
+        asking: [null, null],
+        running: ["true", null],
+        settled: [null, null],
+        ran: [{ person: "Ada" }],
+    });
+});
+
 test("choose the last remaining input", async () => {
     // share, and pick the second person from the menu beside the button
     const { container, ran } = drawNote();
@@ -1341,7 +1391,7 @@ test("show checked state and submenus", async () => {
 
     // pin by the button, then open the colors
     button?.click();
-    flush();
+    await settle();
     const pressed = button?.getAttribute("aria-pressed");
     const filled = icon();
     const color = [...container.querySelectorAll<HTMLElement>("[data-menu-item]")].find(
@@ -1517,7 +1567,7 @@ test("style a button under its tooltip", () => {
     const { container } = render(
         () => (
             <>
-                <Button />
+                <Button loading={false} />
                 <ActionButton action={archive} />
             </>
         ),

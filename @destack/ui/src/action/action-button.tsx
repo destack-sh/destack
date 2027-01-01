@@ -32,7 +32,7 @@ const styles = style.create({
 /** The properties of a button that runs an action. */
 export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInputs> extends Omit<
     ButtonProperties,
-    "onClick"
+    "onClick" | "loading"
 > {
     /** The action. */
     readonly action: Action<Inputs>;
@@ -145,6 +145,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                 keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
             }
             aria-disabled={isDisabled() ? "true" : undefined}
+            loading={own.isRunning()}
             hidden={isPermitted() === false}
             xstyle={[
                 isPermitted() === undefined && styles.unknown,
