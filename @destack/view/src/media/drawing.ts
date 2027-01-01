@@ -20,6 +20,9 @@ const LOAD_TIMEOUT = 10_000;
 /** The quality a cover encodes at, the browsers' default for WebP and JPEG. */
 const COVER_QUALITY = 0.8;
 
+/** The media type of a PNG, which every clipboard takes. */
+const PNG_TYPE = "image/png";
+
 /** The size a picture draws at, in CSS pixels. */
 export interface DrawingSize {
     /** The width. */
@@ -123,7 +126,29 @@ export const Drawing = {
     ): Promise<Blob> {
         const canvas = await Drawing.paint(element, scheme, EXPORT_SCALE, network, adapt, size);
 
-        return await canvas.convertToBlob({ type: "image/png" });
+        return await canvas.convertToBlob({ type: PNG_TYPE });
+    },
+
+    /** Draw a picture's file as a PNG, the same file where the browser cannot read the picture. */
+    async convert(file: File): Promise<File> {
+        // leave other files, and a PNG as it is
+        if (!file.type.startsWith("image/") || file.type === PNG_TYPE) {
+            return file;
+        }
+
+        // read the picture upright
+        const picture = await createImageBitmap(file).catch(() => undefined);
+        if (picture === undefined) {
+            return file;
+        }
+
+        // draw the picture
+        const canvas = new OffscreenCanvas(picture.width, picture.height);
+        canvas.getContext("2d")?.drawImage(picture, 0, 0);
+        picture.close();
+        const drawn = await canvas.convertToBlob({ type: PNG_TYPE });
+
+        return new File([drawn], file.name, { type: drawn.type });
     },
 
     /** Paint an element onto a canvas at a scale. */
