@@ -98,6 +98,7 @@ function showBoard(options: {
         consent: (refusal) => consented.push(refusal.reason) > 0,
         authorization: null,
         connect: unreached,
+        registerClient: () => unreached("registerClient"),
         host: null,
         attach: options.attach ?? null,
     };
@@ -518,6 +519,7 @@ test("frame a fresh view at a newer build of a mounted origin", async () => {
         consent: () => false,
         authorization: null,
         connect: unreached,
+        registerClient: () => unreached("registerClient"),
         host: null,
         attach: async (script) => void attached.push(script),
     };

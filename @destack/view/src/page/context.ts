@@ -27,7 +27,7 @@ import type { PageAuthorization } from "../browser/authorization.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
 import type { SwatchName } from "@destack/style";
-import type { Version } from "@destack/schema";
+import type { Identifier, Version } from "@destack/schema";
 import type { PageDeclarations, PagePackage } from "./view.ts";
 import { ViewError } from "../error/error.ts";
 
@@ -64,6 +64,8 @@ export interface ViewMount {
     readonly authorization: PageAuthorization | null;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
+    /** Register the browser as a client of the page's person, which only Home may do. */
+    readonly registerClient: () => Promise<Identifier<"client">>;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
     readonly signal: AbortSignal;
     /** The page hosting the view, null for none. */
@@ -109,6 +111,7 @@ export const ViewMount = {
             describe: requireBrowser("describe"),
             origin: requireBrowser("origin"),
             connect: requireBrowser("connect"),
+            registerClient: requireBrowser("registerClient"),
             consent: requireBrowser("consent"),
             authorization: null,
             attach: null,

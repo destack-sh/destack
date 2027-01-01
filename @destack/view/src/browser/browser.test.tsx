@@ -1,3 +1,5 @@
+import { UserAgent } from "@destack/account/object";
+import { BrowserClient } from "@destack/account/browser";
 import { none, Policy, principal, relation, through, union } from "@destack/access";
 import { broadcastChannel } from "@destack/db/channel";
 import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
@@ -323,6 +325,76 @@ test("send a confirmed call of a represented type once", async () => {
         before: 0,
         resets: 1,
         pushed: [sending.mutation],
+    });
+});
+
+test("register the browser from Home alone", async () => {
+    // register the browser without a server
+    const simulation = testSimulation({ start: Math.ceil(performance.timeOrigin) });
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const environment = new BrowserSimulation(simulation).environment("page");
+    const id = Identifier.create("client", environment);
+    const register = vi.spyOn(BrowserClient.prototype, "bind").mockResolvedValue(id);
+    onTestFinished(() => register.mockRestore());
+
+    // open a screen of Home mounted in the shell, then one of another app
+    const root = "https://app.test";
+    const worker = new URL(`${root}/worker.js`);
+    const { context: home } = testMount(null);
+    const view = defineView({
+        name: "main",
+        title: t`Main`,
+        component: async () => ({ default: () => <main>Notes</main> }),
+    });
+    const open = (installation: string) => {
+        const closing = new AbortController();
+        onTestFinished(() => closing.abort());
+        const context = { ...home, installation: { ...home.installation, name: installation } };
+        const { port1: port } = new MessageChannel();
+        const element = document.createElement("main");
+
+        return BrowserMount.open(
+            new ViewModule(view, { package: null, actions: [], icons: [] }, worker),
+            PageDevice.of(
+                worker,
+                context,
+                { root, session: null },
+                Promise.resolve(undefined),
+                environment,
+            ),
+            context,
+            new PageAuthorization(root, null, installation, environment),
+            {
+                kind: "mount",
+                origin: root,
+                port,
+                element,
+                url: root,
+                category: "main",
+                panel: null,
+            },
+            false,
+            closing.signal,
+            new Reload(environment),
+            new CatalogCache(environment),
+            environment,
+        ).mount;
+    };
+    const own = open("home");
+    const app = open("notes");
+
+    // expect the client in Home, and a refusal in the app
+    const bound = await own.registerClient();
+    const refused = await app.registerClient().then(String, (error: unknown) => Failure.of(error));
+    const { title, platform } = new UserAgent(navigator.userAgent);
+    expect({
+        bound,
+        refused: typeof refused === "string" ? refused : [refused.reason, refused.message],
+        registered: register.mock.calls,
+    }).toEqual({
+        bound: id,
+        refused: ["SHELL_REQUIRED", "shell is required: 'notes' cannot register the browser"],
+        registered: [[{ name: title, ...(platform === undefined ? {} : { platform }) }]],
     });
 });
 

@@ -116,6 +116,7 @@ function showBoard(
         consent: () => false,
         authorization: null,
         connect: unreached,
+        registerClient: () => unreached("registerClient"),
         host: null,
         attach: null,
     };

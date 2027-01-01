@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { BrowserClient } from "@destack/account/browser";
+import { UserAgent } from "@destack/account/object";
 import type { Environment, WorkerFailure, WorkerThread } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import type { ObjectType } from "@destack/object";
@@ -7,7 +8,7 @@ import type { ObjectStoreDescription } from "@destack/object/client";
 import { ChannelReplica } from "@destack/object/client/browser";
 import { DeviceElection } from "@destack/object/client/election";
 import { OriginPath, type PackageId } from "@destack/package";
-import { type JsonObject, schema } from "@destack/schema";
+import { type Identifier, type JsonObject, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -161,6 +162,19 @@ export class PageDevice {
         }
     }
 
+    /** Register the browser as a client of the page's person, and link the page's session. */
+    async registerClient(
+        environment: Environment<BrowserCapability>,
+    ): Promise<Identifier<"client">> {
+        const { title, platform } = new UserAgent(navigator.userAgent);
+        const client = PageDevice.#client(this.context, environment);
+
+        return await client.bind({
+            name: title,
+            ...(platform === undefined ? {} : { platform }),
+        });
+    }
+
     /** Close the window's channel and end its election. */
     async close(): Promise<void> {
         // close the base channel before ending the election and terminating an unused worker
@@ -169,6 +183,18 @@ export class PageDevice {
         }
         await this.#election?.close();
         this.#discard();
+    }
+
+    /** Read the browser's client, which the origin of a context registers. */
+    static #client(
+        context: ViewContext,
+        environment: Environment<BrowserCapability>,
+    ): BrowserClient {
+        return new BrowserClient({
+            path: `${context.base}${OriginPath.session}`,
+            origin: new URL(environment.navigation.currentEntry.url).origin,
+            environment,
+        });
     }
 
     /** Read the scope a context's device opens at: the person's, or the space for a visitor. */
@@ -265,11 +291,7 @@ export class PageDevice {
         // read this browser's device from the session
         const origin = new URL(environment.navigation.currentEntry.url).origin;
         const subject = principal.user.is(context.user)
-            ? new BrowserClient({
-                  path: `${context.base}${OriginPath.session}`,
-                  origin,
-                  environment,
-              }).device()
+            ? PageDevice.#client(context, environment).device()
             : Promise.resolve(undefined);
 
         // authorize by the origin's cookie

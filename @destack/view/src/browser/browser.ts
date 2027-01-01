@@ -1,3 +1,4 @@
+import { HOME_INSTALLATION } from "@destack/account/object";
 import { principal } from "@destack/access";
 import { IconSprite } from "@destack/icon";
 import { Catalog } from "@destack/locale";
@@ -165,6 +166,17 @@ export class BrowserMount {
                 authorization.request(refusal, sending ?? refusedChange(clients(), refusal)),
             authorization,
             connect,
+            registerClient: async () => {
+                // refuse an app beside Home
+                if (context.installation.name !== HOME_INSTALLATION) {
+                    throw ViewError.of(
+                        "SHELL_REQUIRED",
+                        `shell is required: '${context.installation.name}' cannot register the browser`,
+                    );
+                }
+
+                return await device.registerClient(environment);
+            },
             signal,
             host,
             attach: (url, page, attaching) =>

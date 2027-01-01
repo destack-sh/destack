@@ -105,7 +105,13 @@ import {
     untrack,
 } from "../../solid/reactive.ts";
 import { type Accessor, useContext } from "solid-js";
-import { PackageColorContext, useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
+import {
+    PackageColorContext,
+    useEnvironment,
+    ViewHost,
+    ViewMount,
+    requireBrowser,
+} from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
@@ -985,6 +991,7 @@ export class MemorySpace {
                 open: async (scope) => await this.open(scope),
                 packages: mountPackages(view.packages, context.space, origin),
                 origin,
+                registerClient: requireBrowser("registerClient"),
                 connect: (path, scope) =>
                     ObjectConnection.open({
                         scope,
