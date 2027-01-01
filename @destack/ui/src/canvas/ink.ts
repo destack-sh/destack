@@ -22,27 +22,36 @@ const PRESSURE_WEIGHTS: readonly number[] = weightsOf(15, (away) => 16 - away);
 /** Each pen's width in lines and its thinning, as common whiteboard pens draw. */
 const PENS = {
     // ink two lines wide, thinned by pressure
-    ink: { width: 2, thinning: 0.6 },
+    ink: { width: 2, thinning: 0.6, tip: "round" },
     // a highlighter four times as wide, even under any pressure
-    highlighter: { width: 8, thinning: 0 },
-} as const satisfies Record<CanvasPen, { width: number; thinning: number }>;
+    highlighter: { width: 8, thinning: 0, tip: "chisel" },
+} as const satisfies Record<CanvasPen, { width: number; thinning: number; tip: InkTip }>;
+
+/** How far a chisel tip leans, as a share of half its width. */
+const LEAN = 0.3;
 
 /** The points around each round end of the outline, 8 reading as round at pen sizes. */
 const CAP_STEPS = 8;
 
-/** A pen drawing freehand strokes: a size, thinned by pressure, with round ends. */
+/** The tip of a pen: round, or cut flat at an angle. */
+type InkTip = "round" | "chisel";
+
+/** A pen drawing freehand strokes: a size, thinned by pressure, with the ends of its tip. */
 export class Ink {
     /** The pen's width at half pressure. */
     readonly size: number;
     /** How much pressure thins the pen, 0 keeping its size. */
     readonly thinning: number;
+    /** The tip. */
+    readonly tip: InkTip;
 
     /** Make a pen of a kind for lines of a width. */
     constructor(line: number, pen: CanvasPen) {
         // read the pen's width and thinning
-        const { width, thinning } = PENS[pen];
+        const { width, thinning, tip } = PENS[pen];
         this.size = line * width;
         this.thinning = thinning;
+        this.tip = tip;
     }
 
     /** Read the outline of x, y and pressure triples. */
@@ -62,11 +71,15 @@ export class Ink {
             ({ pressure }) => (this.size / 2) * (1 - this.thinning * (0.5 - pressure)),
         );
 
-        return Ink.ribbon(pressed, radii);
+        return Ink.ribbon(pressed, radii, this.tip);
     }
 
-    /** Read the outline of a line with a radius at each of its points, round at both ends. */
-    static ribbon(points: readonly CanvasPoint[], radii: readonly number[]): CanvasPoint[] {
+    /** Read the outline of a line with a radius at each of its points, ending as a tip does. */
+    static ribbon(
+        points: readonly CanvasPoint[],
+        radii: readonly number[],
+        tip: InkTip = "round",
+    ): CanvasPoint[] {
         // draw a dot for a single point
         const [first] = points;
         if (first === undefined) {
@@ -93,10 +106,11 @@ export class Ink {
             right.push(...turned.toReversed());
         }
 
-        // close it with a round cap at each end
+        // close it with the tip at each end
+        const close = tip === "round" ? capOf : cutOf;
         const last = points.at(-1) ?? first;
-        const end = capOf(last, normalAt(points, points.length - 1), radii.at(-1) ?? 0, false);
-        const start = capOf(first, normalAt(points, 0), radii[0] ?? 0, false).map((point) => ({
+        const end = close(last, normalAt(points, points.length - 1), radii.at(-1) ?? 0, false);
+        const start = close(first, normalAt(points, 0), radii[0] ?? 0, false).map((point) => ({
             x: 2 * first.x - point.x,
             y: 2 * first.y - point.y,
         }));
@@ -437,6 +451,19 @@ function capOf(
     }
 
     return points;
+}
+
+/** Read the points of a flat end around a centre, ahead on the normal's side. */
+function cutOf(centre: CanvasPoint, normal: CanvasPoint, radius: number): CanvasPoint[] {
+    // lean the tip, each corner twice so that the outline stays sharp there
+    const lean = radius * LEAN;
+    const ahead = {
+        x: centre.x + normal.x * radius - normal.y * lean,
+        y: centre.y + normal.y * radius + normal.x * lean,
+    };
+    const behind = { x: 2 * centre.x - ahead.x, y: 2 * centre.y - ahead.y };
+
+    return [ahead, ahead, behind, behind];
 }
 
 /** Write a coordinate to two decimals, enough below a pixel. */

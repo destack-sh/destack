@@ -238,3 +238,15 @@ test("draw a highlighter evenly wide under any pressure", () => {
     // expect 8 line widths of 4 at the ends and on either half, 16 to each side
     expect([width(5), width(60), width(140), width(185)]).toEqual([16, 16, 16, 16]);
 });
+
+test("cut both ends of a highlight at one slant", () => {
+    // read the corners around the ends of a line 32 pixels wide
+    const outline = new Ink(4, "highlighter").outline([0, 0, 0.5, 50, 0, 0.5, 100, 0, 0.5]);
+    const left = outline.toSorted((one, other) => one.x - other.x)[0];
+    const right = outline.toSorted((one, other) => other.x - one.x)[0];
+
+    expect([left, right]).toEqual([
+        { x: -4.8, y: 16 },
+        { x: 104.8, y: -16 },
+    ]);
+});
