@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
-import { type JsonValue, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { ValueType } from "@destack/object";
@@ -359,15 +359,35 @@ export function ObjectListItemAvatar(properties: ObjectListItemValueProperties):
     const value = () => properties.object.value(properties.row, properties.name) ?? null;
 
     return (
-        <Show when={reference()} fallback={<NameAvatar name={value()} />}>
+        <Show
+            when={reference()}
+            fallback={
+                <ObjectListItemNameAvatar name={schema.string().nullable().parse(value()) ?? ""} />
+            }
+        >
             {(found) => <ObjectAvatar size="sm" reference={found()} xstyle={styles.avatar} />}
         </Show>
     );
 }
 
+/** Render a name as the byline of a row, such as of several people. */
+export function ObjectListItemName(properties: {
+    /** The name. */
+    readonly name: string;
+}): JSX.Element {
+    return (
+        <span data-slot="object-list-item-byline" {...style.attrs(styles.byline)}>
+            {properties.name}
+        </span>
+    );
+}
+
 /** Render the initials of a name on its color. */
-function NameAvatar(properties: { readonly name: JsonValue }): JSX.Element {
-    const name = () => schema.string().nullable().parse(properties.name) ?? "";
+export function ObjectListItemNameAvatar(properties: {
+    /** The name. */
+    readonly name: string;
+}): JSX.Element {
+    const name = () => properties.name;
 
     return (
         <Avatar

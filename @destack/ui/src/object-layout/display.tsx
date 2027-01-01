@@ -123,6 +123,8 @@ import {
     ObjectListItem,
     ObjectListItemAvatar,
     ObjectListItemByline,
+    ObjectListItemName,
+    ObjectListItemNameAvatar,
     ObjectListItemContent,
     ObjectListItemControl,
     ObjectListItemEnd,
@@ -666,6 +668,8 @@ function ObjectLayoutRows(): JSX.Element {
 
 /** The properties of an object's default row. */
 export interface ObjectLayoutListItemProperties extends ObjectListItemProperties<ObjectRow> {
+    /** The name in the byline, such as of the recipients, the byline's field by default. */
+    readonly byline?: string;
     /** The marks after the title, such as a badge, none by default. */
     readonly children?: JSX.Element;
 }
@@ -681,6 +685,7 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
     const { byline, subtitle } = display.object.presentation;
     const isShown = (name: string | undefined) =>
         name !== undefined && display.query.fields().includes(name);
+    const isBylined = () => properties.byline !== undefined || isShown(byline);
     const last = () => {
         const [first] = Object.keys(display.query.layout().orderBy ?? {});
 
@@ -714,14 +719,21 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
     };
 
     return (
-        <ObjectListItem {...omit(properties, "item", "depth", "onPick", "children")}>
+        <ObjectListItem {...omit(properties, "item", "depth", "onPick", "children", "byline")}>
             {/* Fold or check */}
             <ObjectListItemControl />
 
             {/* Icon, indented under the parent, in whose place a flat list shows the byline */}
             <Show
-                when={isShown(byline) && !properties.isNested ? undefined : display.object}
-                fallback={<ObjectListItemAvatar {...value(byline ?? "")} />}
+                when={isBylined() && !properties.isNested ? undefined : display.object}
+                fallback={
+                    <Show
+                        when={properties.byline}
+                        fallback={<ObjectListItemAvatar {...value(byline ?? "")} />}
+                    >
+                        {(name) => <ObjectListItemNameAvatar name={name()} />}
+                    </Show>
+                }
             >
                 <ObjectListItemIcon>
                     <ObjectRowIcon object={display.object} row={properties.item} />
@@ -732,8 +744,15 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                 <Show when={display.object.isUnread(properties.item, context())}>
                     <ObjectListItemUnread />
                 </Show>
-                <Show when={isShown(byline) ? byline : undefined}>
-                    {(name) => <ObjectListItemByline {...value(name())} />}
+                <Show
+                    when={properties.byline}
+                    fallback={
+                        <Show when={isShown(byline) ? byline : undefined}>
+                            {(name) => <ObjectListItemByline {...value(name())} />}
+                        </Show>
+                    }
+                >
+                    {(name) => <ObjectListItemName name={name()} />}
                 </Show>
 
                 {/* Title */}
