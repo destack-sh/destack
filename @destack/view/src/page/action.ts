@@ -180,8 +180,18 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
     readonly current?: (input: string, element: Element | null) => readonly JsonValue[] | undefined;
+    /** List the types an input of any type picks from, such as those that take a transfer. */
+    readonly types?: (
+        input: string,
+        element: Element | null,
+        values: JsonObject,
+    ) => readonly ObjectTypeReference[];
     /** List the objects an input leaves out where the person is, such as a canvas on itself. */
-    readonly excludes?: (input: string, element: Element | null) => readonly ObjectReference[];
+    readonly excludes?: (
+        input: string,
+        element: Element | null,
+        values: JsonObject,
+    ) => readonly ObjectReference[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
@@ -1434,7 +1444,19 @@ export class ActionRegistry {
         const client = this.clientOf(action, input, element);
         const object = action.call?.object;
         const isParent = ActionRegistry.isParent(action, input);
-        if (types !== "any" || !isParent || client === undefined || object === undefined) {
+        if (types !== "any") {
+            return types;
+        }
+
+        // take the types the handler lists, else every type an object goes under
+        const handler = this.#handling(
+            DeclarationReference.key(action.reference),
+            element,
+        )?.handler;
+        const choices = handler?.types?.(input.name, element, given);
+        if (choices !== undefined) {
+            return choices;
+        } else if (!isParent || client === undefined || object === undefined) {
             return types;
         }
 
@@ -1798,7 +1820,7 @@ export class ActionRegistry {
             .map((each) => ObjectReference.parse(each));
         const key = DeclarationReference.key(action.reference);
         const handler = this.#handling(key, element)?.handler;
-        const refused = handler?.excludes?.(input.name, element) ?? [];
+        const refused = handler?.excludes?.(input.name, element, values) ?? [];
         const excluded = [...this.targets(action, element), ...others, ...refused].map(
             ({ id }) => id,
         );
