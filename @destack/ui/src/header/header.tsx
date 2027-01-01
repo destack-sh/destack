@@ -90,6 +90,7 @@ const styles = style.create({
         flexShrink: ACTIONS_SHRINK,
         marginInlineStart: "auto",
         justifyItems: "end",
+        justifyContent: "end",
     },
 });
 
