@@ -70,15 +70,15 @@ export const objectCoverKinds = defineScenario({
     ],
     then: [
         { count: { css: "[data-slot=object-cover]" }, is: 5 },
-        // a type's icon on two notes, a state's own on two terms, the calendar's on a session
-        { count: { css: "[data-slot=object-cover] [data-slot=icon]" }, is: 5 },
+        // a type's icon on two notes, a state's and a parent's on two terms, the calendar's on a session
+        { count: { css: "[data-slot=object-cover] [data-slot=icon]" }, is: 7 },
         {
             texts: { css: "[data-slot=object-cover]" },
             is: [
                 "",
                 "",
-                "AcceptedAnything that breaks the product for people, until it is fixed.",
-                `Proposed${PRESS_KIT}`,
+                "AcceptedAnything that breaks the product for people, until it is fixed.Incidents",
+                `Proposed${PRESS_KIT}Deploys`,
                 "Wed, 7 Oct1718Send the invitations",
             ],
         },
