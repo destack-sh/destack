@@ -66,6 +66,16 @@ export const LocationScroll = schema.object({
 /** Where an entry's page is scrolled to. */
 export type LocationScroll = schema.Infer<typeof LocationScroll>;
 
+/** The screen a person arranges, and the selected widgets. */
+export const LocationScreen = schema.object({
+    /** The name of the screen. */
+    name: schema.string().min(1),
+    /** The ids of the selected widgets. */
+    selected: schema.array(schema.string().min(1)),
+});
+/** The screen a person arranges, and the selected widgets. */
+export type LocationScreen = schema.Infer<typeof LocationScreen>;
+
 /** The fields of a view's history entry's state. */
 const fields = {
     /** The objects, by the name of the route parameter addressing each. */
@@ -78,6 +88,8 @@ const fields = {
     details: ObjectReference.nullable(),
     /** The list the entry shows, null for a page without one, absent until the page settles. */
     list: LocationList.nullable().exactOptional(),
+    /** The screen the person arranges, null or absent outside an arrangement. */
+    screen: LocationScreen.nullable().exactOptional(),
     /** The lists in sections of the page that the person filtered or read further. */
     sections: schema.array(LocationList),
     /** Where the entry's page is scrolled to, null before the person scrolls it. */
@@ -93,6 +105,7 @@ export const LocationChange = schema.object({
     selection: fields.selection.exactOptional(),
     focus: fields.focus.exactOptional(),
     list: fields.list,
+    screen: fields.screen,
     sections: fields.sections.exactOptional(),
     scroll: fields.scroll.exactOptional(),
     details: fields.details.exactOptional(),
