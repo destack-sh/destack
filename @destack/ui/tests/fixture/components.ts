@@ -45,6 +45,8 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-type",
     "object-upload",
     "revision",
+    "screen",
+    "object-chart",
     "subject-field",
     "widget",
 ]);
