@@ -25,7 +25,7 @@ export const favorite = defineObject(
             owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
-            attributes: { "object-package-id": "string" },
+            package: "object-package-id",
             permissions: {
                 write: relation("owner"),
                 list: permission("write"),

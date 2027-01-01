@@ -106,28 +106,6 @@ export type ShareFieldsOf<Definition, IsScope> = [SharePermissionsOf<Definition>
 const shareableTrait: TraitBehavior<ShareableOptions> = {
     key: "shareable",
     storages: ["durable"],
-    // ask to read the relationships and invitations
-    capabilities: () => [
-        {
-            name: "sharing",
-            reason: t`See who has access and who is invited`,
-            on: "install",
-            grants: {
-                user: {
-                    space: [
-                        {
-                            permission: access.relationship.permission("read"),
-                            where: access.OWN_OBJECT,
-                        },
-                        {
-                            permission: access.invitation.permission("read"),
-                            where: access.OWN_OBJECT,
-                        },
-                    ],
-                },
-            },
-        },
-    ],
     options: (definition) => {
         // derive the sharing gate where the roles give one
         const grant = Shareable.gate(definition);

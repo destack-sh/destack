@@ -32,6 +32,7 @@ export const review = defineObject(
             owner: { kind: "unique", on: ["owner", "object"] },
         },
         access: {
+            package: "object-package-id",
             permissions: {
                 read: union(relation("owner"), through("object", "read")),
                 write: relation("owner"),

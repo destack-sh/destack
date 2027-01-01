@@ -1,14 +1,5 @@
 import { testIdentity } from "../test/index.ts";
-import {
-    invitation,
-    none,
-    OWN_OBJECT,
-    Permission,
-    Policy,
-    principal,
-    PRESENT,
-    relationship,
-} from "@destack/access";
+import { none, Policy, principal, PRESENT } from "@destack/access";
 import { PackageVersion, PackageId } from "@destack/package";
 import { ObjectTypeReference } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
@@ -16,10 +7,6 @@ import { Procedure } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "./package.ts";
 import { defineInstallationBinding } from "./binding.ts";
 import { Capability } from "./description.ts";
-import { layout } from "../presentation/object/layout.ts";
-import { screen } from "../presentation/object/screen.ts";
-import { property } from "../property/property.ts";
-import { favorite } from "../favorite/favorite.ts";
 import { t } from "@destack/locale";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
@@ -60,7 +47,7 @@ const note: ObjectDeclaration = {
     }),
     procedures: { create },
     requireValid: () => {},
-    permissionSet: {},
+    within: "space",
     isTemplated: false,
 };
 
@@ -242,64 +229,36 @@ test("bundle capability needs", () => {
     ]).toEqual([importing, [["unrecognized_keys", "sandbox.camera"]]]);
 });
 
-test("grant view users the types their views read", () => {
-    // declare packages without views, with an empty view, with notes, with favorites, and with screens
-    const read = Permission.parse({
-        packageId: note.typeReference.packageId,
-        type: "note",
-        name: "read",
-    });
-    const readable = { ...note, permissionSet: { space: [read] } };
+test("grant view users the package's objects", () => {
+    // declare notes of a space without a view and with one, and notes of an account with a view
     const mount = defineMount({ name: "notes", path: "/notes" });
+    const view = { ...mount, objects: [], permissions: {} };
+    const inAccount = { ...note, within: "account" } as const;
     const packages = [
-        [],
-        [{ ...mount, objects: [], permissions: {} }],
-        [{ ...mount, objects: [readable], permissions: {} }],
-        [{ ...mount, objects: [readable, favorite], permissions: {} }],
-        [{ ...mount, objects: [readable, screen], permissions: {} }],
-    ].map((views) => definePackage({ ...testIdentity, objects: [readable], views }));
+        definePackage({ ...testIdentity, objects: [note], views: [] }),
+        definePackage({ ...testIdentity, objects: [note], views: [view] }),
+        definePackage({ ...testIdentity, objects: [inAccount], views: [view] }),
+    ];
 
-    // grant only the notes view's users the notes, saved layouts, properties and own favorites
-    const presented = [layout, property].flatMap((type) =>
-        type.grantable.map((name) => type.policy.permission(name)),
-    );
-    const screens = screen.grantable.map((name) => screen.policy.permission(name));
-    const starring = { permission: favorite.permission("write"), where: OWN_OBJECT };
     const main = { reason: testIdentity.description, on: "install" };
+    const everything = [{ packageId: PackageVersion.of(import.meta.destack.package).id }];
     expect(packages.map((each) => each.capabilities)).toEqual([
         { main: { ...main, grants: {} } },
-        { main: { ...main, grants: {} } },
-        { main: { ...main, grants: { user: { space: [read, ...presented] } } } },
-        { main: { ...main, grants: { user: { space: [read, ...presented, starring] } } } },
-        { main: { ...main, grants: { user: { space: [read, ...presented, ...screens] } } } },
+        { main: { ...main, grants: { user: { space: everything } } } },
+        { main: { ...main, grants: { user: { space: everything, account: everything } } } },
     ]);
 });
 
 test("ask the capabilities the types need", async () => {
-    // ask sharing of the page, mentions and members of its body, tags of its attachment
+    // ask mentions and members of its body, tags of its attachment
     expect(definePackage({ ...testIdentity, objects: [page] }).capabilities).toEqual({
         main: { reason: testIdentity.description, on: "install", grants: {} },
-        sharing: {
-            reason: t`See who has access and who is invited`,
-            on: "install",
-            grants: {
-                user: {
-                    space: [
-                        { permission: relationship.permission("read"), where: OWN_OBJECT },
-                        { permission: invitation.permission("read"), where: OWN_OBJECT },
-                    ],
-                },
-            },
-        },
         mentions: {
             reason: t`Find and show who and what you mention`,
             on: "install",
             grants: {
                 user: {
-                    space: [
-                        PRESENT,
-                        { permission: relationship.permission("read"), where: OWN_OBJECT },
-                    ],
+                    space: [PRESENT],
                 },
             },
         },

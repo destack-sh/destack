@@ -34,6 +34,7 @@ export const invitation = defineObject(
         access: {
             represents: access.invitation,
             attributes: access.invitation.definition.attributes,
+            package: "object-package-id",
             permissions: access.invitation.definition.permissions,
             reserved: present(
                 access.invitation.definition.reserved,

@@ -27,6 +27,7 @@ export const screen = defineObject(
             widgets: field.json(ScreenWidgets).default({}),
         },
         access: {
+            package: "package-id",
             permissions: {
                 read: through("scope", "read"),
                 write: through("scope", "write"),

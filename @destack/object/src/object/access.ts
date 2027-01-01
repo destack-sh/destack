@@ -556,6 +556,7 @@ export const ObjectPolicy = {
                 ...policies.flatMap((policy) => Object.entries(policy.attributes ?? {})),
                 ...Object.entries(definition.attributes ?? {}),
             ]),
+            ...(definition.package === undefined ? {} : { package: definition.package }),
             relations: {
                 ...ObjectPolicy.representedRelations(represented),
                 ...relations,

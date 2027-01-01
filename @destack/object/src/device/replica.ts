@@ -74,8 +74,10 @@ import {
     type Authorization,
     Caller,
     decisionTables,
+    Grant,
     HIGHEST_ASSURANCE,
     PermissionReference,
+    TableMapping,
 } from "@destack/access";
 import { replicaCaller } from "../replica/caller.ts";
 import { Observable } from "../client/observable.ts";
@@ -1884,7 +1886,22 @@ export class DeviceReplica<
         const { authorization, declared, caller } = await this.#confirmed(object.typeReference);
         const id = object.generateId(this.$environment);
         const row = object.newRow(caller.subject, scope, id);
-        const rows = row === undefined ? [] : [row];
+
+        // write the package the caller acts for
+        const { package: attribute } = object.policy.definition;
+        const [packageId] = (Grant.permissions(caller) ?? []).flatMap(({ permission }) =>
+            typeof permission === "string" || "type" in permission ? [] : [permission.packageId],
+        );
+        const column =
+            attribute === undefined || packageId === undefined
+                ? {}
+                : {
+                      [TableMapping.attribute(
+                          this.$store.authorizer.schema.requireMapping(object.typeReference),
+                          attribute,
+                      )]: packageId,
+                  };
+        const rows = row === undefined ? [] : [{ ...row, ...column }];
 
         // decide each permission on it
         const permissions = await Promise.all(

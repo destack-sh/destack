@@ -1,16 +1,8 @@
-import {
-    AccessContext,
-    Caller,
-    Contact,
-    OWN_OBJECT,
-    PermissionSet,
-    principal,
-    Role,
-} from "@destack/access";
+import { AccessContext, Caller, Contact, PermissionSet, principal, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { argument, plural, t } from "@destack/locale";
-import { PackageVersion } from "@destack/package";
-import { Identifier, present, schema } from "@destack/schema";
+import { type PackageId, PackageVersion } from "@destack/package";
+import { Identifier, schema } from "@destack/schema";
 import { RequestId, Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
@@ -251,16 +243,15 @@ test("show who has access to those who may share", async () => {
 });
 
 test("show an app who has access to its own objects", async () => {
-    // act for the owner as an app, with the rights a package's types ask for
+    // act for the owner as an app, with everything of its package
     const { objects, scope, plans } = await openPlans();
     await using _objects = objects;
     const { store } = objects;
-    const requests = (["read", "open", "withdraw", "decide"] as const).map((name) => ({
-        permission: accessRequest.permission(name),
-        where: OWN_OBJECT,
-    }));
-    const sharing = present(plansPackage.capabilities["sharing"]?.grants?.user, "the sharing");
-    const actAs = (packageId: string, rights = plan.permissionSet) => {
+    const actAs = (
+        packageId: PackageId,
+        set: PermissionSet = { space: [{ packageId }] },
+        person: keyof typeof PEOPLE = "owner",
+    ) => {
         const context = {
             space: scope,
             home: [],
@@ -268,13 +259,11 @@ test("show an app who has access to its own objects", async () => {
             installation: APP.id,
             package: packageId,
         };
-        const entries = [sharing, { space: requests }, rights].flatMap((set) =>
-            PermissionSet.grant(set, context),
-        );
+        const entries = PermissionSet.grant(set, context);
 
         return AccessContext.of(
             {
-                ...Caller.onBehalfOf(subject("owner"), APP),
+                ...Caller.onBehalfOf(subject(person), APP),
                 grants: [GRANT],
                 permissions: entries.map(({ permission }) => permission),
             },
@@ -364,9 +353,9 @@ test("show an app who has access to its own objects", async () => {
                 }),
             ),
         );
-    const share = async (object: Subject) =>
+    const share = async (object: Subject, caller = app) =>
         await refusal(
-            store.mutate(app, {
+            store.mutate(caller, {
                 id: RequestId.create(objects.environment),
                 calls: [
                     relationship.call("create", {
@@ -388,8 +377,15 @@ test("show an app who has access to its own objects", async () => {
     expect({
         own: [await check(plans.private), await share(plans.private), await ask(plans.private)],
         space: [await share(SPACE), await ask(SPACE)],
+        // share for a person who may only read the plan
+        viewer: await share(plans.open, actAs(PLANS.id, undefined, "viewer")),
     }).toEqual({
         own: ["done", "done", "done"],
+        viewer: [
+            "FORBIDDEN",
+            "PERMISSION_DENIED",
+            `permission 'plan.share' is forbidden: user 'universe/${PEOPLE.viewer}' cannot share plan '${scope}/${plans.open.id}'`,
+        ],
         space: [
             ["NOT_FOUND", "OBJECT_NOT_FOUND", `space '${scope}' not found`],
             [

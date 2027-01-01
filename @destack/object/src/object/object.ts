@@ -318,7 +318,7 @@ import type { ObjectStore } from "../server/store.ts";
 
 import type { DeclarationHandler } from "../server/stack.ts";
 import { Casing } from "./name.ts";
-import type { BrandedId, PermissionScope, PermissionSet } from "@destack/access";
+import type { BrandedId, PermissionScope } from "@destack/access";
 import { ObjectPolicy } from "./access.ts";
 import { ObjectGuard } from "./guard.ts";
 import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } from "./table.ts";
@@ -777,6 +777,8 @@ export interface ObjectDefinition<
     readonly owner?: string;
     /** Attributes permission expressions read. */
     readonly attributes?: Readonly<Record<string, "string" | "number" | "boolean">>;
+    /** The attribute with the package of each object, the type's own package when absent. */
+    readonly package?: string;
     /** Further relations stored in relationships. */
     readonly relations?: Readonly<Record<string, ObjectRelationInput>>;
     /** The open relations of other types the objects, or sets of their members, join. */
@@ -6053,11 +6055,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.permissions.filter((name) => !reserved.includes(name));
     }
 
-    /** Every permission roles may grant on the objects, in the scope a grant on them applies. */
-    get permissionSet(): PermissionSet {
-        return { [this.within]: this.grantable.map((name) => this.policy.permission(name)) };
-    }
-
     /** The permission reading one object needs, the list method's without a get method, or none. */
     get reading(): Permission | undefined {
         const name = ObjectGuard.reading(this.methods);
@@ -7955,6 +7952,8 @@ export interface ObjectAccess {
     readonly elevated?: NonNullable<ObjectDefinition["elevated"]>;
     /** Attributes permission expressions read. */
     readonly attributes?: NonNullable<ObjectDefinition["attributes"]>;
+    /** The attribute with the package of each object, the type's own package when absent. */
+    readonly package?: NonNullable<ObjectDefinition["package"]>;
     /** The permission every column but the identity and the shown columns needs. */
     readonly guard?: NonNullable<ObjectDefinition["guard"]>;
     /** The open relations of other types the objects, or sets of their members, join. */
@@ -8018,6 +8017,7 @@ const ACCESS_FIELDS: Readonly<Record<keyof ObjectAccess, true>> = {
     represents: true,
     elevated: true,
     attributes: true,
+    package: true,
     guard: true,
     contributes: true,
     descriptions: true,

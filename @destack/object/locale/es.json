@@ -2843,6 +2843,12 @@
             "locations": ["src/presentation/value.ts"],
             "translation": "{$repeat} el {$days}"
         },
+        "dpopk3lr62b4": {
+            "source": "everything in this app",
+            "context": "label",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "todo en esta aplicación"
+        },
         "dzg26x9wlc2h": {
             "source": [
                 ".input {$count :number}",
@@ -2999,11 +3005,6 @@
             "context": "option",
             "locations": ["src/history/revision.ts"],
             "translation": "Dejado de compartir"
-        },
-        "kzl14yb6rolk": {
-            "source": "See who has access and who is invited",
-            "locations": ["src/trait/shareable.ts"],
-            "translation": "Ver quién tiene acceso y quién está invitado"
         },
         "l51mtnmyq9ew": {
             "source": "edit",

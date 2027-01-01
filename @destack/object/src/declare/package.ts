@@ -15,20 +15,16 @@ import { Hue } from "@destack/style";
 import { Capability, MAIN_CAPABILITY, MountPath } from "./description.ts";
 import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
-import { GrantDeclaration, OWN_OBJECT, type PermissionSet, type Policy } from "@destack/access";
+import { GrantDeclaration, OWN_OBJECT, type PermissionScope, type Policy } from "@destack/access";
 import { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
-import { layout } from "../presentation/object/layout.ts";
-import { screen } from "../presentation/object/screen.ts";
-import { property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { ObjectType } from "../object/object.ts";
 import { presentableTrait } from "../trait/presentable.ts";
 import { tracked } from "../trait/tracked.ts";
 import { Shareable } from "../trait/shareable.ts";
 import { accessRequest } from "../access/ask.ts";
-import { favorite } from "../favorite/favorite.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -56,8 +52,8 @@ export interface ObjectDeclaration {
     readonly procedures: ProcedureRouter;
     /** Require its members and traits valid, as describing or serving it does. */
     readonly requireValid: () => void;
-    /** Every permission roles may grant on its objects, in the scope a grant on them applies. */
-    readonly permissionSet: PermissionSet;
+    /** The scope a grant on its objects applies in. */
+    readonly within: PermissionScope;
     /** Whether its objects can be saved as templates. */
     readonly isTemplated: boolean;
 }
@@ -330,7 +326,9 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             >
         >(secrets, (each) => each),
         capabilities:
-            reason === undefined ? declaredOf(options) : capabilitiesOf(options, objects, reason),
+            reason === undefined
+                ? declaredOf(options)
+                : capabilitiesOf(owner, options, objects, reason),
         errors: options.errors ?? new ErrorFamily(owner.name, {}, "caller"),
     };
 
@@ -392,11 +390,13 @@ function declaredOf(options: PackageOptions): Record<string, Capability> {
 
 /** Read a package's capabilities, the main one granting what its views show. */
 function capabilitiesOf(
+    owner: PackageVersion,
     options: PackageOptions,
     objects: Readonly<Record<string, ObjectDeclaration>>,
     reason: Message,
 ): Record<string, Capability> {
     // default the main capability to the package's description
+    const views = options.views ?? [];
     const declared = declaredOf(options);
     const main = declared[MAIN_CAPABILITY] ?? { reason, on: "install" };
 
@@ -408,55 +408,34 @@ function capabilitiesOf(
         );
     }
 
-    // grant view users the package's types each view reads, with saved layouts and properties
-    const views = options.views ?? [];
-    const shown = views.flatMap((view) => {
-        const opened = new Set(
-            view.objects.map((each) => ObjectTypeReference.key(each.typeReference)),
-        );
-        const own = Object.values(objects).filter((object) =>
-            opened.has(ObjectTypeReference.key(object.typeReference)),
-        );
-
-        return opened.size === 0 ? [] : [...own, layout, property];
-    });
-
     // grant the package's own code the templates its templated types save
     const isTemplated = Object.values(objects).some((object) => object.isTemplated);
     const templates = isTemplated ? [{ space: { space: [template.permission("create")] } }] : [];
 
-    // let view users ask for access to its types people share by role, and answer
+    // let view users use the package's objects, in each scope with its types
+    const scopes = new Set(["space", ...Object.values(objects).map(({ within }) => within)]);
+    const everything =
+        views.length === 0
+            ? []
+            : [
+                  {
+                      user: Object.fromEntries(
+                          [...scopes].map((scope) => [scope, [{ packageId: owner.id }]]),
+                      ),
+                  },
+              ];
+
+    // let view users answer who asks for access to its types people share by role
     const isRequested = Object.values(objects).some(
         (object) => object instanceof ObjectType && Shareable.of(object.declared) !== undefined,
     );
-    const asking = (["read", "open", "withdraw", "decide"] as const).map((name) => ({
-        permission: accessRequest.permission(name),
-        where: OWN_OBJECT,
-    }));
-    const requests = views.length > 0 && isRequested ? [{ user: { space: asking } }] : [];
-
-    // let view users star its objects where a view opens favorites
-    const isOpened = (type: ObjectDeclaration) =>
-        views.some((view) =>
-            view.objects.some(
-                (each) =>
-                    ObjectTypeReference.key(each.typeReference) ===
-                    ObjectTypeReference.key(type.typeReference),
-            ),
-        );
-    const stars = isOpened(favorite)
-        ? [{ user: { space: [{ permission: favorite.permission("write"), where: OWN_OBJECT }] } }]
-        : [];
-
-    // let view users save screens where a view opens screens
-    const screens = isOpened(screen) ? [{ user: screen.permissionSet }] : [];
+    const deciding = { permission: accessRequest.permission("decide"), where: OWN_OBJECT };
+    const requests = views.length > 0 && isRequested ? [{ user: { space: [deciding] } }] : [];
 
     // merge them with the main grants and each view's permissions
     const grants = GrantDeclaration.merge([
-        ...shown.map((object) => ({ user: object.permissionSet })),
+        ...everything,
         ...requests,
-        ...stars,
-        ...screens,
         ...templates,
         GrantDeclaration.parse(main.grants ?? {}),
         ...views.map((view) => view.permissions),

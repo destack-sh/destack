@@ -26,6 +26,7 @@ export const layout = defineObject(
             name: { kind: "index", on: ["scope", "of", "name"], unique: true },
         },
         access: {
+            package: "of-package-id",
             permissions: {
                 read: through("scope", "read"),
                 write: through("scope", "write"),

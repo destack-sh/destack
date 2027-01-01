@@ -15,16 +15,7 @@ import {
     TextSpan,
     TextType,
 } from "../sequence/index.ts";
-import {
-    intersection,
-    OWN_OBJECT,
-    permission,
-    PRESENT,
-    relationship,
-    resource,
-    through,
-    union,
-} from "@destack/access";
+import { intersection, permission, PRESENT, resource, through, union } from "@destack/access";
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
@@ -180,13 +171,7 @@ export const text: TraitBehavior<TextDefinition> = {
                       on: "install",
                       grants: {
                           user: {
-                              space: [
-                                  PRESENT,
-                                  {
-                                      permission: relationship.permission("read"),
-                                      where: OWN_OBJECT,
-                                  },
-                              ],
+                              space: [PRESENT],
                           },
                       },
                   },

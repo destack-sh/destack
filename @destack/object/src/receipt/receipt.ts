@@ -25,6 +25,7 @@ export const receipt = defineObject(
             recent: { kind: "index", on: ["owner", "readAt"] },
         },
         access: {
+            package: "object-package-id",
             permissions: {
                 read: relation("owner"),
                 write: relation("owner"),

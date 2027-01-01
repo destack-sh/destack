@@ -42,6 +42,7 @@ import {
     AccessError,
     Caller,
     CONTAINED,
+    type GrantPermission,
     PRESENT,
     principal,
     through,
@@ -2918,6 +2919,77 @@ test("permit what the person has yet to confirm", async () => {
             { isPermitted: false, authorized: 1 },
         ],
     );
+});
+
+test("permit a new object of the package", async () => {
+    // pin any object in a space of alice's, each pin of the package of its target
+    const pin = defineObject(
+        {
+            name: "pin",
+            plural: "pins",
+            title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
+            scope: space,
+            fields: { target: field.reference() },
+            access: {
+                package: "target-package-id",
+                permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create() }),
+    );
+    const simulation = testSimulation();
+    const alice = principal.user.reference(
+        Scope.universe.id,
+        Identifier.create("user", simulation.environment("test")),
+    );
+    const pins = definePackage({ ...testIdentity, objects: [pin] });
+    await using home = await TestObjectStore.open({
+        packages: [pins],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [alice],
+        simulation,
+    });
+
+    // ask on an app's page whether it may create a pin
+    const { environment, scope } = home;
+    const access = new TestAccess(home.database, environment);
+    const permits = async (name: string, permission: GrantPermission["permission"]) => {
+        const app = principal.client.reference(Scope.universe.id, name);
+        await access.replicateGrant(alice, app, [{ permission, scope }]);
+        const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+        onTestFinished(() => storage.close());
+        await DeviceReplica.migrate(storage.database, scope, { pin });
+        const client = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { pin },
+            scope,
+            caller: alice,
+            remote: new TestCaller(home, alice, false, [app]).connect(pins, { scope }),
+        });
+        onTestFinished(() => client.$close());
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$run(signal));
+        onTestFinished(() => tasks.close());
+        const listed = client.pin.findMany().subscribe();
+        onTestFinished(() => listed.close());
+        await listed.ready;
+        const { permission: create, ...target } = pin.creationCheck(scope);
+        const { permissions } = await client.$permissions(target).read();
+
+        return permissions.includes(create);
+    };
+
+    // permit it to an app with its package, and refuse an app that reads alone
+    const notes = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000c5",
+        name: "@example/notes",
+        version: "2026.9.0",
+    });
+    expect([
+        await permits("notes", { packageId: notes.id }),
+        await permits("reader", pin.permission("read")),
+    ]).toEqual([true, false]);
 });
 
 test("declare the types that a type counts", async () => {

@@ -228,6 +228,7 @@ export const property = defineObject(
             key: { kind: "index", on: ["scope", "of", "key"], unique: true },
         },
         access: {
+            package: "of-package-id",
             permissions: { read: through("scope", "read"), write: through("scope", "manage") },
         },
         traits: [

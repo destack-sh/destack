@@ -7,8 +7,8 @@ import {
     type GrantDeclaration,
     PermissionScope,
     PermissionSet,
-    WILDCARD,
     PRESENT,
+    WILDCARD,
 } from "@destack/access";
 import { canonicalize, Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
@@ -186,8 +186,19 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                           };
                       }
 
+                      // request every permission of a package
+                      const permission = PermissionSet.permission(each);
+                      if (!("type" in permission)) {
+                          return {
+                              action: "grant",
+                              target: target(permission.packageId, WILDCARD),
+                              risk: "privileged",
+                              detail: `request every permission on '${permission.packageId}'${reach}`,
+                          };
+                      }
+
                       // request one type's permission, with its condition
-                      const { packageId, type, name } = PermissionSet.permission(each);
+                      const { packageId, type, name } = permission;
                       const where = "where" in each ? ` where ${canonicalize(each.where)}` : "";
 
                       return {

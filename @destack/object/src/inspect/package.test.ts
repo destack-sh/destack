@@ -6,14 +6,14 @@ import {
     testServerContext,
     testSimulation,
 } from "../test/index.ts";
-import { none, type PermissionSet, Policy, principal, through } from "@destack/access";
+import { none, PermissionSet, Policy, principal, through } from "@destack/access";
 import { defineErrorFamily } from "@destack/error";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import { schema, type Identifier, nth } from "@destack/schema";
 import { PackageId, PackageVersion, graph } from "@destack/package";
 import { Procedure, type ProcedureRouter } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "../declare/package.ts";
-import { comparePackage, describePackage } from "./package.ts";
+import { comparePackage, describePackage, planAccess } from "./package.ts";
 import { t, argument, plural } from "@destack/locale";
 import { defineDatabase, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -75,7 +75,7 @@ const query = (procedures: ProcedureRouter): ObjectDeclaration => ({
     typeReference: { packageId: PACKAGE.id, type: "query" },
     procedures,
     requireValid: () => {},
-    permissionSet: {},
+    within: "space",
     isTemplated: false,
 });
 
@@ -270,8 +270,8 @@ test("plan a listed type made presentable", () => {
             () => ({}),
             { package: other },
         );
-    const earlier = labelOf([]).permissionSet;
-    const later = labelOf([presentable({ title: "name" })]).permissionSet;
+    const earlier = listedIn(labelOf([]));
+    const later = listedIn(labelOf([presentable({ title: "name" })]));
 
     // request PRESENT without a step to approve
     expect({
@@ -286,6 +286,18 @@ test("plan a listed type made presentable", () => {
         added: [{ packageId: other.id, type: "label", name: "present" }],
         steps: [],
     });
+});
+
+test("plan no step for the package's objects", () => {
+    // replace a listed permission by the package's objects
+    const read = { packageId: OTHER.id, type: "note", name: "read" };
+    const earlier = releaseGrants(PermissionSet.parse({ space: [read] }));
+    const later = releaseGrants({ space: [{ packageId: PACKAGE.id }] });
+
+    expect({
+        update: comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps,
+        install: planAccess(describePackage(later), later.id).steps,
+    }).toEqual({ update: [], install: [] });
 });
 
 test("plan a widened condition", () => {
@@ -510,7 +522,7 @@ test("refuse mounts on routes", async () => {
         }),
         procedures: { create: procedure.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
-        permissionSet: {},
+        within: "space",
         isTemplated: false,
     };
     const notes = defineMount({ name: "notes", path: "/notes" });
@@ -568,6 +580,11 @@ const MAIN_DATABASE = "database-01996ab0-0000-7000-8000-0000000000e1";
 
 /** The declarations the packages' types refer to. */
 const KNOWN = [space, ...Object.values(principal)];
+
+/** List every permission roles may grant on a type's objects, in their space. */
+function listedIn(type: ObjectType): PermissionSet {
+    return { space: type.grantable.map((name) => type.policy.permission(name)) };
+}
 
 /** Create a titled object of a type in the space. */
 function create(type: ObjectType, title: string) {

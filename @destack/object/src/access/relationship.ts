@@ -68,6 +68,7 @@ export const relationship = defineObject(
         access: {
             represents: access.relationship,
             attributes: access.relationship.definition.attributes,
+            package: "object-package-id",
             permissions: access.relationship.definition.permissions,
             reserved: present(
                 access.relationship.definition.reserved,

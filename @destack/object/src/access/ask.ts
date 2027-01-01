@@ -88,7 +88,7 @@ export const accessRequest = defineObject(
             requester: { kind: "unique", on: ["requester", "object"] },
         },
         access: {
-            attributes: { "object-package-id": "string" },
+            package: "object-package-id",
             permissions: {
                 read: union(relation("requester"), grantersOf("object")),
                 open: relation("requester"),

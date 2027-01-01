@@ -272,6 +272,15 @@ function describe(
             limits: [],
         };
     }
+    // describe everything of a package
+    else if (!("type" in permission)) {
+        return {
+            title: t.context("label")`everything in this app`,
+            icon: "layers",
+            actions: [WILDCARD],
+            limits: [],
+        };
+    }
 
     // describe an unknown type by the permission's name
     const { packageId, type: name } = permission;
