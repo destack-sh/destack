@@ -44,8 +44,6 @@ export type Scene = {
     readonly title: Message;
     /** What it shows. */
     readonly shot: Shot;
-    /** The shots it goes on to one after the other, none to stay on its own. */
-    readonly tour: readonly Shot[];
     /** What it types in the search, null for nothing. */
     readonly words: Message | null;
     /** The form it needs, null for any. */
@@ -54,20 +52,11 @@ export type Scene = {
     readonly domain: string | null;
 };
 
-/** Objects of apps that ship with the space and of your own, all with the same inspector. */
-const STANDARDS: readonly Shot[] = [
-    { app: "Tasks", object: "TASK-5" },
-    { app: "Mail", object: "mail-planet" },
-    { app: "Workouts", object: "workout-lower-0" },
-    { app: "Books", object: "book-1" },
-];
-
 /** The first scene. */
 export const FIRST_SCENE: Scene = {
     name: "all-in-one",
     title: t.context("title")`all-in-one`,
     shot: { app: "Home" },
-    tour: [],
     words: null,
     form: null,
     domain: null,
@@ -80,7 +69,6 @@ export const SCENES: readonly Scene[] = [
         name: "standardisation",
         title: t.context("title")`standardisation`,
         shot: { app: "Tasks", object: "TASK-5" },
-        tour: STANDARDS,
         words: null,
         form: null,
         domain: null,
@@ -89,7 +77,6 @@ export const SCENES: readonly Scene[] = [
         name: "integration",
         title: t.context("title")`integration`,
         shot: { app: "Tasks", object: "TASK-12" },
-        tour: [],
         words: null,
         form: "apps",
         domain: null,
@@ -98,7 +85,6 @@ export const SCENES: readonly Scene[] = [
         name: "search",
         title: t.context("title")`search`,
         shot: { app: "Home", search: "" },
-        tour: [],
         words: t.context("label")`planet`,
         form: null,
         domain: null,
@@ -107,7 +93,6 @@ export const SCENES: readonly Scene[] = [
         name: "collaboration",
         title: t.context("title")`collaboration`,
         shot: { app: "Canvas" },
-        tour: [],
         words: null,
         form: null,
         domain: null,
@@ -116,7 +101,6 @@ export const SCENES: readonly Scene[] = [
         name: "building",
         title: t.context("title")`building`,
         shot: { app: "Time" },
-        tour: [],
         words: null,
         form: null,
         domain: null,
@@ -125,7 +109,6 @@ export const SCENES: readonly Scene[] = [
         name: "publishing",
         title: t.context("title")`publishing`,
         shot: { app: "Time" },
-        tour: [],
         words: null,
         form: null,
         domain: "florian-time-tracker.com",
@@ -134,7 +117,6 @@ export const SCENES: readonly Scene[] = [
         name: "customisation",
         title: t.context("title")`customisation`,
         shot: { app: "Mail" },
-        tour: [],
         words: null,
         form: "agent",
         domain: null,
@@ -143,7 +125,6 @@ export const SCENES: readonly Scene[] = [
         name: "agents",
         title: t.context("title")`agents`,
         shot: { app: "Tasks" },
-        tour: [],
         words: null,
         form: "agent",
         domain: null,
@@ -152,20 +133,8 @@ export const SCENES: readonly Scene[] = [
         name: "history",
         title: t.context("title")`history`,
         shot: { app: "Home", view: "history" },
-        tour: [],
         words: null,
         form: null,
         domain: null,
     },
 ];
-
-/** Report whether two shots show the same place, whatever is typed in the search. */
-export function isSameShot(one: Shot, other: Shot): boolean {
-    return (
-        one.app === other.app &&
-        one.view === other.view &&
-        one.object === other.object &&
-        (one.search === undefined) === (other.search === undefined) &&
-        one.creating === other.creating
-    );
-}

@@ -36,10 +36,8 @@ export class Demo {
     readonly search: Accessor<string | undefined>;
     /** The type of the object being created, undefined for none. */
     readonly creating: Accessor<CreatedType | undefined>;
-    /** The shots the demo goes through by itself, none once the reader looks around. */
-    readonly tour: Accessor<readonly Shot[]>;
-    /** The scene the reader picked last. */
-    readonly picked: Accessor<Scene>;
+    /** The scene open. */
+    readonly scene: Accessor<Scene>;
     /** The form the space is in. */
     readonly form: Accessor<Form>;
 
@@ -55,14 +53,12 @@ export class Demo {
     readonly #setSearch: (typed: string | undefined) => void;
     /** Start creating an object, or stop. */
     readonly #setCreating: (type: CreatedType | undefined) => void;
-    /** Go through other shots. */
-    readonly #setTour: (shots: readonly Shot[]) => void;
-    /** Whether the reader left the scene picked for an app of its tour. */
+    /** Whether the reader left the scene, which has a domain of its own. */
     readonly #isAway: Accessor<boolean>;
-    /** Leave the scene picked, or come back to it. */
+    /** Leave the scene, or come back to it. */
     readonly #setAway: (isAway: boolean) => void;
-    /** Pick another scene. */
-    readonly #setPicked: (scene: Scene) => void;
+    /** Open another scene. */
+    readonly #setScene: (scene: Scene) => void;
     /** Show the space in another form. */
     readonly #setForm: (form: Form) => void;
 
@@ -90,10 +86,9 @@ export class Demo {
         });
         const [search, setSearch] = createSignal(shot.search, { ownedWrite: true });
         const [creating, setCreating] = createSignal(shot.creating, { ownedWrite: true });
-        const [tour, setTour] = createSignal<readonly Shot[]>([], { ownedWrite: true });
-        const [picked, setPicked] = createSignal(scene, { ownedWrite: true });
-        this.picked = picked;
-        this.#setPicked = (next) => void setPicked(() => next);
+        const [current, setCurrent] = createSignal(scene, { ownedWrite: true });
+        this.scene = current;
+        this.#setScene = (next) => void setCurrent(() => next);
         const [isAway, setAway] = createSignal(false, { ownedWrite: true });
         this.#isAway = isAway;
         this.#setAway = (next) => void setAway(next);
@@ -108,19 +103,16 @@ export class Demo {
         this.#setOpened = (id) => void setOpened(id);
         this.#setSearch = (typed) => void setSearch(typed);
         this.#setCreating = (type) => void setCreating(type);
-        this.tour = tour;
-        this.#setTour = (shots) => void setTour(shots);
         this.form = taken;
         this.#setForm = (next) => void setTaken(next);
     }
 
-    /** Pick a scene: show its shot, then go on through its tour. */
+    /** Pick a scene: show its shot. */
     pick(scene: Scene): void {
         // come back to it
-        this.#setPicked(scene);
+        this.#setScene(scene);
         this.#setAway(false);
         this.play(scene.shot);
-        this.#setTour(scene.tour);
     }
 
     /** Read the view of Home or the settings that is a place of its own, none in another app. */
@@ -133,16 +125,16 @@ export class Demo {
 
     /** Report whether the app is on a domain of its own, without the rest of the space. */
     isStandalone(): boolean {
-        // read the scene picked
-        const { domain, shot } = this.picked();
+        // read the scene
+        const { domain, shot } = this.scene();
 
         return domain !== null && !this.#isAway() && this.app() === shot.app;
     }
 
     /** Read the host of the app shown: its own domain, else the space's. */
     host(): string {
-        // read the domain of the scene picked
-        const { domain } = this.picked();
+        // read the domain of the scene
+        const { domain } = this.scene();
 
         return domain !== null && this.isStandalone() ? domain : SPACE_HOST;
     }
@@ -152,32 +144,25 @@ export class Demo {
         return this.isStandalone() ? "" : appOf(this.app()).path;
     }
 
-    /** Read the scene the reader is in: the one picked, else another in one app, else none. */
-    scene(): Scene | undefined {
-        // leave a scene with its app or view, and come back to it the same way
-        const isIn = ({ shot, tour }: Scene) =>
-            [shot, ...tour].some(
-                ({ app, view, search }) =>
-                    app === this.app() &&
-                    view === this.place() &&
-                    (search === undefined || this.search() !== undefined),
-            );
-        const picked = this.picked();
+    /** Find the scene that fits what is shown: the one open, else another, else none. */
+    match(): Scene | undefined {
+        // leave a scene with its app, view or object, and come back to it the same way
+        const isIn = ({ shot: { app, view, object, search } }: Scene) =>
+            app === this.app() &&
+            view === this.place() &&
+            (object === undefined || this.opened() !== undefined) &&
+            (search === undefined || this.search() !== undefined);
+        const scene = this.scene();
 
-        return !this.#isAway() && isIn(picked)
-            ? picked
+        return !this.#isAway() && isIn(scene)
+            ? scene
             : SCENES.find(
                   (each) =>
                       each.form === null &&
                       each.domain === null &&
-                      each.tour.length === 0 &&
+                      each.shot.object === undefined &&
                       isIn(each),
               );
-    }
-
-    /** Stay on what is shown. */
-    stay(): void {
-        this.#setTour([]);
     }
 
     /** Show a shot. */
@@ -233,11 +218,11 @@ export class Demo {
         this.#setCreating(undefined);
     }
 
-    /** Show an app in one of its views, its first one by default, which ends a tour of apps. */
+    /** Show an app in one of its views, its first one by default. */
     show(app: string, view?: string): void {
-        // leave a scene in several apps, or in one on its own domain
-        const { tour, domain } = this.picked();
-        if (app !== this.app() && (tour.length > 0 || domain !== null)) {
+        // leave a scene on its own domain
+        const { domain } = this.scene();
+        if (app !== this.app() && domain !== null) {
             this.#setAway(true);
         }
         this.#showApp(app, view);

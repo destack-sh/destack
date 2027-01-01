@@ -57,7 +57,7 @@ export function SceneSwitcher() {
     });
 
     // follow the scene the reader is in, none in an app without one
-    const shown = () => demo().scene();
+    const shown = () => demo().match();
     const link = (scene: Scene | undefined, picked: Form) => {
         const { name, form: own } = scene ?? FIRST_SCENE;
         const suffix = picked === (own ?? "browser") ? "" : `/${picked}`;

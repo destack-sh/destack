@@ -60,7 +60,7 @@ export function Device(properties: { readonly name: DeviceName }) {
         return untrack(() => new Demo(space, story, demo().shot(), backups()));
     });
     createEffect(
-        () => [pocket(), demo().picked(), demo().shot()] as const,
+        () => [pocket(), demo().scene(), demo().shot()] as const,
         ([phone, scene, shot]) =>
             untrack(() => {
                 phone.pick(scene);

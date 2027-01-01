@@ -714,7 +714,7 @@ export function notesOf(demo: Demo): readonly Note[] {
     }
 
     // take those of the scene, else of the object, the view or the app
-    const scene = demo.scene();
+    const scene = demo.match();
     const place = object === undefined ? undefined : PLACE_NOTES[`${app}/object`];
     const own =
         scene === undefined

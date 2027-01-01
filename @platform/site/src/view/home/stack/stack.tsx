@@ -5,7 +5,6 @@ import { createEffect, createMemo, createSignal, Show, untrack, useLocale } from
 import { createReducedMotion } from "@destack/view/motion";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { createMediaQuery } from "@destack/view/primitives/media";
-import { createTimer } from "@destack/view/primitives/timer";
 
 import { SecondWindow } from "../../demo/second";
 import { SpaceWindow } from "../../demo/browser";
@@ -13,7 +12,7 @@ import { backupsOf, contentsOf } from "../../demo/content";
 import { Demo, DemoContext } from "../../demo/demo";
 import { NoteLines, NoteList, Notes, NoteState } from "../../demo/note";
 import { Device } from "../../demo/device";
-import { FIRST_SCENE, isSameShot } from "../../demo/scene";
+import { FIRST_SCENE } from "../../demo/scene";
 import { Space } from "../../demo/space";
 import { type Story, useStory } from "../../demo/story";
 import { NARROW_QUERY, SceneSwitcher } from "../../demo/switcher";
@@ -25,9 +24,6 @@ import { Heading, type SectionHeading } from "../heading/heading";
 import { type Assistant, AssistantContext, assistants } from "../figure/agent";
 import { AgentChat, AssistantItems, createBeat, Dock, DockDivider } from "../command/chat";
 import { type Conversation, conversationOf } from "./scene";
-
-/** The milliseconds a tour stays on an object, time to compare it with the last. */
-const TOUR_PERIOD = 4000;
 
 /** The height of the app over the notes: a phone of 600px on a screen of 844px. */
 const NARROW_HEIGHT = "clamp(30rem, 100svh - 15rem, 46rem)";
@@ -62,7 +58,7 @@ export function Stack() {
                 previous?.shot() ?? FIRST_SCENE.shot,
                 backupsOf(week, contents),
                 previous?.form(),
-                previous?.picked(),
+                previous?.scene(),
             );
         });
     });
@@ -80,36 +76,8 @@ export function Stack() {
     const hasAgent = () => form() === "agent";
     const notes = new NoteState(demo, section);
 
-    // go on through the tour until the reader touches the demo, waiting while on a note
-    const [isTouched, setTouched] = createSignal(false, { ownedWrite: true });
-    const isWatched = () =>
-        !isReduced() && isShown() && !isTouched() && notes.selected() === undefined;
-    createEffect(
-        () => [demo().tour(), form()] as const,
-        () => void setTouched(false),
-    );
-    createTimer(
-        () => {
-            // find the shot after the one shown
-            const tour = demo().tour();
-            const at = tour.findIndex((shot) => isSameShot(shot, demo().shot()));
-            const next = tour[(at + 1) % tour.length];
-
-            // show it
-            if (next !== undefined) {
-                demo().play(next);
-            }
-        },
-        () => (isWatched() && demo().tour().length > 0 ? TOUR_PERIOD : false),
-        "interval",
-    );
-    const touch = () => {
-        demo().stay();
-        setTouched(true);
-    };
-
-    // run the conversation of the scene picked once, then stay at its end
-    const conversation = createMemo((): Conversation => conversationOf(demo().picked().shot.app));
+    // run the conversation of the scene once, then stay at its end
+    const conversation = createMemo((): Conversation => conversationOf(demo().scene().shot.app));
     const chat = createMemo(() => conversation().tell((message) => locale().render(message)));
     const beat = createBeat(() => !isReduced() && isShown() && hasAgent(), chat);
     const played = () => Math.min(beat(), chat().length - 1);
@@ -158,8 +126,6 @@ export function Stack() {
                     {/* Your space */}
                     <div
                         ref={setStage}
-                        onPointerDown={touch}
-                        onKeyDown={touch}
                         {...style.attrs(
                             lattice.cell,
                             lattice.figureCell,
@@ -200,12 +166,8 @@ export function Stack() {
 
                     {/* Another app of yours */}
                     <Show when={form() === "apps" && !isNarrow()}>
-                        <div
-                            onPointerDown={touch}
-                            onKeyDown={touch}
-                            {...style.attrs(lattice.cell, lattice.figureCell, styles.side)}
-                        >
-                            <SecondWindow isRunning={isWatched()} />
+                        <div {...style.attrs(lattice.cell, lattice.figureCell, styles.side)}>
+                            <SecondWindow />
                         </div>
                     </Show>
 
