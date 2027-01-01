@@ -21,6 +21,7 @@ import { abortable } from "../clock/wait.ts";
 import type { SimulatedScheduler } from "../scheduler/simulated.ts";
 import type { Simulation } from "../simulation/simulation.ts";
 import type { BrowserCapability } from "./capability.ts";
+import type { Push, PushPermission, PushSubscription } from "./push/push.ts";
 import { ServiceWorkerContainer } from "./worker/worker.ts";
 
 /** The URL every node's session history starts at unless the browser gives another. */
@@ -28,6 +29,15 @@ const URL_START = "https://app.test/";
 
 /** The frames a simulated display shows each second. */
 const FRAMES_PER_SECOND = 60;
+
+/** The push service URL of a simulated browser. */
+const PUSH_URL = "https://push.test/subscription";
+
+/** The keys of a simulated browser, RFC 8291's example (section 5). */
+const PUSH_KEYS = {
+    p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+    auth: "BTBZMqHH6r4Tts7J_aSIgg",
+};
 
 /** A node's storage, kept in memory. */
 export class SimulatedStorage implements Storage {
@@ -504,6 +514,75 @@ class SimulatedMediaQueryListEvent extends Event implements MediaQueryListEvent 
     }
 }
 
+/** A node's pushes, whose subscription and notifications a test reads. */
+export class SimulatedPush implements Push {
+    /** The person's answer to the browser's prompt. */
+    readonly #answer: PushPermission;
+    /** The permission now. */
+    #permission: PushPermission;
+    /** The server's key of the subscription, undefined without one. */
+    key: string | undefined;
+    /** The tags of the notifications on screen. */
+    tags: readonly string[] = [];
+    /** What opens a pressed notification in the page. */
+    readonly #listeners = new Set<(data: unknown) => void>();
+
+    /** Prompt the person once, with their answer. */
+    constructor(answer: PushPermission = "granted") {
+        this.#answer = answer;
+        this.#permission = answer === "unsupported" ? answer : "default";
+    }
+
+    /** Read the permission. */
+    permission(): PushPermission {
+        return this.#permission;
+    }
+
+    /** Answer the browser's prompt. */
+    async request(): Promise<PushPermission> {
+        this.#permission = this.#answer;
+
+        return this.#permission;
+    }
+
+    /** Report whether the browser has a subscription. */
+    async isSubscribed(): Promise<boolean> {
+        return this.key !== undefined;
+    }
+
+    /** Subscribe with a server's key, to RFC 8291's example browser. */
+    async subscribe(key: string): Promise<PushSubscription> {
+        this.key = key;
+
+        return { url: PUSH_URL, keys: PUSH_KEYS };
+    }
+
+    /** Remove the subscription and every notification. */
+    async unsubscribe(): Promise<void> {
+        this.key = undefined;
+        this.tags = [];
+    }
+
+    /** Open what the person presses in this page. */
+    onPress(open: (data: unknown) => void): () => void {
+        this.#listeners.add(open);
+
+        return () => void this.#listeners.delete(open);
+    }
+
+    /** Press a notification. */
+    press(data: unknown): void {
+        for (const open of this.#listeners) {
+            open(data);
+        }
+    }
+
+    /** Close the notifications with some tags. */
+    async close(tags: readonly string[]): Promise<void> {
+        this.tags = this.tags.filter((tag) => !tags.includes(tag));
+    }
+}
+
 /** A node's browser environment: a browser's effects, each the simulated one a test controls. */
 export type SimulatedBrowserEnvironment = Omit<Environment<"workers">, BrowserCapability> & {
     /** The node's storage. */
@@ -518,6 +597,8 @@ export type SimulatedBrowserEnvironment = Omit<Environment<"workers">, BrowserCa
     readonly display: SimulatedDisplay;
     /** The node's service workers, of which a simulation runs none. */
     readonly serviceWorker: ServiceWorkerContainer;
+    /** The node's pushes. */
+    readonly push: SimulatedPush;
 };
 
 /** What a browser simulation starts each node with. */
@@ -528,6 +609,8 @@ export interface BrowserSimulationOptions {
     readonly media?: Readonly<Record<string, boolean>>;
     /** The state of each node's persistent-storage permission, granted by default. */
     readonly persistentStorage?: PermissionState;
+    /** Each person's answer to the notification prompt, granted by default. */
+    readonly push?: PushPermission;
 }
 
 /** The browser half of a simulation: each node's environment with a browser's capabilities. */
@@ -577,6 +660,7 @@ export class BrowserSimulation {
             navigation: new MemoryNavigation(options.url ?? URL_START),
             display: new SimulatedDisplay(clock, options.media ?? {}),
             serviceWorker: ServiceWorkerContainer.none,
+            push: new SimulatedPush(options.push),
         };
         this.#environments.set(node, environment);
 

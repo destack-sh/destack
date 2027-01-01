@@ -6,6 +6,7 @@ import type { BrowserCapability } from "./capability.ts";
 import { BrowserError } from "./error.ts";
 import { LockManager } from "./lock/lock.ts";
 import { Navigation } from "./navigation/navigation.ts";
+import { Push } from "./push/push.ts";
 import { ServiceWorkerContainer } from "./worker/worker.ts";
 import { Storage } from "./storage/storage.ts";
 import { WorkerHost } from "../worker/worker.ts";
@@ -36,6 +37,7 @@ export const BrowserEnvironment = {
             navigation: Navigation.system,
             display: Display.system,
             serviceWorker: ServiceWorkerContainer.system,
+            push: Push.system,
         };
 
         return system;
@@ -60,6 +62,9 @@ export const BrowserEnvironment = {
             },
             get serviceWorker(): never {
                 return refuse("serviceWorker");
+            },
+            get push(): never {
+                return refuse("push");
             },
         };
     },

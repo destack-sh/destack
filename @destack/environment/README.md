@@ -250,7 +250,7 @@ await using later = Simulation.restore(image, "later", options);
 
 ### Take a browser lock
 
-`BrowserEnvironment` adds Web Locks, `BroadcastChannel`, storage, navigation and display.
+`BrowserEnvironment` adds Web Locks, `BroadcastChannel`, storage, navigation, display and pushes.
 
 ```ts
 import type { BrowserEnvironment } from "@destack/environment/browser";

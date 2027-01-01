@@ -9,6 +9,8 @@ export const BrowserError = defineErrorFamily(
         reasons: {
             // blocked
             CAPABILITY_BLOCKED: {},
+            // invalid
+            PUSH_SUBSCRIPTION_INVALID: {},
         },
         audience: "host",
     },

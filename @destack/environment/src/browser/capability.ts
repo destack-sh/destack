@@ -2,6 +2,7 @@ import type { Broadcast } from "./broadcast/broadcast.ts";
 import type { Display } from "./display/display.ts";
 import type { LockManager } from "./lock/lock.ts";
 import type { Navigation } from "./navigation/navigation.ts";
+import type { Push } from "./push/push.ts";
 import type { ServiceWorkerContainer } from "./worker/worker.ts";
 import type { Storage } from "./storage/storage.ts";
 
@@ -21,6 +22,8 @@ declare module "../environment/environment.ts" {
         readonly display: Display;
         /** The origin's service workers. */
         readonly serviceWorker: ServiceWorkerContainer;
+        /** The origin's pushes and the notifications they show. */
+        readonly push: Push;
     }
 }
 
@@ -31,4 +34,5 @@ export type BrowserCapability =
     | "broadcast"
     | "navigation"
     | "display"
-    | "serviceWorker";
+    | "serviceWorker"
+    | "push";
