@@ -20,7 +20,7 @@ const ADA = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000001",
 );
 
-/** The person who signs in after her. */
+/** The next person in the same browser. */
 const BOB = principal.user.reference(
     Scope.universe.id,
     "user-01996ab0-0000-7000-8000-000000000002",
@@ -166,7 +166,7 @@ test("leave an app at its last build until its files load", async () => {
 });
 
 test("remove another person's pages before the server answers", async () => {
-    // sign Bob in at Ada's browser, whose server does not describe any page yet
+    // sign Bob in to the browser of Ada while a file is missing
     const { server, pages, read } = open(describe(ADA, "a"));
     const { signal } = new AbortController();
     await pages.follow(ADA, signal);
@@ -178,7 +178,7 @@ test("remove another person's pages before the server answers", async () => {
     await expect(following).rejects.toThrow("page left");
     const left = await read();
 
-    // store his own
+    // store the pages of Bob
     await pages.follow(BOB, signal);
     expect([left, await read()]).toEqual([
         ["none", "none"],

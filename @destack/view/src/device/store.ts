@@ -79,10 +79,10 @@ export class PageStore {
     }
 
     /** Remove the stored pages below the root, except some addresses. */
-    async #remove(kept: ReadonlySet<string>): Promise<void> {
+    async #remove(except: ReadonlySet<string>): Promise<void> {
         const cache = await this.#open();
         for (const { url } of await cache.keys()) {
-            if (url.startsWith(`${this.root}/`) && !kept.has(url)) {
+            if (url.startsWith(`${this.root}/`) && !except.has(url)) {
                 await cache.delete(url);
             }
         }

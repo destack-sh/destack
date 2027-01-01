@@ -60,7 +60,7 @@ export class DevicePages {
             await this.remove();
         }
 
-        // store the person's, waiting while the server gives no answer
+        // store the pages, waiting while the server gives no answer
         const { clock, locks, network } = this.#environment;
         const losses = new Backoff(OUTAGE_RETRY, clock, network, (failures) =>
             RetryPolicy.draw(`${this.#store.root} ${failures}`),
