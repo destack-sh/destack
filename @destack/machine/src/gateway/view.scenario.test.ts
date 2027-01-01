@@ -5,6 +5,7 @@ import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { OriginPath, PackageModule, Sandbox, PackageVersion } from "@destack/package";
+import { FileResponse } from "@destack/package/file";
 import { ObjectReference, Scope } from "@destack/sync";
 import { Identifier, nth, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
@@ -13,6 +14,7 @@ import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
+    OfflinePageSet,
     PageHead,
     SCENARIO_VIEW,
     ViewAddress,
@@ -460,6 +462,124 @@ test("return Home's refusal to a frame's sign-in", async () => {
             }),
         ],
     });
+});
+
+test("describe the pages a person's device stores", async () => {
+    // install a trusted and an untrusted app, then sign in at Home
+    const opened = await openHome();
+    const { computer } = opened;
+    const board = await installTasks(opened);
+    const notes = await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const installations = await computer.installations(opened.login, opened.spaceId);
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: board.id,
+        trust: "trusted",
+    });
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+
+    // describe the pages of Home, and load every file
+    const document = await home.fetch("/");
+    const firstPage = await home.fetch(OriginPath.page);
+    const firstTag = header(firstPage, "etag");
+    const text = await firstPage.text();
+    const set = OfflinePageSet.parse(JSON.parse(text));
+
+    // verify 304 on repeat request with same ETag, then 200 after a new app enters the set
+    const unchanged = await home.send(
+        new Request(`${home.origin}${OriginPath.page}`, {
+            headers: { "if-none-match": firstTag },
+        }),
+    );
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: notes.id,
+        trust: "trusted",
+    });
+    const updated = await home.send(
+        new Request(`${home.origin}${OriginPath.page}`, {
+            headers: { "if-none-match": firstTag },
+        }),
+    );
+    const updatedTag = header(updated, "etag");
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: notes.id,
+        trust: "untrusted",
+    });
+    const files = await Promise.all(
+        set.pages.flatMap((page) =>
+            page.files.map(async (file) => {
+                const response = await home.send(new Request(file));
+                const caching = FileResponse.caching(response.headers);
+                const code = file.endsWith(".js") ? await response.text() : "";
+
+                // read the modules the file imports
+                const { imports } = new Bun.Transpiler({ loader: "js" }).scan(code);
+                const imported = imports
+                    .filter(({ path }) => path.startsWith("."))
+                    .map(({ path }) => new URL(path, file).href);
+
+                return { answer: `${response.status} ${caching}`, imported };
+            }),
+        ),
+    );
+    const stored = new Set(set.pages.flatMap((page) => page.files));
+    const imported = files.flatMap((file) => file.imported);
+
+    // expect the document's own context, the board's mount and no credential
+    const [shell, tasksPage] = set.pages;
+    const documents = Object.values(shell?.views ?? {}).filter(({ mode }) => mode === "document");
+    const mounted = await home.mount("tasks", "/board", documents[0]?.head.context?.link ?? "");
+    const anonymous = await computer.computer.fetch(
+        new Request(`${home.origin}${OriginPath.page}`),
+    );
+    expect({
+        user: set.user.id,
+        isPolicySame:
+            set.headers["content-security-policy"] === header(document, "content-security-policy"),
+        installations: set.pages.map(({ installation }) => installation),
+        documents: documents.map(({ head }) => head.context),
+        board: tasksPage?.views["board"]?.head,
+        files: [...new Set(files.map(({ answer }) => answer))],
+        missing: imported.filter((file) => !stored.has(file)),
+        hasToken: text.includes("access_token") || text.includes("eyJ"),
+        anonymous: [anonymous.status, (await Failure.read(anonymous)).reason],
+        conditional: [unchanged.status, updated.status, updatedTag !== firstTag],
+    }).toEqual({
+        user: computer.world.owner.id,
+        isPolicySame: true,
+        installations: ["home", "tasks"],
+        documents: [ViewContext.parse(await contextOf(document))],
+        board: mounted,
+        files: ["200 immutable"],
+        missing: [],
+        hasToken: false,
+        anonymous: [403, "PERSON_DENIED"],
+        conditional: [304, 200, true],
+    });
+});
+
+test("describe the apps a person may open", async () => {
+    // install a trusted app in the home of the owner
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { id } = await installTasks(opened);
+    const { installation } = await computer.installations(opened.login, spaceId);
+    await installation.update({ scope: spaceId, id, trust: "trusted" });
+
+    // read the pages as the owner and as a guest
+    const { universe } = computer.world;
+    const read = async (email: string) => {
+        const home = await TestHome.signIn(opened, await universe.signIn(email));
+        const response = await home.fetch(OriginPath.page);
+
+        return OfflinePageSet.parse(await response.json()).pages.map((page) => page.installation);
+    };
+    expect([await read(OWNER_EMAIL), await read("guest@example.test")]).toEqual([
+        ["home", "tasks"],
+        ["home"],
+    ]);
 });
 
 test("serve a mounting page the view's context and module", async () => {

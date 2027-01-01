@@ -33,6 +33,8 @@ export class OriginView {
     readonly #files = new Memo<OriginFile | undefined>();
     /** The catalogs pages load, by image and entry. */
     readonly #catalogs = new Memo<Pick<PackageFile, "path" | "digest">[]>();
+    /** The addresses of the files a module loads, by image, base and path. */
+    readonly #addresses = new Memo<string[]>();
     /** Memoized page heads by image, base, path and preloaded imports. */
     readonly #heads = new Memo<PageHead>();
 
@@ -199,6 +201,22 @@ export class OriginView {
                 base,
                 imports,
             );
+        });
+    }
+
+    /** List the addresses of the files of a page's module. */
+    addresses(image: Digest, path: string, base: string): Promise<string[]> {
+        return this.#addresses.read(`${image} ${base} ${path}`, async () => {
+            // read the export of the module
+            const { machine } = this.#space;
+            const bundle = await machine.cache.store.bundle(image, "browser");
+            const root = await this.#space.builds.get((await machine.builds.image(image)).root);
+            const { id, name } = BuildManifest.package(root);
+
+            // add the module of the package, which the build has beside the bundle
+            const identity = bundle.pathname(PackageModule.file(id), base);
+
+            return [...bundle.addresses(BuildBundle.path(name, path), base), identity];
         });
     }
 
