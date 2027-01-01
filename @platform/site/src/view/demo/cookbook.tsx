@@ -255,11 +255,12 @@ function Tonight(properties: { readonly recipe: Recipe }) {
 
             {/* Shopping, and the end */}
             <div {...style.attrs(styles.actions)}>
-                <span data-note="shopping" {...style.attrs(styles.shopping)}>
+                <span {...style.attrs(styles.shopping)}>
                     <Show
                         when={shopping()}
                         fallback={
                             <Button
+                                data-note="shopping"
                                 size="sm"
                                 variant="secondary"
                                 xstyle={styles.shop}
@@ -270,7 +271,11 @@ function Tonight(properties: { readonly recipe: Recipe }) {
                             </Button>
                         }
                     >
-                        {(task) => <ObjectChip object={task()} />}
+                        {(task) => (
+                            <span data-note="shopping">
+                                <ObjectChip object={task()} />
+                            </span>
+                        )}
                     </Show>
                 </span>
                 <Button size="sm" xstyle={styles.finish} onClick={finish}>
