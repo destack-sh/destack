@@ -158,18 +158,14 @@ export class SpaceArchiveStore {
         return { index, etag: object.etag };
     }
 
-    /** Read the bucket index and promote any staged entry matching `epoch`. */
-    async readForPrimary(epoch: number): Promise<SpaceArchiveSnapshot | null> {
-        // read the current index and promote any staged entry for this epoch
-        const current = await this.read();
-        if (current === null) {
-            return null;
-        }
-        if (current.index.staged?.position.epoch === epoch) {
-            return await this.promote(epoch, current);
-        }
-
-        return current;
+    /** Promote the staged entry of an epoch in a read index, leaving an index without one. */
+    async promoteStaged(
+        epoch: number,
+        current: SpaceArchiveSnapshot | null,
+    ): Promise<SpaceArchiveSnapshot | null> {
+        return current?.index.staged?.position.epoch === epoch
+            ? await this.promote(epoch, current)
+            : current;
     }
 
     /** Decide where this space opens from, restoring and promoting a bucket archive when needed. */

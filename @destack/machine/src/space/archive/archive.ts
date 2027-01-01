@@ -147,6 +147,8 @@ export class SpaceArchive {
     #isFenced = false;
     /** Whether `#writePosition` is active so `afterWrite` ignores it. */
     #isWritingPosition = false;
+    /** Whether `read()` has completed at least once, distinguishing null from unread. */
+    #hasRead = false;
     /** Whether the space was restored from the bucket and needs machine state cleared. */
     #isRestored = false;
 
@@ -221,7 +223,11 @@ export class SpaceArchive {
 
     /** Read `index.json` and its ETag from the regional bucket. */
     async read(): Promise<SpaceArchiveSnapshot | null> {
+        // stamp contact before the network call so latency never extends the lease
+        const contactStartedAt = this.#options.environment.clock.now();
         this.#snapshot = await this.#store.read();
+        this.#lastBucketContactAt = contactStartedAt;
+        this.#hasRead = true;
 
         return this.#snapshot;
     }
@@ -454,11 +460,15 @@ export class SpaceArchive {
             return;
         }
 
-        // bind database and promote any staged entry matching this epoch
+        // reuse a recent read within the lease window, promoting any staged entry for this epoch
         this.#database = database;
         this.#epoch = placement.epoch;
         this.#sequence = placement.sequence;
-        const initial = await this.#store.readForPrimary(placement.epoch);
+        const now = this.#options.environment.clock.now();
+        const isFresh =
+            this.#hasRead && now - this.#lastBucketContactAt < ARCHIVE_LEASE_MILLISECONDS;
+        const latest = isFresh ? this.#snapshot : await this.#store.read();
+        const initial = await this.#store.promoteStaged(placement.epoch, latest);
         if (initial !== null) {
             this.#adopt(initial);
             if (
@@ -897,7 +907,9 @@ export class SpaceArchive {
             beforePromote !== null &&
             beforePromote.index.current === null &&
             beforePromote.index.staged?.position.epoch === this.#epoch;
-        const latest = wasStaged ? await this.#store.readForPrimary(this.#epoch) : beforePromote;
+        const latest = wasStaged
+            ? await this.#store.promoteStaged(this.#epoch, await this.#store.read())
+            : beforePromote;
         const current = latest?.index.current;
         if (latest === null || current === null || current === undefined) {
             return { action: "none" };
