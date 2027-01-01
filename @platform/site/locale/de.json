@@ -173,6 +173,11 @@
             "locations": ["src/view/demo/books.tsx"],
             "translation": "Bücher in diesem Jahr"
         },
+        "13u8818j01oj": {
+            "source": ["all apps work", "the **same** way"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["alle Apps gehen", "auf **gleiche** Art"]
+        },
         "14aosg78vuf63": {
             "source": "Description",
             "context": "label",
@@ -337,11 +342,6 @@
             "context": "title",
             "locations": ["src/view/demo/content.ts", "src/view/home/stack/scene.ts"],
             "translation": "Website übersetzen"
-        },
-        "18fcwi492ocac": {
-            "source": "**build** your own",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Bau** eigene Apps"
         },
         "18tee6z78rm5d": {
             "source": "changed the priority to {$p0}",
@@ -835,11 +835,6 @@
             "locations": ["src/view/demo/search.tsx"],
             "translation": "Öffnen"
         },
-        "1p0cajj2ub4zy": {
-            "source": "**sketch** your ideas",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Skizziere** Ideen"
-        },
         "1p5wbv00xwdqj": {
             "source": "7 languages",
             "context": "label",
@@ -851,6 +846,11 @@
             "context": "label",
             "locations": ["src/view/demo/line.ts"],
             "translation": "nichts gefunden"
+        },
+        "1pvbp27yuyvzp": {
+            "source": ["connect all your", "**other** accounts"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["verbinde auch", "alle **anderen**"]
         },
         "1pwovc12mny8e": {
             "source": "Task",
@@ -1060,6 +1060,11 @@
             "source": "hand **anything** in here to an agent, like this failed check",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "gib **alles** hier an einen Agenten weiter, etwa diesen fehlgeschlagenen Check"
+        },
+        "1wkhiiy2xwysv": {
+            "source": ["draw **together**", "in real time"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["**gemeinsam** und", "live zeichnen"]
         },
         "1wtc8ja0qx5v2": {
             "source": "Domain of the website",
@@ -1384,11 +1389,6 @@
             "locations": ["src/view/demo/create.tsx"],
             "translation": "Notizen"
         },
-        "26wtni8f79q0": {
-            "source": "**own** your stack",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Dein Stack** gehört dir"
-        },
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
@@ -1706,11 +1706,6 @@
             "locations": ["src/view/demo/share.tsx", "src/view/home/command/chat.tsx"],
             "translation": "Teilen"
         },
-        "2iysktd50y7gi": {
-            "source": "**connect** your accounts",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Verknüpfe** deine Konten"
-        },
         "2j14m1u07zkjd": {
             "source": "runs, rides and hikes",
             "locations": ["src/view/demo/connections.tsx"],
@@ -1750,6 +1745,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "… und deine eigenen Apps auch, ganz ohne Mehraufwand"
         },
+        "2kmtp2mgkvxbh": {
+            "source": ["every app", "in **any** view"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["alle Apps in", "**jeder** Ansicht"]
+        },
         "2kpk4sq0aiotq": {
             "source": "Shopping for {$p0}",
             "locations": ["src/view/demo/cookbook.tsx"],
@@ -1766,11 +1766,6 @@
             "context": "label",
             "locations": ["src/view/demo/contacts.tsx", "src/view/demo/content.ts"],
             "translation": "Befreundet"
-        },
-        "2l7jo44oi2kkh": {
-            "source": "**ship** your work",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Bring** Arbeit raus"
         },
         "2l8ln044ohed8": {
             "source": "wrote this",
@@ -1846,6 +1841,11 @@
                 "src/view/demo/search.tsx"
             ],
             "translation": "Schließen"
+        },
+        "2ng6llg9bkjcq": {
+            "source": ["see and **undo**", "every change"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["alles ansehen,", "alles **umkehren**"]
         },
         "2nluitgf9z98k": {
             "source": "links go **both** ways, so you see everything that links here",
@@ -1972,11 +1972,6 @@
             "context": "label",
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "live"
-        },
-        "2ruq3k8kyn932": {
-            "source": "**brief** your agents",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Briefe** deine Agenten"
         },
         "2rzwv6l5d95lf": {
             "source": "Fry the onions with the spices.",
@@ -2510,6 +2505,11 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Hoch"
         },
+        "3702rd2ni762z": {
+            "source": ["own your", "**full** stack"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["der ganze Stack", "gehört nur **dir**"]
+        },
         "374bmm1eic8w": {
             "source": "read {$count} pages",
             "locations": ["src/view/demo/books.tsx"],
@@ -2732,6 +2732,11 @@
             "locations": ["src/view/demo/canvas.tsx"],
             "translation": "Neuer Canvas"
         },
+        "3dufotwuxhk3i": {
+            "source": ["**one** inbox for", "all your apps"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["**ein** Eingang für", "alle deine Apps"]
+        },
         "3dztsy4ix5vy2": {
             "source": "tracked this from the calendar",
             "locations": ["src/view/demo/time.tsx"],
@@ -2797,11 +2802,6 @@
             "context": "title",
             "locations": ["src/view/demo/cookbook.tsx", "src/view/demo/home.tsx"],
             "translation": "Diese Woche"
-        },
-        "3g4aamq7v8p77": {
-            "source": "**clear** your inbox",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Leere** deinen Eingang"
         },
         "3gi6pmk88vajr": {
             "source": "Categories",
@@ -3049,11 +3049,6 @@
             "locations": ["src/view/demo/connections.tsx"],
             "translation": "Zahlungen und Rechnungen"
         },
-        "3mhyhr4ehyizo": {
-            "source": "**write** your story",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Schreib** deine Story"
-        },
         "3mmuszc1oirl5": {
             "source": "switch anytime, no lock in",
             "locations": ["src/view/demo/comment.ts"],
@@ -3197,6 +3192,11 @@
             "locations": ["src/view/demo/books.tsx"],
             "translation": "Seiten"
         },
+        "3s8y1j4b44b3o": {
+            "source": ["people and **agents**", "on one list"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["Mensch, **Agent**,", "auf einer Liste"]
+        },
         "3sr68z1wz0gkt": {
             "source": "Favicon",
             "context": "title",
@@ -3330,6 +3330,11 @@
             "context": "action",
             "locations": ["src/view/demo/history.tsx"],
             "translation": "Wiederherstellen"
+        },
+        "5h6i3qaegm50": {
+            "source": ["**automate** all", "of your email"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["E-Mails ganz", "**automatisch**"]
         },
         "5hzmfsbo4uo6": {
             "source": "planned this for Monday",
@@ -3483,6 +3488,11 @@
             "context": "option",
             "locations": ["src/view/demo/object.ts"],
             "translation": "In Prüfung"
+        },
+        "9m67krt5htzo": {
+            "source": ["build any app", "that you **need**"],
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": ["bau jede App,", "die du **brauchst**"]
         },
         "9oc5ss7t3x45": {
             "source": "Pizza Margherita",
@@ -3749,11 +3759,6 @@
             "context": "title",
             "locations": ["src/view/demo/mail.tsx"],
             "translation": "Postfächer"
-        },
-        "jlfe7m98ljce": {
-            "source": "**link** your apps",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Verbinde** deine Apps"
         },
         "jm0fg2xjykaf": {
             "source": "New canvas",
@@ -4056,11 +4061,6 @@
             "context": "action",
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Link kopieren"
-        },
-        "u424bguq8lpp": {
-            "source": "**plan** your week",
-            "locations": ["src/view/screenshot/screenshot.tsx"],
-            "translation": "**Plane** deine Woche"
         },
         "u5a7ltjcs57s": {
             "source": "same look, same database, same login",

@@ -13,46 +13,13 @@ export const home = defineScenario({
     when: [{ wait: 1000 }],
 });
 
-/** Draw the screenshot of Inbox. */
-export const inbox = defineScenario({
-    of: Screenshot,
-    interaction: viewInteraction,
-    name: "inbox",
-    layout: "fullscreen",
-    render: () => <Screenshot name="inbox" />,
-    parameters: {},
-    when: [{ wait: 1000 }],
-});
-
-/** Draw the screenshot of Pages. */
-export const pages = defineScenario({
-    of: Screenshot,
-    interaction: viewInteraction,
-    name: "pages",
-    layout: "fullscreen",
-    render: () => <Screenshot name="pages" />,
-    parameters: {},
-    when: [{ wait: 1000 }],
-});
-
-/** Draw the screenshot of Tasks. */
+/** Draw the screenshot of a task. */
 export const tasks = defineScenario({
     of: Screenshot,
     interaction: viewInteraction,
     name: "tasks",
     layout: "fullscreen",
     render: () => <Screenshot name="tasks" />,
-    parameters: {},
-    when: [{ wait: 1000 }],
-});
-
-/** Draw the screenshot of Calendar. */
-export const calendar = defineScenario({
-    of: Screenshot,
-    interaction: viewInteraction,
-    name: "calendar",
-    layout: "fullscreen",
-    render: () => <Screenshot name="calendar" />,
     parameters: {},
     when: [{ wait: 1000 }],
 });
@@ -79,24 +46,24 @@ export const mail = defineScenario({
     when: [{ wait: 1000 }],
 });
 
-/** Draw the screenshot of Finance. */
-export const finance = defineScenario({
+/** Draw the screenshot of Inbox. */
+export const inbox = defineScenario({
     of: Screenshot,
     interaction: viewInteraction,
-    name: "finance",
+    name: "inbox",
     layout: "fullscreen",
-    render: () => <Screenshot name="finance" />,
+    render: () => <Screenshot name="inbox" />,
     parameters: {},
     when: [{ wait: 1000 }],
 });
 
-/** Draw the screenshot of Connections. */
-export const connections = defineScenario({
+/** Draw the screenshot of History. */
+export const history = defineScenario({
     of: Screenshot,
     interaction: viewInteraction,
-    name: "connections",
+    name: "history",
     layout: "fullscreen",
-    render: () => <Screenshot name="connections" />,
+    render: () => <Screenshot name="history" />,
     parameters: {},
     when: [{ wait: 1000 }],
 });
@@ -108,6 +75,39 @@ export const cookbook = defineScenario({
     name: "cookbook",
     layout: "fullscreen",
     render: () => <Screenshot name="cookbook" />,
+    parameters: {},
+    when: [{ wait: 1000 }],
+});
+
+/** Draw the screenshot of Calendar. */
+export const calendar = defineScenario({
+    of: Screenshot,
+    interaction: viewInteraction,
+    name: "calendar",
+    layout: "fullscreen",
+    render: () => <Screenshot name="calendar" />,
+    parameters: {},
+    when: [{ wait: 1000 }],
+});
+
+/** Draw the screenshot of two apps alike. */
+export const standard = defineScenario({
+    of: Screenshot,
+    interaction: viewInteraction,
+    name: "standard",
+    layout: "fullscreen",
+    render: () => <Screenshot name="standard" />,
+    parameters: {},
+    when: [{ wait: 1000 }],
+});
+
+/** Draw the screenshot of Connections. */
+export const connections = defineScenario({
+    of: Screenshot,
+    interaction: viewInteraction,
+    name: "connections",
+    layout: "fullscreen",
+    render: () => <Screenshot name="connections" />,
     parameters: {},
     when: [{ wait: 1000 }],
 });
