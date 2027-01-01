@@ -219,7 +219,10 @@ export class SpaceStore {
         packages: ConstructorParameters<typeof ProviderIndex>[2],
     ): {
         readonly servers: readonly PackageSource[];
-        readonly control: (store: ObjectStore) => readonly ControllerSet[];
+        readonly control: (
+            store: ObjectStore,
+            cursors: SpaceStart["cursors"],
+        ) => readonly ControllerSet[];
     } {
         // index the machine's providers and bindable kinds, which the stack and the installations bind with
         const space = this.#space;
@@ -268,7 +271,7 @@ export class SpaceStore {
 
         return {
             servers,
-            control: (store) => [this.#control(store, binder, transfers)],
+            control: (store, cursors) => [this.#control(store, binder, transfers, cursors)],
         };
     }
 
@@ -345,7 +348,12 @@ export class SpaceStore {
     }
 
     /** List the partition's process jobs: a primary's or a standby's, and the start's own. */
-    #control(store: ObjectStore, binder: Binder, transfers: TransferOptions): ControllerSet {
+    #control(
+        store: ObjectStore,
+        binder: Binder,
+        transfers: TransferOptions,
+        cursors: SpaceStart["cursors"],
+    ): ControllerSet {
         // run a primary's jobs and a standby's receiver
         const space = this.#space;
         const start = this.#start;
@@ -381,7 +389,7 @@ export class SpaceStore {
                       new BackupIndex(space).projection(),
                   ]
                 : [],
-            cursors: start.cursors.map((cursor) => cursor(store)),
+            cursors: [...cursors, ...start.cursors].map((cursor) => cursor(store)),
         };
     }
 

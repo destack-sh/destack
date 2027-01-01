@@ -446,7 +446,10 @@ export class Space {
         | {
               readonly over: readonly PackageSource[];
               readonly servers: readonly PackageSource[];
-              readonly control: (store: ObjectStore) => readonly ControllerSet[];
+              readonly control: (
+                  store: ObjectStore,
+                  cursors: SpaceStart["cursors"],
+              ) => readonly ControllerSet[];
           }
         | undefined;
 
@@ -848,7 +851,6 @@ export class Space {
                 const rates =
                     role === "primary" ? await machine.rates() : new Map<string, string>();
                 const isMetered = rates.size > 0;
-                const tables = await DatabaseHandle.applied(this.database);
                 const start: SpaceStart = {
                     role,
                     context,
@@ -878,24 +880,15 @@ export class Space {
                               ]
                             : []),
                     ],
-                    cursors: [
-                        ...(role === "primary"
-                            ? [(store: ObjectStore) => backupCursor(this, store, tables)]
-                            : []),
-                        // append each account's uses of a page an hour at a time, kept while a billing call may retry
-                        ...(isMetered
-                            ? [
-                                  stackObject.reading.cursor(
-                                      "metering",
-                                      (page) => this.append(page),
-                                      {
-                                          hold: { milliseconds: REQUEST_LIFETIME_MILLISECONDS },
-                                          batch: { hours: 1 },
-                                      },
-                                  ),
-                              ]
-                            : []),
-                    ],
+                    // append each account's uses of a page an hour at a time, kept while a billing call may retry
+                    cursors: isMetered
+                        ? [
+                              stackObject.reading.cursor("metering", (page) => this.append(page), {
+                                  hold: { milliseconds: REQUEST_LIFETIME_MILLISECONDS },
+                                  batch: { hours: 1 },
+                              }),
+                          ]
+                        : [],
                     installed,
                     refused: undefined,
                     rows,
@@ -913,6 +906,21 @@ export class Space {
                 return start;
             },
         );
+    }
+
+    /** Read the space's declared and remaining applied tables for the backup cursor. */
+    async #backupTables(servers: readonly PackageSource[]): Promise<readonly Table[]> {
+        // skip decoding tables already declared by the main schema and started servers
+        const declared = [
+            ...this.database.tables,
+            ...servers.flatMap(({ implementation }) =>
+                Object.values(implementation.package.objects).flatMap((object) => object.tables),
+            ),
+        ];
+        const others = await DatabaseHandle.applied(this.database, declared);
+        const owned = declared.filter((table) => !this.database.replicates(table));
+
+        return [...owned, ...others];
     }
 
     /** List the declared tables with those of the applied releases, which declare theirs later. */
@@ -1096,6 +1104,14 @@ export class Space {
                         start,
                     );
 
+                    // read applied tables beyond the schema and started servers for the backup cursor
+                    const backupTables =
+                        start.role === "primary" ? await this.#backupTables(servers) : undefined;
+                    const cursors =
+                        backupTables === undefined
+                            ? []
+                            : [(store: ObjectStore) => backupCursor(this, store, backupTables)];
+
                     // open the store, expecting the rest
                     const store = new SpaceStore(this, start).open(
                         this.#storeServers(servers),
@@ -1112,7 +1128,8 @@ export class Space {
                     return {
                         packages: store.packages,
                         store,
-                        control: () => present(this.#own, "the space's own servers").control(store),
+                        control: () =>
+                            present(this.#own, "the space's own servers").control(store, cursors),
                     };
                 }
                 // mark the space down and refuse its waits with why
