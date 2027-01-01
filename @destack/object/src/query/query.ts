@@ -317,9 +317,9 @@ export class RelationGraph {
                     );
                 }
 
-                // resolve its tree too, which reads its columns
+                // validate its tree too, which checks its columns, lookups and rollups
                 const read = this.read(object, options, chain);
-                sync.Node.tables(read);
+                sync.Node.validate(read);
                 compiled[name] = read;
             } catch (error) {
                 // fail loudly on anything but an invalid query or an unknown type

@@ -112,16 +112,18 @@ export class Node {
     readonly aggregate: Aggregate | undefined;
     /** Whether the node selects rows rather than only groups. */
     readonly hasRows: boolean;
-    /** The cached row comparator for this node's order and table. */
-    readonly #compare: (left: Row, right: Row) => number;
+    /** The cached row comparator for this node's order and table, built on first compare. */
+    #compare: ((left: Row, right: Row) => number) | undefined;
+    /** The row condition before scoping, kept for lazy selection description. */
+    readonly #condition: Condition;
     /** The rows in the tree's scopes meeting the condition. */
     readonly #selection: Condition;
     /** The node's selection, resolved on first render. */
     #selected: Predicate | undefined;
     /** The names conditions on the rows compare: the columns and computed values. */
     readonly #fields: ReadonlySet<string>;
-    /** The name of what the node selects. */
-    readonly selection: string;
+    /** Cached name of what the node selects, built on first read. */
+    #selectionKey: string | undefined;
     /** Cached list of relation nodes. */
     #relationList: readonly Node[] | undefined;
 
@@ -162,6 +164,7 @@ export class Node {
         this.extras = query.extras ?? {};
         this.#requireUnshadowed();
         const condition = table[TABLE].condition(query.where ?? {});
+        this.#condition = condition;
         this.#fields = Namespace.fields(table, { extras: this.extras });
         this.where = this.resolve(condition);
         this.#selection = { AND: [Node.scoped(scopes), condition] };
@@ -186,7 +189,6 @@ export class Node {
         }
         this.aggregate = query.aggregate;
         this.hasRows = query.aggregate === undefined && (parent?.hasRows ?? true);
-        this.#compare = Order.comparator(this.order, this.table);
 
         // resolve the includes, each measured relation once, and the join row node of each junction include
         ({
@@ -202,11 +204,17 @@ export class Node {
 
         // take the permission a root query names, else the one guarding the node's reads
         this.permission = Node.#permission(query, parent) ?? this.#guard(table, this.reads());
-        this.selection = this.#describeSelection(query, condition);
         this.joinPermission =
             this.path?.kind === "junction"
                 ? this.#guard(this.path.table, [this.path.from.column, this.path.to.column])
                 : undefined;
+    }
+
+    /** The name of what the node selects. */
+    get selection(): string {
+        this.#selectionKey ??= this.#describeSelection();
+
+        return this.#selectionKey;
     }
 
     /** Read the permission guarding some columns, refusing several. */
@@ -254,14 +262,14 @@ export class Node {
     }
 
     /** Describe what the node selects as its identity. */
-    #describeSelection(query: Query | Include, condition: Condition): string {
+    #describeSelection(): string {
         return JSON.stringify([
             this.table[TABLE].sqlName,
             this.extras,
             this.#selection,
-            query.orderBy ?? {},
-            "on" in query ? Node.#describePath(query.on) : null,
-            this.#followed(condition),
+            this.orderBy,
+            this.path === undefined ? null : Node.#describePath(this.path),
+            this.#followed(this.#condition),
             this.permission ?? null,
         ]);
     }
@@ -490,6 +498,11 @@ export class Node {
             : [...Expression.columns(expression)];
     }
 
+    /** Validate a query's tree, columns, lookups, rollups and aggregates. */
+    static validate(query: Query): Node {
+        return new Node("", query, query.scopes);
+    }
+
     /** List the tables a query reads: its rows', its includes' and its followed relations'. */
     static tables(query: Query): Table[] {
         return new Node("", query, query.scopes).nodes().map((node) => node.table);
@@ -641,6 +654,8 @@ export class Node {
 
     /** Compare two rows by the node's order. */
     compare(left: Row, right: Row): number {
+        this.#compare ??= Order.comparator(this.order, this.table);
+
         return this.#compare(left, right);
     }
 
