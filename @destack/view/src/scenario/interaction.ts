@@ -3,7 +3,7 @@ import { simulationInteraction } from "@destack/environment/simulation/step";
 import { MEMBERSHIPS } from "@destack/account/object";
 import { objectInteraction } from "@destack/object";
 import { schema } from "@destack/schema";
-import { Device, Orientation, Pointer } from "./device.ts";
+import { Density, Device, Orientation, Pointer } from "./device.ts";
 import { Observation } from "./observation.ts";
 import { Step } from "./step.ts";
 
@@ -28,6 +28,8 @@ const DisplayGlobals = schema.object({
     orientation: Orientation.exactOptional(),
     /** The width of the window and the container in CSS pixels, the device's when absent. */
     width: schema.number().int().positive().exactOptional(),
+    /** The pixels a screenshot of it has, one for each CSS pixel when absent. */
+    density: Density.exactOptional(),
     /** What points at the scenario, as at its device when absent. */
     pointer: Pointer.exactOptional(),
     /** How run steps run actions, by their control when absent. */

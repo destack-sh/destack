@@ -10,6 +10,11 @@ export const Orientation = schema.enum(["portrait", "landscape"]);
 /** The way a person holds a device. */
 export type Orientation = schema.Infer<typeof Orientation>;
 
+/** The pixels a screen is drawn in: one for each CSS pixel, or the device's own. */
+export const Density = schema.enum(["css", "device"]);
+/** The pixels a screen is drawn in: one for each CSS pixel, or the device's own. */
+export type Density = schema.Infer<typeof Density>;
+
 /** The CSS pixels a screen's notch, rounded corners and home indicator take at each edge. */
 export interface SafeArea {
     /** The pixels at the top. */
@@ -28,6 +33,8 @@ export interface DeviceScreen {
     readonly width: number;
     /** Its height in CSS pixels. */
     readonly height: number;
+    /** The pixels it is drawn in for each CSS pixel, along one side. */
+    readonly density: number;
     /** What points at it. */
     readonly pointer: Pointer;
     /** The room its hardware takes at its edges. */
@@ -78,16 +85,28 @@ const DEVICES: Readonly<
         Omit<DeviceScreen, "insets"> & { readonly edges: Readonly<Record<Orientation, SafeArea>> }
     >
 > = {
-    "phone-small": { width: 375, height: 667, pointer: "touch", edges: PLAIN_EDGES },
-    phone: { width: 393, height: 852, pointer: "touch", edges: PHONE_EDGES },
-    "phone-large": { width: 440, height: 956, pointer: "touch", edges: PHONE_EDGES },
-    foldable: { width: 692, height: 791, pointer: "touch", edges: TABLET_EDGES },
-    "tablet-small": { width: 744, height: 1133, pointer: "touch", edges: TABLET_EDGES },
-    tablet: { width: 820, height: 1180, pointer: "touch", edges: TABLET_EDGES },
-    "tablet-large": { width: 1032, height: 1376, pointer: "touch", edges: TABLET_EDGES },
-    laptop: { width: 1280, height: 800, pointer: "mouse", edges: PLAIN_EDGES },
-    desktop: { width: 1920, height: 1080, pointer: "mouse", edges: PLAIN_EDGES },
-    "desktop-large": { width: 2560, height: 1440, pointer: "mouse", edges: PLAIN_EDGES },
+    "phone-small": { width: 375, height: 667, density: 2, pointer: "touch", edges: PLAIN_EDGES },
+    phone: { width: 393, height: 852, density: 3, pointer: "touch", edges: PHONE_EDGES },
+    "phone-large": { width: 440, height: 956, density: 3, pointer: "touch", edges: PHONE_EDGES },
+    foldable: { width: 692, height: 791, density: 3, pointer: "touch", edges: TABLET_EDGES },
+    "tablet-small": { width: 744, height: 1133, density: 2, pointer: "touch", edges: TABLET_EDGES },
+    tablet: { width: 820, height: 1180, density: 2, pointer: "touch", edges: TABLET_EDGES },
+    "tablet-large": {
+        width: 1032,
+        height: 1376,
+        density: 2,
+        pointer: "touch",
+        edges: TABLET_EDGES,
+    },
+    laptop: { width: 1280, height: 800, density: 2, pointer: "mouse", edges: PLAIN_EDGES },
+    desktop: { width: 1920, height: 1080, density: 1, pointer: "mouse", edges: PLAIN_EDGES },
+    "desktop-large": {
+        width: 2560,
+        height: 1440,
+        density: 2,
+        pointer: "mouse",
+        edges: PLAIN_EDGES,
+    },
 };
 
 /** The screen a scenario shows on, by its globals. */
@@ -97,10 +116,11 @@ export const DeviceScreen = {
         readonly device?: Device;
         readonly orientation?: Orientation;
         readonly width?: number;
+        readonly density?: Density;
         readonly pointer?: Pointer;
     }): DeviceScreen {
         // turn the device the way it is held
-        const { width, height, pointer, edges } = DEVICES[globals.device ?? "laptop"];
+        const { width, height, density, pointer, edges } = DEVICES[globals.device ?? "laptop"];
         const own: Orientation = width > height ? "landscape" : "portrait";
         const orientation = globals.orientation ?? own;
         const [across, down] = orientation === own ? [width, height] : [height, width];
@@ -108,6 +128,7 @@ export const DeviceScreen = {
         return {
             width: globals.width ?? across,
             height: down,
+            density: globals.density === "device" ? density : 1,
             pointer: globals.pointer ?? pointer,
             insets: edges[orientation],
         };

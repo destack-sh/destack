@@ -43,7 +43,6 @@ import {
     DeviceScreen,
     type Globals,
     Observation,
-    type Pointer,
     type ScenarioSpace,
     Step,
     viewInteraction,
@@ -535,8 +534,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 /** A tab of the run's Chromium, showing scenario after scenario on the scenario page. */
 class ScenarioTab {
     // NOTE #Performance: a worker keeps its tabs open until it exits, so each tab loads the page once
-    /** The tabs on the scenario page no scenario shows, by the pointer they open with. */
-    static readonly #idle = new Map<Pointer, ScenarioTab[]>();
+    /** The tabs on the scenario page no scenario shows, the last one first. */
+    static #idle: readonly ScenarioTab[] = [];
     // NOTE #Performance: reuse one Playwright WebSocket connection per Chromium server endpoint
     /** Shared browser connections by WebSocket endpoint. */
     static readonly #browsers = new Map<string, Promise<Browser>>();
@@ -553,8 +552,8 @@ class ScenarioTab {
     readonly profiler: CDPSession | undefined;
     /** The page's debugger. */
     readonly debugger: PageDebugger;
-    /** What the pointer is. */
-    readonly kind: Pointer;
+    /** The device it opened for. */
+    readonly device: DeviceScreen;
     /** The errors the page threw or logged since its scenario was shown. */
     readonly errors: string[];
     /** The server's answer to the page's load. */
@@ -578,7 +577,7 @@ class ScenarioTab {
             | "pointer"
             | "profiler"
             | "debugger"
-            | "kind"
+            | "device"
             | "errors"
             | "name"
             | "isReused"
@@ -593,7 +592,7 @@ class ScenarioTab {
         this.pointer = fields.pointer;
         this.profiler = fields.profiler;
         this.debugger = fields.debugger;
-        this.kind = fields.kind;
+        this.device = fields.device;
         this.errors = fields.errors;
         this.name = fields.name;
         this.isReused = fields.isReused;
@@ -615,7 +614,7 @@ class ScenarioTab {
         const time: ScreenTime = (explicitTier ?? inject("tier")) === "bench" ? "real" : "paused";
         const isReused = recordings.length === 0;
         const tab =
-            (isReused ? ScenarioTab.#idle.get(device.pointer)?.pop() : undefined) ??
+            (isReused ? ScenarioTab.#reuse(device) : undefined) ??
             (await ScenarioTab.#open(scenario.name, device, time, host, isReused, recordings));
         tab.name = scenario.name;
         await tab.#resize(device);
@@ -725,6 +724,16 @@ class ScenarioTab {
         return tab;
     }
 
+    /** Remove an idle tab with a device's pointer and density, which a context sets once. */
+    static #reuse({ pointer, density }: DeviceScreen): ScenarioTab | undefined {
+        const tab = ScenarioTab.#idle.find(
+            ({ device }) => device.pointer === pointer && device.density === density,
+        );
+        ScenarioTab.#idle = ScenarioTab.#idle.filter((each) => each !== tab);
+
+        return tab;
+    }
+
     /** Open a tab with clipboard access, signed in for a space. */
     static async #open(
         name: string,
@@ -772,7 +781,7 @@ class ScenarioTab {
             pointer,
             profiler,
             debugger: pageDebugger,
-            kind: device.pointer,
+            device,
             errors,
             name,
             isReused,
@@ -849,7 +858,7 @@ class ScenarioTab {
 
     /** Open a context with clipboard access, signed in for a space. */
     static async #context(
-        { width, height, pointer }: DeviceScreen,
+        { width, height, density, pointer }: DeviceScreen,
         host: ScenarioHost,
         videoDirectory: string | undefined,
     ): Promise<BrowserContext> {
@@ -857,6 +866,7 @@ class ScenarioTab {
         const browser = await ScenarioTab.#connect(host.endpoint);
         const context = await browser.newContext({
             viewport: { width, height },
+            deviceScaleFactor: density,
             locale: MemorySpace.locale,
             timezoneId: MemorySpace.timeZone,
             hasTouch: pointer === "touch",
@@ -998,7 +1008,7 @@ class ScenarioTab {
     static async plans(host: Extract<ScenarioHost, { readonly kind: "memory" }>): Promise<unknown> {
         // reuse an idle laptop's tab if already loaded on this origin, else open and load one
         const device = DeviceScreen.of({});
-        const existing = ScenarioTab.#idle.get(device.pointer)?.pop();
+        const existing = ScenarioTab.#reuse(device);
         const tab =
             existing !== undefined && existing.page.url().startsWith(host.origin)
                 ? existing
@@ -1042,39 +1052,26 @@ class ScenarioTab {
         } finally {
             // return the loaded tab to the idle pool so the first scenario replaces in place
             if (!tab.page.isClosed()) {
-                const idle = ScenarioTab.#idle.get("mouse") ?? [];
-                idle.push(tab);
-                ScenarioTab.#idle.set("mouse", idle);
+                ScenarioTab.#idle = [tab, ...ScenarioTab.#idle];
             }
         }
     }
 
     /** Close all idle tabs (or those matching an origin) so rebuilt bundles reload cleanly. */
     static async clear(origin?: string): Promise<void> {
-        // drain matching idle tabs and close their browser contexts
-        const closing: Promise<void>[] = [];
-        for (const [kind, tabs] of ScenarioTab.#idle) {
-            const kept: ScenarioTab[] = [];
-            for (const tab of tabs) {
-                const matches = origin === undefined || tab.page.url().startsWith(origin);
-                if (matches) {
-                    closing.push(
-                        tab.page
-                            .context()
-                            .close()
-                            .catch(() => undefined),
-                    );
-                } else {
-                    kept.push(tab);
-                }
-            }
-            if (kept.length > 0) {
-                ScenarioTab.#idle.set(kind, kept);
-            } else {
-                ScenarioTab.#idle.delete(kind);
-            }
-        }
-        await Promise.all(closing);
+        // remove the matching tabs, then close their browser contexts
+        const isClosing = (tab: ScenarioTab) =>
+            origin === undefined || tab.page.url().startsWith(origin);
+        const closing = ScenarioTab.#idle.filter(isClosing);
+        ScenarioTab.#idle = ScenarioTab.#idle.filter((tab) => !isClosing(tab));
+        await Promise.all(
+            closing.map(async (tab) =>
+                tab.page
+                    .context()
+                    .close()
+                    .catch(() => undefined),
+            ),
+        );
     }
 
     /** Close the scenario and release its tab. */
@@ -1096,9 +1093,7 @@ class ScenarioTab {
             await this.#clear();
 
             // queue it as idle
-            const idle = ScenarioTab.#idle.get(this.kind) ?? [];
-            idle.push(this);
-            ScenarioTab.#idle.set(this.kind, idle);
+            ScenarioTab.#idle = [this, ...ScenarioTab.#idle];
         }
         // else close its context
         else {

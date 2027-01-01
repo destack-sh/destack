@@ -1164,6 +1164,7 @@ Set `orientation` to turn it, and `width` for a window that takes part of the sc
 | Desktop | `desktop`, `desktop-large`               |
 
 `destack test --matrix` plays the scenarios on each device and theme.
+With `density=device`, a screenshot has the pixels of the device, such as 1320 by 2868 on `phone-large`.
 
 ```sh
 destack test --tier scenario --matrix device=phone,tablet --matrix orientation=portrait,landscape --observe screenshot.png
