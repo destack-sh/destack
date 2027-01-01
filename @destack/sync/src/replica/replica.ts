@@ -958,7 +958,7 @@ export class Replica {
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
-        { isHome, storing }: Pick<ApplyOptions, "isHome" | "storing">,
+        { isHome, storageClock }: Pick<ApplyOptions, "isHome" | "storageClock">,
     ): Promise<void> {
         // drop it in one serialized transaction, in its span
         const dropped = new Replica({ name, scope, tables });
@@ -971,9 +971,9 @@ export class Replica {
                             // store the rows for offline use
                             const record = await dropped.#record(transaction);
                             const retired = dropped.#retired(transaction, record);
-                            if (storing !== undefined) {
+                            if (storageClock !== undefined) {
                                 const every = [...new Set([...retired, ...tables])];
-                                await dropped.#storeAll(transaction, every, storing);
+                                await dropped.#storeAll(transaction, every, storageClock);
                             }
 
                             // remove every row of the replica
@@ -1762,9 +1762,9 @@ export class Replica {
             await transaction.delete(replicaResult).where(this.#match(replicaResult));
         }
         const retired = this.#retired(transaction, record);
-        const writing = { ...options, isNarrowed: Replica.#isNarrowed(record, options) };
-        if (options.storing !== undefined) {
-            await this.#storeAll(transaction, retired, options.storing);
+        const writing = { ...options, isReduced: Replica.#isReduced(record, options) };
+        if (options.storageClock !== undefined) {
+            await this.#storeAll(transaction, retired, options.storageClock);
         }
         await this.#excludeAll(transaction, retired, options.isHome);
 
@@ -1798,7 +1798,7 @@ export class Replica {
     }
 
     /** Report whether a query of the replica closed. */
-    static #isNarrowed(
+    static #isReduced(
         record: ReplicaRecord | undefined,
         { subscription }: Pick<ApplyOptions, "subscription">,
     ): boolean {
@@ -1807,20 +1807,19 @@ export class Replica {
         return (
             subscription !== undefined &&
             reflected !== undefined &&
-            Replica.#isReduced(reflected.parameters, subscription.parameters)
+            Replica.#lacks(reflected.parameters, subscription.parameters)
         );
     }
 
     /** Report whether a later JSON value lacks a member of an earlier value. */
-    static #isReduced(before: JsonValue, after: JsonValue | undefined): boolean {
+    static #lacks(before: JsonValue, after: JsonValue | undefined): boolean {
         // compare objects by member, and lists by element
         if (JsonValue.isObject(before)) {
             return (
                 after === undefined ||
                 !JsonValue.isObject(after) ||
                 Object.entries(before).some(
-                    ([name, value]) =>
-                        value !== undefined && Replica.#isReduced(value, after[name]),
+                    ([name, value]) => value !== undefined && Replica.#lacks(value, after[name]),
                 )
             );
         } else if (Array.isArray(before)) {
@@ -2172,7 +2171,7 @@ export class Replica {
         transaction: DatabaseConnection,
         delivered: ReadonlyMap<string, Set<string>>,
         isFirst: boolean,
-        { isHome, storing, isNarrowed }: WriteOptions,
+        { isHome, storageClock, isReduced }: WriteOptions,
     ): Promise<void> {
         // read the rows the replica includes that the snapshot left out, absent on a first snapshot
         const stale = isFirst
@@ -2182,8 +2181,8 @@ export class Replica {
             // take them out, then the rows of the replica's scope and condition it did not write
             const name = table[TABLE].sqlName;
             const left = stale.get(name) ?? [];
-            if (storing !== undefined && isNarrowed === true) {
-                await this.#store(transaction, table, left, storing);
+            if (storageClock !== undefined && isReduced === true) {
+                await this.#store(transaction, table, left, storageClock);
             }
             await this.#exclude(transaction, table, left, isHome);
             if (!this.#isKeyed(table)) {
@@ -2212,7 +2211,7 @@ export class Replica {
         options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         // batch each table's writes across the pages
-        const { isHome, isChanged, storing, isNarrowed } = options;
+        const { isHome, isChanged, storageClock, isReduced } = options;
         const batches = new Map<Table, Batch>();
         let origin: LogPosition | undefined;
         const results: NonNullable<Page["results"]>[number][] = [];
@@ -2240,8 +2239,8 @@ export class Replica {
             }
             if (batch.removed.size > 0) {
                 const removed = [...batch.removed.keys()];
-                if (storing !== undefined && isNarrowed === true) {
-                    await this.#store(transaction, table, removed, storing);
+                if (storageClock !== undefined && isReduced === true) {
+                    await this.#store(transaction, table, removed, storageClock);
                 }
                 await this.#exclude(transaction, table, removed, isHome);
             }
@@ -2250,7 +2249,7 @@ export class Replica {
             if (batch.shown.size > 0) {
                 await this.#writeRows(transaction, table, batch, isHome);
             }
-            if (batch.shown.size > 0 && storing !== undefined) {
+            if (batch.shown.size > 0 && storageClock !== undefined) {
                 await this.#unstore(transaction, table, [...batch.shown.keys()]);
             }
         }
@@ -3203,7 +3202,7 @@ type WriteOptions = ApplyOptions & {
     /** Whether a row has changes that its home has not executed, none when absent. */
     readonly isChanged?: ChangeCheck;
     /** Whether a query of the replica closed. */
-    readonly isNarrowed?: boolean;
+    readonly isReduced?: boolean;
 };
 
 /** A table's netted writes across a batch of pages. */
@@ -3257,7 +3256,7 @@ export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecor
         /** Rebuild the replica when a reshaped page moves its subscription's parameters. */
         readonly reshape?: (subscription: SubscriptionRecord) => Replica;
         /** The clock for storing the rows of closed queries, absent to delete the rows. */
-        readonly storing?: Pick<Clock, "now">;
+        readonly storageClock?: Pick<Clock, "now">;
     };
 
 /** The inspection of a replica. */

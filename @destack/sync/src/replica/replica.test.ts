@@ -782,7 +782,7 @@ test("store the rows of closed queries", async () => {
                 isHome: () => false,
                 network: simulation.network.of("replica"),
                 synced: () => synced.resolve(),
-                storing: clock,
+                storageClock: clock,
             },
         );
         await simulation.wait(synced.promise);
@@ -858,7 +858,7 @@ test("leave stored rows through an interrupted listing", async () => {
                 audience: "reader",
                 direction: "pull",
                 isHome: () => false,
-                storing: clock,
+                storageClock: clock,
             }),
         );
     };

@@ -286,7 +286,7 @@ export class Replica {
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
-        { isHome, storing }: Pick<ApplyOptions, "isHome" | "storing">,
+        { isHome, storageClock }: Pick<ApplyOptions, "isHome" | "storageClock">,
     ): Promise<void>;
 }
 ```

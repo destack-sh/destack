@@ -478,7 +478,7 @@ export class Prediction {
         return await Promise.all(
             active.map(async (entry) => ({
                 ...entry,
-                changes: await this.#laidOut(database, entry.changes),
+                changes: await this.#withoutOldLayouts(database, entry.changes),
             })),
         );
     }
@@ -1179,7 +1179,7 @@ export class Prediction {
             .from(mutation)
             .where(eq(mutation.id, id));
         const stored = present(row?.changes, "a queued mutation's diff");
-        const earlier = this.#decode(await this.#laidOut(transaction, stored));
+        const earlier = this.#decode(await this.#withoutOldLayouts(transaction, stored));
         const composed = Prediction.#composed([...earlier, ...changes]);
         await transaction
             .update(mutation)
@@ -1204,7 +1204,7 @@ export class Prediction {
     }
 
     /** Leave out the changes of tables with another layout since, whose rows load again. */
-    async #laidOut(database: DatabaseConnection, encoded: string): Promise<string> {
+    async #withoutOldLayouts(database: DatabaseConnection, encoded: string): Promise<string> {
         // compare the layout of each change with the table
         const tables = this.#tablesByName();
         const changes = Prediction.#parseChanges(encoded);
@@ -1215,11 +1215,11 @@ export class Prediction {
                 return table === undefined ? change.layout : await database.log.layout(table);
             }),
         );
-        const fitting = changes.filter(
+        const current = changes.filter(
             ({ layout }, index) => layout === undefined || layout === layouts[index],
         );
 
-        return fitting.length === changes.length ? encoded : JSON.stringify(fitting);
+        return current.length === changes.length ? encoded : JSON.stringify(current);
     }
 
     /** Read a layer's changes from JSON text. */
@@ -1316,7 +1316,7 @@ export class Prediction {
         // restore each row, latest change first, then clear the reverted diffs
         const inverse = new ChangeSet();
         for (const encoded of diffs) {
-            const changes = this.#decode(await this.#laidOut(transaction, encoded));
+            const changes = this.#decode(await this.#withoutOldLayouts(transaction, encoded));
             for (const { table, before, after } of changes.toReversed()) {
                 inverse.write({ table, before: after, after: before });
             }

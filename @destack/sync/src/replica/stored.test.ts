@@ -20,7 +20,7 @@ function keyOf(name: string, table: typeof project | typeof tag, id: string) {
     };
 }
 
-test("hide stored rows from a kept list", async () => {
+test("hide stored rows from a list", async () => {
     // follow two projects
     const simulation = testSimulation({ seed: 1, start: START });
     const local = await openReplica({ simulation });
