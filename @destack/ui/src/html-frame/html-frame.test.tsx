@@ -12,18 +12,18 @@ test("take only reports of the frame, in its shape and range", () => {
     flush();
     const frame = container.querySelector("iframe");
     const heights = [
-        { source: frame?.contentWindow, data: { kind: "size", height: 120, isHeld: false } },
-        { source: window, data: { kind: "size", height: 500, isHeld: false } },
-        { source: null, data: { kind: "size", height: 500, isHeld: false } },
-        { source: frame?.contentWindow, data: { kind: "size", height: 50_001, isHeld: false } },
-        { source: frame?.contentWindow, data: { kind: "size", height: -1, isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: 120, isBlocked: false } },
+        { source: window, data: { kind: "size", height: 500, isBlocked: false } },
+        { source: null, data: { kind: "size", height: 500, isBlocked: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: 50_001, isBlocked: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: -1, isBlocked: false } },
         {
             source: frame?.contentWindow,
-            data: { kind: "size", height: Number.POSITIVE_INFINITY, isHeld: false },
+            data: { kind: "size", height: Number.POSITIVE_INFINITY, isBlocked: false },
         },
-        { source: frame?.contentWindow, data: { kind: "size", height: "500", isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: "500", isBlocked: false } },
         { source: frame?.contentWindow, data: "500" },
-        { source: frame?.contentWindow, data: { kind: "size", height: 200, isHeld: false } },
+        { source: frame?.contentWindow, data: { kind: "size", height: 200, isBlocked: false } },
     ].map(({ source, data }) => {
         window.dispatchEvent(new MessageEvent("message", { source: source ?? null, data }));
         flush();
@@ -39,17 +39,17 @@ test("take only reports of the frame, in its shape and range", () => {
 });
 
 test("load remote pictures once asked, with a new nonce", () => {
-    // report a picture held back
+    // report a blocked picture
     const { container } = render(() => (
         <HtmlFrame title="News" html={'<img src="https://pictures.example/press.png">'} />
     ));
     flush();
     const frame = container.querySelector("iframe");
-    const held = frame?.srcdoc ?? "";
+    const blocked = frame?.srcdoc ?? "";
     window.dispatchEvent(
         new MessageEvent("message", {
             source: frame?.contentWindow ?? null,
-            data: { kind: "size", height: 20, isHeld: true },
+            data: { kind: "size", height: 20, isBlocked: true },
         }),
     );
     flush();
@@ -58,10 +58,10 @@ test("load remote pictures once asked, with a new nonce", () => {
     container.querySelector("button")?.click();
     flush();
     const shown = frame?.srcdoc ?? "";
-    const nonces = [held, shown].map((each) => /'nonce-([0-9a-f]{32})'/u.exec(each)?.[1]);
+    const nonces = [blocked, shown].map((each) => /'nonce-([0-9a-f]{32})'/u.exec(each)?.[1]);
 
     expect({
-        pictures: [held, shown].map((each) => PICTURES.exec(each)?.[0]),
+        pictures: [blocked, shown].map((each) => PICTURES.exec(each)?.[0]),
         nonces: new Set(nonces).size,
         button: container.querySelector("button"),
         sandbox: frame?.getAttribute("sandbox"),

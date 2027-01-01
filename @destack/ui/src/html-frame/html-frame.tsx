@@ -3,6 +3,7 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
 import {
+    createEffect,
     createMemo,
     createSignal,
     type JSX,
@@ -12,7 +13,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { HtmlReport, writeDocument } from "./document.ts";
+import { type HtmlPictures, HtmlReport, writeDocument } from "./document.ts";
 
 /** The random bytes of a nonce, the 128 bits CSP asks for. */
 const NONCE_BYTES = 16;
@@ -47,20 +48,22 @@ const styles = style.create({
 export function HtmlFrame(properties: {
     /** The HTML as it came. */
     readonly html: string;
+    /** The pictures of the email's files, none by default. */
+    readonly pictures?: HtmlPictures;
     /** The accessible name of the frame, such as an email's subject. */
     readonly title: string;
 }): JSX.Element {
-    // hold remote pictures of each text until asked
+    // block the remote pictures of each text until asked
     const { random } = useEnvironment();
     const locale = useLocale();
     const [asked, setAsked] = createSignal<string>();
-    const isHeld = () => asked() !== properties.html;
+    const isBlocked = () => asked() !== properties.html;
     const source = createMemo(() =>
-        writeDocument(properties.html, isHeld(), random.bytes(NONCE_BYTES).toHex()),
+        writeDocument(properties.html, isBlocked(), random.bytes(NONCE_BYTES).toHex()),
     );
 
     // take the reports of this frame alone
-    const [report, setReport] = createSignal({ height: 0, isHeld: false });
+    const [report, setReport] = createSignal({ height: 0, isBlocked: false });
     let frame: HTMLIFrameElement | undefined;
     const receive = (event: MessageEvent) => {
         if (event.source !== null && event.source === frame?.contentWindow) {
@@ -80,13 +83,16 @@ export function HtmlFrame(properties: {
         return () => window.removeEventListener("message", receive);
     });
 
+    // send the pictures, and all of the pictures again to a new document
+    const send = (pictures: HtmlPictures) => frame?.contentWindow?.postMessage(pictures, "*");
+    createEffect(() => properties.pictures ?? {}, send);
+
     return (
         <div data-slot="html-frame">
-            {/* Notice of pictures held back */}
-            <Show when={isHeld() && report().isHeld}>
+            {/* Notice of blocked pictures */}
+            <Show when={isBlocked() && report().isBlocked}>
                 <div {...style.attrs([text.sm, styles.notice])}>
-                    <span>{locale().render(t`Pictures are not loaded.`)}</span>
-                    <Button variant="ghost" size="sm" onClick={() => setAsked(properties.html)}>
+                    <Button variant="outline" size="sm" onClick={() => setAsked(properties.html)}>
                         {locale().render(t.context("action")`Show pictures`)}
                     </Button>
                 </div>
@@ -97,6 +103,7 @@ export function HtmlFrame(properties: {
                 ref={(element: HTMLIFrameElement) => (frame = element)}
                 title={properties.title}
                 srcdoc={source()}
+                onLoad={() => send(properties.pictures ?? {})}
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                 {...style.attrs([styles.frame, styles.height(report().height)])}
             />

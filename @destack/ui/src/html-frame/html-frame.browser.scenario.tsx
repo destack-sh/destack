@@ -4,6 +4,7 @@ import { HtmlFrame } from "./html-frame.tsx";
 import {
     htmlFrameAttached,
     htmlFrameHostile,
+    htmlFrameIllustrated,
     htmlFrameNewsletter,
     htmlFrameTall,
     htmlFrameWide,
@@ -15,17 +16,17 @@ const FRAME = { css: "iframe" } as const;
 /** The height of the hostile text while none of its attacks works. */
 const HEIGHT = { style: "height", of: FRAME, is: "210px" } as const;
 
-/** Hold back the remote picture of a newsletter, and say so. */
-export const htmlFrameHoldPictures = defineScenario({
+/** Block the remote picture of a newsletter, and offer the picture. */
+export const htmlFrameBlockPictures = defineScenario({
     of: HtmlFrame,
     interaction: viewInteraction,
-    name: "holdPictures",
+    name: "blockPictures",
     from: htmlFrameNewsletter,
     parameters: {},
-    when: [{ wait: 300, then: [{ count: { text: "Pictures are not loaded." }, is: 1 }] }],
+    when: [{ wait: 300, then: [{ count: { role: "button", name: "Show pictures" }, is: 1 }] }],
 });
 
-/** Offer no pictures where the email's own files are the only ones. */
+/** Offer no pictures where the email's files are the only ones. */
 export const htmlFrameSkipAttached = defineScenario({
     of: HtmlFrame,
     interaction: viewInteraction,
@@ -35,9 +36,19 @@ export const htmlFrameSkipAttached = defineScenario({
     when: [
         {
             wait: 300,
-            then: [{ count: { text: "Pictures are not loaded." }, is: 0 }],
+            then: [{ count: { role: "button", name: "Show pictures" }, is: 0 }],
         },
     ],
+});
+
+/** Show the picture of a file at full height. */
+export const htmlFrameShowAttached = defineScenario({
+    of: HtmlFrame,
+    interaction: viewInteraction,
+    name: "showAttached",
+    from: htmlFrameIllustrated,
+    parameters: {},
+    when: [{ wait: 1000, then: [{ style: "height", of: FRAME, is: "50px" }] }],
 });
 
 /** Give the keyboard back to the page after a click, but not while text is selected. */
@@ -114,5 +125,5 @@ export const htmlFramePhone = defineScenario({
     globals: { device: "phone" },
     from: htmlFrameNewsletter,
     parameters: {},
-    when: [{ wait: 300, then: [{ count: { text: "Pictures are not loaded." }, is: 1 }] }],
+    when: [{ wait: 300, then: [{ count: { role: "button", name: "Show pictures" }, is: 1 }] }],
 });
