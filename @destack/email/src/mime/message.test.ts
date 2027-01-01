@@ -207,6 +207,36 @@ test("compose files", async () => {
     );
 });
 
+test("refer to a file by its key", async () => {
+    // write the message around the file
+    const { crypto } = testSimulation().environment("message");
+    const message = await MimeMessage.compose(
+        {
+            ...DRAFT,
+            files: [{ name: "plan.pdf", type: "application/pdf", content: { file: "file-1" } }],
+        },
+        crypto,
+    );
+    const text = message.body
+        .map((piece) => (typeof piece === "string" ? piece : `[${piece.file}]`))
+        .join("");
+
+    expect(text.slice(text.indexOf("Content-Type: application/pdf"))).toBe(
+        [
+            "Content-Type: application/pdf",
+            "Content-Transfer-Encoding: base64",
+            'Content-Disposition: attachment; filename="plan.pdf"',
+            "",
+            "[file-1]",
+            `--=_mixed_${DIGEST}--`,
+            "",
+        ].join("\r\n"),
+    );
+    expect(() => message.content).toThrow(
+        new TypeError("message is invalid: refers to file 'file-1'"),
+    );
+});
+
 test("refuse malformed files", async () => {
     const { crypto } = testSimulation().environment("message");
     const file = { name: "dot.png", type: "image/png", content: PIXEL };

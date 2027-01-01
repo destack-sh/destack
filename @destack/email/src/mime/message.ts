@@ -39,14 +39,20 @@ const STRUCTURAL_HEADERS = new Set([
     "content-transfer-encoding",
 ]);
 
+/** A reference to a file whose bytes stand outside a message, in lines of base64. */
+export interface FileReference {
+    /** The key of the file. */
+    readonly file: string;
+}
+
 /** A file of a message. */
 export interface Attachment {
     /** The file's name. */
     readonly name: string;
     /** The media type, such as image/png. */
     readonly type: string;
-    /** The bytes. */
-    readonly content: Uint8Array;
+    /** The bytes, or a reference to a file that the sender inserts. */
+    readonly content: Uint8Array | FileReference;
     /** The identifier of a file shown in the HTML body. */
     readonly contentId?: string;
 }
@@ -79,20 +85,36 @@ export interface Draft {
     readonly headers?: Readonly<Record<string, string>>;
 }
 
+/** The texts of a message in order, and the references to files between. */
+type MimeBody = readonly (string | FileReference)[];
+
 /** A composed RFC 5322 message with MIME bodies, ready for SMTP DATA. */
 export class MimeMessage {
     /** The author's mailbox as the From header writes it. */
     readonly from: string;
     /** The Message-ID, in angle brackets. */
     readonly messageId: string;
-    /** The message in 7-bit ASCII, lines ending in CRLF. */
-    readonly content: string;
+    /** The texts in 7-bit ASCII, lines ending in CRLF, and the references between. */
+    readonly body: MimeBody;
 
     /** Create a composed message. */
-    private constructor(from: string, messageId: string, content: string) {
+    private constructor(from: string, messageId: string, body: MimeBody) {
         this.from = from;
         this.messageId = messageId;
-        this.content = content;
+        this.body = body;
+    }
+
+    /** Read the message as one text, refusing one with references. */
+    get content(): string {
+        return this.body
+            .map((piece) => {
+                if (typeof piece !== "string") {
+                    throw new TypeError(`message is invalid: refers to file '${piece.file}'`);
+                }
+
+                return piece;
+            })
+            .join("");
     }
 
     /** Compose a draft: its headers, then its text body or both bodies as alternatives. */
@@ -167,7 +189,7 @@ export class MimeMessage {
                 ? related
                 : writeMultipart("mixed", `=_mixed_${digest}`, [related, ...others.map(writeFile)]);
 
-        return new MimeMessage(author, messageId, `${writeHeaders(headers)}${content}`);
+        return new MimeMessage(author, messageId, [writeHeaders(headers), ...content]);
     }
 }
 
@@ -185,29 +207,29 @@ function writeHeaders(headers: readonly Header[]): string {
 }
 
 /** Write one UTF-8 body part: its content headers, a blank line, and its quoted-printable body. */
-function writePart(type: "text/plain" | "text/html", body: string): string {
+function writePart(type: "text/plain" | "text/html", body: string): MimeBody {
     const headers = writeHeaders([
         new Header("Content-Type", [`${type};`, "charset=utf-8"]),
         new Header("Content-Transfer-Encoding", ["quoted-printable"]),
     ]);
 
-    return `${headers}\r\n${writeQuotedPrintable(body)}\r\n`;
+    return [`${headers}\r\n${writeQuotedPrintable(body)}\r\n`];
 }
 
 /** Write a multipart body. */
 function writeMultipart(
     subtype: "alternative" | "related" | "mixed",
     boundary: string,
-    parts: readonly string[],
-): string {
+    parts: readonly MimeBody[],
+): MimeBody {
     const type = new Header("Content-Type", [`multipart/${subtype};`, `boundary="${boundary}"`]);
-    const written = parts.map((part) => `--${boundary}\r\n${part}`).join("");
+    const written = parts.flatMap((part) => [`--${boundary}\r\n`, ...part]);
 
-    return `${type.write()}\r\n${written}--${boundary}--\r\n`;
+    return [`${type.write()}\r\n`, ...written, `--${boundary}--\r\n`];
 }
 
 /** Write a file as a base64 body part. */
-function writeFile(file: Attachment): string {
+function writeFile(file: Attachment): MimeBody {
     // refuse a malformed media type or identifier
     const { name, type, content, contentId } = file;
     if (!MEDIA_TYPE.test(type)) {
@@ -234,14 +256,22 @@ function writeFile(file: Attachment): string {
         ...(isShown ? [new Header("Content-ID", [`<${contentId}>`])] : []),
     ]);
 
-    // write the bytes in lines
-    const encoded = content.toBase64();
+    // write the bytes in lines, or refer to the file
+    const written = "file" in content ? content : writeLines(content);
+
+    return [`${headers}\r\n`, written, "\r\n"];
+}
+
+/** Write bytes in lines of base64, without a break at the end (RFC 2045 6.8). */
+function writeLines(bytes: Uint8Array): string {
+    // cut the text into lines
+    const encoded = bytes.toBase64();
     const lines: string[] = [];
     for (let at = 0; at < encoded.length; at += BASE64_LINE_LENGTH) {
         lines.push(encoded.slice(at, at + BASE64_LINE_LENGTH));
     }
 
-    return `${headers}\r\n${lines.join("\r\n")}\r\n`;
+    return lines.join("\r\n");
 }
 
 /** Write a file name as a parameter, with UTF-8 escapes where needed (RFC 2231). */
