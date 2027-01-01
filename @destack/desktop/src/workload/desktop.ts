@@ -376,14 +376,19 @@ export class Desktop implements AsyncDisposable {
 
     /** Bring the window the person returns to into focus, or open the start link without one. */
     async reopen(): Promise<void> {
-        // open the start link without a window to return to
+        // read the front window, and a window on its way
         const front = this.#requireWorkbench().front();
-        if (front === undefined) {
-            await this.openLink(null);
-        }
-        // ask for the window's focus, which the person's windows give it
-        else {
+        const row = await this.objects.window.findFirst({
+            where: { deletedAt: { isNull: true } },
+        });
+
+        // ask for the front window's focus, which the person's windows give it
+        if (front !== undefined) {
             await this.#windows().focus({ id: front.id });
+        }
+        // open the start link without any window
+        else if (row === undefined) {
+            await this.openLink(null);
         }
     }
 

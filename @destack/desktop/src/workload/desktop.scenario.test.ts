@@ -52,8 +52,9 @@ test("follow sign-in and sign-out", async () => {
     const running = desktop.run(undefined);
     await world.simulation.wait(next(isAction("browser.open")));
 
-    // press a banner while signed out
+    // press two banners while signed out
     emit({ action: "banner.pressed", id: "notice.palette" });
+    emit({ action: "banner.pressed", id: "notice.failure" });
 
     // sign in by mail and enroll the laptop as the CLI does, and see the desktop show them, their start page and their sandbox
     const offering = next(isOffered("Sign Out"));
