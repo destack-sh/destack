@@ -29,14 +29,14 @@ test("grant permission sets by scope", () => {
             home: ["user-a", "space-home"],
             account: "account-a",
             installation: "installation-1",
-            package: "package-1",
+            package: NOTES,
         }),
         PermissionSet.grant(request, {
             space: "space-a",
             home: [],
             account: undefined,
             installation: "installation-1",
-            package: "package-1",
+            package: NOTES,
         }),
     ]).toEqual([
         [
@@ -84,7 +84,7 @@ test("merge declarations and grant the wildcard of a scope", () => {
         home: ["user-a"],
         account: undefined,
         installation: "installation-1",
-        package: "package-1",
+        package: NOTES,
     };
     expect(PermissionSet.grant(declared.user ?? {}, context)).toEqual([
         { within: "space", permission: { permission: "*", scope: "space-a" } },
@@ -134,7 +134,7 @@ test("bind condition placeholders", () => {
         home: ["user-a"],
         account: undefined,
         installation: "installation-1",
-        package: "package-1",
+        package: NOTES,
     };
 
     // bind the placeholders, and refuse an unknown one
@@ -165,7 +165,7 @@ test("bind condition placeholders", () => {
                 permission: {
                     permission: setting,
                     scope: "user-a",
-                    where: { "package-id": "package-1" },
+                    where: { "package-id": NOTES },
                 },
             },
         ],
@@ -247,5 +247,38 @@ test("keep every condition of one permission", () => {
             ],
         },
         missing: {},
+    });
+});
+
+test("request one permission of a package", () => {
+    // request everything of the package beside another package's notes
+    const other = PackageId.parse("package-01996ab0-0000-7000-8000-000000000002");
+    const own = { packageId: NOTES, type: "note", name: "read" };
+    const listed = { packageId: other, type: "note", name: "read" };
+    const set = PermissionSet.parse({ space: [{ packageId: NOTES }, listed] });
+
+    expect([
+        PermissionSet.only(set, own),
+        PermissionSet.only(set, listed),
+        PermissionSet.only(set, { ...listed, name: "write" }),
+    ]).toEqual([{ space: [{ packageId: NOTES }] }, { space: [listed] }, {}]);
+
+    // refuse the set for another package
+    const context = {
+        space: "space-a",
+        home: [],
+        account: undefined,
+        installation: "installation-1",
+    };
+    expect(() => PermissionSet.grant(set, { ...context, package: other })).toThrow(
+        AccessError.of(
+            "DECLARATION_BROKEN",
+            `permission '${NOTES}.*' is invalid: must be of package '${other}'`,
+        ),
+    );
+
+    // leave it out of what an approver reads
+    expect(GrantDeclaration.approval(GrantDeclaration.parse({ user: set }), NOTES)).toEqual({
+        user: { space: [listed] },
     });
 });

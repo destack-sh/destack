@@ -2,8 +2,12 @@ import { expect, test } from "@destack/test";
 import { defineTable, text, type Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { AuthorizationEnvironment } from "../authorizer/authorization.ts";
+import { PackageId } from "@destack/package";
 import { type ObjectReference, Scope } from "@destack/sync";
 import {
+    grantersOf,
+    none,
+    permission,
     Policy,
     principal,
     relation,
@@ -11,6 +15,7 @@ import {
     union,
     AccessContext,
     Caller,
+    type AccessPermission,
     GrantPermission,
     AuthorizationDetail,
     type PermissionReference,
@@ -21,10 +26,22 @@ import { Authorizer } from "../authorizer.ts";
 import { WILDCARD } from "../declare/grant.ts";
 import { PRESENT } from "../declare/permission.ts";
 import { accessTables } from "../replica/replica.ts";
-import { module1, space } from "../test/fixture.ts";
+import { module1, module2, space } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
 import { isListed, listRows } from "../test/listing.ts";
 import { openTables } from "../test/database.ts";
+
+/** Give everything of a test package in a space. */
+const everything = (number: 1 | 2): GrantPermission => ({
+    permission: { packageId: (number === 1 ? module1 : module2).package.id },
+    scope: "space-1",
+});
+
+/** List the rights on what refers to a package's objects. */
+const referring = (packageId: string) =>
+    ["invitation", "relationship", "star"].flatMap((type) =>
+        ["list", "read"].map((name) => `${type}.${name} of ${packageId}`),
+    );
 
 /** Pages their owners read and write. */
 const page = new Policy(module1.package, {
@@ -642,6 +659,94 @@ test("intersect and bound grants", () => {
     ]);
 });
 
+test("give every permission of a package", () => {
+    // declare albums, and stars of another package that refer to an object of any
+    const album = new Policy(module1.package, {
+        name: "album",
+        permissions: { read: none(), write: none() },
+    });
+    const star = new Policy(module2.package, {
+        name: "star",
+        package: "object-package-id",
+        relations: { object: { subjects: [album], grantedBy: null } },
+        permissions: {
+            read: union(relation("object"), grantersOf("object")),
+            decide: grantersOf("object"),
+            settle: union(none(), permission("decide")),
+        },
+    });
+    const { schema } = new Authorizer([album, star], []);
+    const starred = (packageId: string) => ({
+        permission: star.permission("read"),
+        where: { "object-package-id": packageId },
+        scope: "space-1",
+    });
+
+    // list a package's types, and the stars and shares of its objects, but not who may decide
+    const rights = (number: 1 | 2) =>
+        schema
+            .resolve([everything(number)])
+            .map((entry) => {
+                const owner = PackageId.safeParse(entry.where?.["object-package-id"]).data ?? "any";
+
+                return `${GrantPermission.name(entry.permission)} of ${owner}`;
+            })
+            .toSorted();
+    expect([rights(1), rights(2)]).toEqual([
+        [
+            ...["create", "delete", "list", "read", "write"].map((name) => `album.${name} of any`),
+            ...referring(module1.package.id),
+        ],
+        referring(module2.package.id),
+    ]);
+
+    // give a chain the smaller of both grants, beside a grant that lists its permissions
+    const assurance = { level: 2, authenticatedAt: 1000 };
+    const listed: GrantPermission[] = [
+        { permission: album.permission("read"), scope: "space-1", assurance },
+        { permission: star.permission("read"), scope: "space-1" },
+        { permission: star.permission("decide"), scope: "space-1" },
+    ];
+    const both = GrantPermission.intersect([everything(1)], listed) ?? [];
+    expect({
+        others: GrantPermission.intersect([everything(1)], [everything(2)]),
+        same: GrantPermission.intersect([everything(1)], [everything(1)]),
+        listed: schema.resolve(both),
+        bounded: schema.resolve(GrantPermission.within(listed, [everything(1)])),
+        older: schema.resolve(listed),
+        contains: [
+            GrantPermission.includes([everything(1)], both),
+            GrantPermission.includes([everything(2)], both),
+            GrantPermission.includes(both, [everything(1)]),
+        ],
+    }).toEqual({
+        others: [],
+        same: [everything(1)],
+        listed: [
+            { permission: album.permission("read"), scope: "space-1" },
+            starred(module1.package.id),
+        ],
+        // leave the sign-in of an entry as it was
+        bounded: [
+            { permission: album.permission("read"), scope: "space-1", assurance },
+            starred(module1.package.id),
+        ],
+        older: listed,
+        contains: [true, false, false],
+    });
+
+    // round-trip everything of a package, and a listed permission of it, through a token
+    const entries = [everything(1), ...both];
+    const details = AuthorizationDetail.group(entries);
+    expect({
+        whole: details[0],
+        entries: details.flatMap((detail) => AuthorizationDetail.permissions(detail)),
+    }).toEqual({
+        whole: { type: module1.package.id, actions: ["*"], locations: ["space-1"] },
+        entries,
+    });
+});
+
 test("lapse grants", () => {
     const pageType = { packageId: module1.package.id, type: "page" };
     const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
@@ -670,8 +775,8 @@ test("lapse grants", () => {
 test("give grants by scope and method", () => {
     const pages = { packageId: module1.package.id, type: "page" };
     const read = { ...pages, name: "read" };
-    const anywhere: GrantPermission = { permission: read };
-    const here: GrantPermission = { permission: read, scope: "space-1" };
+    const anywhere: AccessPermission = { permission: read };
+    const here: AccessPermission = { permission: read, scope: "space-1" };
 
     expect([
         GrantPermission.gives(anywhere, read, "space-1"),
@@ -698,10 +803,10 @@ test("give grants by scope and method", () => {
 test("give the wildcard of a scope", () => {
     const pages = { packageId: module1.package.id, type: "page" };
     const read = { ...pages, name: "read" };
-    const wildcard: GrantPermission = { permission: WILDCARD, scope: "space-1" };
-    const other: GrantPermission = { permission: WILDCARD, scope: "space-2" };
-    const here: GrantPermission = { permission: read, scope: "space-1" };
-    const approved: GrantPermission = { ...here, mode: "approval" };
+    const wildcard: AccessPermission = { permission: WILDCARD, scope: "space-1" };
+    const other: AccessPermission = { permission: WILDCARD, scope: "space-2" };
+    const here: AccessPermission = { permission: read, scope: "space-1" };
+    const approved: AccessPermission = { ...here, mode: "approval" };
 
     // give each permission in the scope alone, on every object and through every method
     expect([
@@ -745,9 +850,9 @@ test("give PRESENT on every type", () => {
     const pages = { packageId: module1.package.id, type: "page" };
     const describe = { ...pages, name: "present" };
     const read = { ...pages, name: "read" };
-    const every: GrantPermission = { permission: PRESENT, scope: "space-1" };
-    const one: GrantPermission = { permission: describe, scope: "space-1" };
-    const wildcard: GrantPermission = { permission: WILDCARD, scope: "space-1" };
+    const every: AccessPermission = { permission: PRESENT, scope: "space-1" };
+    const one: AccessPermission = { permission: describe, scope: "space-1" };
+    const wildcard: AccessPermission = { permission: WILDCARD, scope: "space-1" };
 
     // give each type's describe in the scope, and allow no method
     expect([

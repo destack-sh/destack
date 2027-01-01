@@ -142,7 +142,8 @@ export const OWN_OBJECT = { "object-package-id": { placeholder: "package" } } as
 /** A relation or role binding between a subject and an object. */
 export const relationship = new Policy(OWNER, {
     name: "relationship",
-    attributes: { "object-id": "string", "object-package-id": "string" },
+    attributes: { "object-id": "string" },
+    package: "object-package-id",
     relations: {
         subject: {
             subjects: [
@@ -163,7 +164,8 @@ export const relationship = new Policy(OWNER, {
 /** A pending grant of a relationship, awaiting its addressee or a grantor. */
 export const invitation = new Policy(OWNER, {
     name: "invitation",
-    attributes: { "object-id": "string", "object-package-id": "string" },
+    attributes: { "object-id": "string" },
+    package: "object-package-id",
     relations: {
         inviter: { subjects: [principal.user, principal.machine, principal.installation] },
         addressee: {

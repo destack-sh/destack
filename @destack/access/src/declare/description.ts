@@ -61,6 +61,8 @@ export const PolicyDescription = schema.object({
     name: AccessName,
     /** The scalar type of each object attribute that permission expressions read. */
     attributes: schema.record(AccessName, AttributeType),
+    /** The attribute with the package of each object, the type's own package when absent. */
+    package: AccessName.exactOptional(),
     /** The scalar type of each request attribute that permission expressions read. */
     context: schema.record(AccessName, AttributeType),
     /** The relations to subjects and to other objects. */

@@ -12,10 +12,19 @@ import {
 } from "@destack/db";
 import { Snapshot } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { Digest, type DigestCrypto, Format, Identifier, present, schema } from "@destack/schema";
+import {
+    Digest,
+    type DigestCrypto,
+    Format,
+    Identifier,
+    nth,
+    present,
+    schema,
+} from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import { relationsOf, type Policy } from "../declare/policy.ts";
 import { PermissionReference } from "../declare/permission.ts";
+import { READING_PERMISSIONS } from "../declare/grant.ts";
 import {
     type AccessExpression,
     type AttributeType,
@@ -31,7 +40,7 @@ import { ACCESS_MAPPINGS, accessTables, decisionTables } from "../replica/replic
 import { type Elevation } from "../context/elevation.ts";
 import { accessGrant } from "../grant/table.ts";
 import type { accessRelationship } from "../relationship/table.ts";
-import type { GrantObject } from "../grant/permission.ts";
+import { type AccessPermission, type GrantObject, GrantPermission } from "../grant/permission.ts";
 import { RolePermission } from "../role/role.ts";
 import type { RoleGrant } from "../role/grant.ts";
 import { Graph } from "./graph.ts";
@@ -201,6 +210,9 @@ export class AccessSchema {
 
     /** The digest of each type's rule, by the digest of the type, once read. */
     #rules: Promise<Readonly<Record<string, string>>> | undefined;
+
+    /** The permissions on the objects of each package, as read so far. */
+    readonly #packages = new Map<string, readonly AccessPermission[]>();
 
     /** The effective expression of each permission read so far, by permission key. */
     readonly #expressions = new Map<string, AccessExpression>();
@@ -1083,6 +1095,63 @@ export class AccessSchema {
         ).then((rules) => Object.fromEntries<string>(rules));
 
         return this.#rules;
+    }
+
+    /** List the permissions that each entry for a whole package gives, type by type. */
+    resolve(entries: readonly GrantPermission[]): AccessPermission[] {
+        return entries.flatMap(({ permission: _, packageId: __, ...limits }, index) => {
+            // pass an entry that no package limits
+            const { permission, packageId } = GrantPermission.selection(nth(entries, index));
+            const entry = { ...limits, permission };
+            if (packageId === undefined) {
+                return [entry];
+            }
+
+            return this.resolve(GrantPermission.within([entry], this.#permissionsOf(packageId)));
+        });
+    }
+
+    /** List the permissions on the objects of a package, but those to give others access. */
+    #permissionsOf(packageId: PackageId): readonly AccessPermission[] {
+        // read the list once per package
+        const cached = this.#packages.get(packageId);
+        if (cached !== undefined) {
+            return cached;
+        }
+
+        // list each type of the package, and each type whose objects say their package
+        const listed = [...this.#policies.values()].flatMap((policy) => {
+            // leave out a type of another package
+            const { package: attribute, permissions } = policy.definition;
+            if (attribute === undefined && policy.definition.packageId !== packageId) {
+                return [];
+            }
+            const limit = attribute === undefined ? {} : { where: { [attribute]: packageId } };
+
+            return Object.keys(permissions)
+                .map((name) => ({ ...policy.typeReference, name }))
+                .filter((permission) => !this.#isGranting(permission))
+                .map((permission) => ({ permission, ...limit }));
+        });
+        this.#packages.set(packageId, listed);
+
+        return listed;
+    }
+
+    /** Report whether a permission beside the reading ones follows from granting an object. */
+    #isGranting(permission: PermissionReference): boolean {
+        // pass the permissions to read
+        if (READING_PERMISSIONS.some((name) => name === permission.name)) {
+            return false;
+        }
+
+        // follow the permissions of the type that its rule names
+        return Graph.leaves(this.expression(permission)).some(
+            (leaf) =>
+                leaf.kind === "granters" ||
+                (leaf.kind === "permission" &&
+                    this.#isGranting({ ...permission, name: leaf.name })),
+        );
     }
 
     /** Resolve a permission without accepting inherited JavaScript properties. */

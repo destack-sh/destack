@@ -29,7 +29,7 @@ import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
 import * as principal from "../declare/principal.ts";
 import { AccessContext, Caller, Contact } from "../context/context.ts";
 import { Elevation } from "../context/elevation.ts";
-import { type GrantObject, GrantPermission } from "../grant/permission.ts";
+import { type GrantObject, type AccessPermission, GrantPermission } from "../grant/permission.ts";
 import { Grant } from "../grant/grant.ts";
 import { Relationship } from "../relationship/relationship.ts";
 import { accessRelationship, type RoleBinding } from "../relationship/table.ts";
@@ -59,7 +59,7 @@ export class Access {
     /** The caller. */
     readonly context: AccessContext;
     /** What the caller's chain of grants gives it, absent for its whole authority. */
-    readonly permissions: readonly GrantPermission[] | undefined;
+    readonly permissions: readonly AccessPermission[] | undefined;
     /** The represented subject's identities and subject sets. */
     readonly authority: Authority;
     /** The objects of the scope and every scope enclosing it, nearest first. */
@@ -113,7 +113,7 @@ export class Access {
         resolved: {
             readonly scope: string;
             readonly context: AccessContext;
-            readonly permissions: readonly GrantPermission[] | undefined;
+            readonly permissions: readonly AccessPermission[] | undefined;
             readonly authority: Authority;
             readonly links: readonly ScopeLink[];
             readonly grants: ReadonlyMap<string, RoleGrant>;
@@ -258,9 +258,10 @@ export class Access {
         ]);
 
         // read the chain's grants, each within its space
-        const permissions = authorizer.schema.isGrantHome
+        const entries = authorizer.schema.isGrantHome
             ? await Grant.narrow(snapshot, context, chain)
             : Grant.permissions(context);
+        const permissions = entries === undefined ? undefined : authorizer.schema.resolve(entries);
 
         // add the roles bound to the caller anywhere, and to anyone on the chain
         const bindings = [...represented.bindings, ...open];

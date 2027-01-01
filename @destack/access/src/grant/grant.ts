@@ -323,7 +323,9 @@ async function write(
     // refuse a wildcard without a scope, which would give every scope of the delegator
     else if (
         input.permissions.some(
-            (entry) => entry.permission === WILDCARD && entry.scope === undefined,
+            (entry) =>
+                entry.scope === undefined &&
+                GrantPermission.selection(entry).permission === WILDCARD,
         )
     ) {
         throw AccessError.of("PERMISSION_INVALID", "wildcard is invalid: must have a scope");
@@ -368,11 +370,11 @@ async function write(
             );
         }
         if (permission !== WILDCARD && where !== undefined) {
-            // refuse a condition on PRESENT
-            if (permission === PRESENT) {
+            // refuse a condition on PRESENT and on everything of a package
+            if (permission === PRESENT || !("type" in permission)) {
                 throw AccessError.of(
                     "PERMISSION_INVALID",
-                    `permission '${PRESENT}' is invalid: it takes no condition`,
+                    `permission '${GrantPermission.name(permission)}' is invalid: it takes no condition`,
                 );
             }
             // validate a condition against its type's policy

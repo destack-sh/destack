@@ -346,10 +346,14 @@ export class Policy<
         return {
             packageId: owner.id,
             name: input.name,
-            attributes: input.attributes ?? {},
+            attributes: {
+                ...input.attributes,
+                ...(input.package === undefined ? {} : { [input.package]: "string" }),
+            },
             context: input.context ?? {},
             relations,
             permissions: Policy.#derive(input.permissions),
+            ...(input.package === undefined ? {} : { package: input.package }),
             ...(input.grantedBy === undefined ? {} : { grantedBy: input.grantedBy }),
             ...(input.relationships === undefined
                 ? {}
@@ -511,6 +515,8 @@ interface PolicyFields<Name extends string, Kind extends string> {
     readonly name: Kind;
     /** Required object attributes used by permission expressions. */
     readonly attributes?: Readonly<Record<string, AttributeType>>;
+    /** The attribute with the package of each object, the type's own package when absent. */
+    readonly package?: string;
     /** Required request attributes used by permission expressions. */
     readonly context?: Readonly<Record<string, AttributeType>>;
     /** Relations to subjects and to other objects. */

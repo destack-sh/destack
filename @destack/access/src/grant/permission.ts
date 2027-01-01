@@ -1,15 +1,22 @@
 import { Condition } from "@destack/db";
+import { PackageId } from "@destack/package";
 import { canonicalize, Instant, schema } from "@destack/schema";
 import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { PRESENT, PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
+import {
+    PackagePermission,
+    PRESENT,
+    PERMISSION_MODES,
+    PermissionReference,
+} from "../declare/permission.ts";
 
 /** The schema of a grant permission: a permission or the wildcard, with what narrows it. */
 const grantPermissionSchema = schema
     .object({
-        /** One type's permission, PRESENT, or the wildcard. */
+        /** One type's permission, everything of a package, PRESENT, or the wildcard. */
         permission: schema.union([
             PermissionReference,
+            PackagePermission,
             schema.literal(PRESENT),
             schema.literal(WILDCARD),
         ]),
@@ -21,6 +28,8 @@ const grantPermissionSchema = schema
         method: schema.string().min(1).exactOptional(),
         /** Whether it holds at once, the default, or once its delegator approves a request. */
         mode: schema.enum(PERMISSION_MODES).exactOptional(),
+        /** The package the objects are of, absent for every package. */
+        packageId: PackageId.exactOptional(),
         /** When the permission lapses. */
         until: Instant.exactOptional(),
         /** How the delegator authenticated when granting it. */
@@ -31,6 +40,14 @@ const grantPermissionSchema = schema
     .strict();
 /** A permission a grant gives, in the shape of an RFC 9396 authorization detail. */
 export type GrantPermission = schema.Infer<typeof grantPermissionSchema>;
+
+/** A grant permission as an access decides with it, those of a package listed by type. */
+export interface AccessPermission extends Omit<GrantPermission, "permission" | "packageId"> {
+    /** One type's permission, PRESENT, or the wildcard. */
+    readonly permission: PermissionReference | typeof PRESENT | typeof WILDCARD;
+    /** The package, which the type and the condition of a resolved permission replace. */
+    readonly packageId?: never;
+}
 
 /** A grant permission: its schema and the objects and methods it allows. */
 export const GrantPermission = {
@@ -47,6 +64,10 @@ export const GrantPermission = {
         else if (permission === PRESENT) {
             return `${WILDCARD}.${PRESENT}`;
         }
+        // write everything of a package
+        else if (!("type" in permission)) {
+            return `${permission.packageId}.${WILDCARD}`;
+        }
         // write one type's permission
         else {
             return `${permission.type}.${permission.name}`;
@@ -54,7 +75,10 @@ export const GrantPermission = {
     },
 
     /** Report whether a granted permission implies another. */
-    implies(granted: GrantPermission["permission"], other: GrantPermission["permission"]): boolean {
+    implies(
+        granted: AccessPermission["permission"],
+        other: AccessPermission["permission"],
+    ): boolean {
         // give everything by the wildcard
         if (granted === WILDCARD || other === WILDCARD) {
             return granted === WILDCARD;
@@ -76,7 +100,7 @@ export const GrantPermission = {
     allows(
         permission: PermissionReference,
         object: GrantObject,
-        permissions: readonly GrantPermission[] | undefined,
+        permissions: readonly AccessPermission[] | undefined,
     ): boolean {
         return (
             permissions === undefined ||
@@ -144,18 +168,31 @@ export const GrantPermission = {
         );
     },
 
+    /** Read what an entry selects: a permission or the wildcard, and the package of the objects. */
+    selection({ permission, packageId }: GrantPermission): {
+        readonly permission: AccessPermission["permission"];
+        readonly packageId: PackageId | undefined;
+    } {
+        return typeof permission === "string" || "type" in permission
+            ? { permission, packageId }
+            : { permission: WILDCARD, packageId: permission.packageId };
+    },
+
     /** Take what two entries both give, or undefined when disjoint. */
     narrow(entry: GrantPermission, other: GrantPermission): GrantPermission | undefined {
         // take the narrower permission
-        const permission = GrantPermission.implies(entry.permission, other.permission)
-            ? other.permission
-            : GrantPermission.implies(other.permission, entry.permission)
-              ? entry.permission
+        const selection = GrantPermission.selection(entry);
+        const otherSelection = GrantPermission.selection(other);
+        const permission = GrantPermission.implies(selection.permission, otherSelection.permission)
+            ? otherSelection.permission
+            : GrantPermission.implies(otherSelection.permission, selection.permission)
+              ? selection.permission
               : undefined;
 
         // give nothing for two disjoint entries
         if (
             permission === undefined ||
+            !GrantPermission.overlaps(selection.packageId, otherSelection.packageId) ||
             !GrantPermission.overlaps(entry.scope, other.scope) ||
             !GrantPermission.overlaps(entry.objectId, other.objectId) ||
             !GrantPermission.overlaps(entry.method, other.method)
@@ -167,6 +204,7 @@ export const GrantPermission = {
         const scope = entry.scope ?? other.scope;
         const objectId = entry.objectId ?? other.objectId;
         const method = entry.method ?? other.method;
+        const packageId = selection.packageId ?? otherSelection.packageId;
         const isOnApproval =
             GrantPermission.isOnApproval(entry) || GrantPermission.isOnApproval(other);
         const assurance =
@@ -191,7 +229,11 @@ export const GrantPermission = {
                 : { AND: [entry.where, other.where] };
 
         return {
-            permission,
+            ...(packageId === undefined
+                ? { permission }
+                : permission === WILDCARD
+                  ? { permission: { packageId } }
+                  : { permission, packageId }),
             ...(scope === undefined ? {} : { scope }),
             ...(objectId === undefined ? {} : { objectId }),
             ...(method === undefined ? {} : { method }),
@@ -228,13 +270,19 @@ export const GrantPermission = {
     /** Report whether an entry gives everything another does: the same or a wider selection. */
     contains(entry: GrantPermission, other: GrantPermission): boolean {
         // contain the other's permission
-        const isContained = GrantPermission.implies(entry.permission, other.permission);
+        const selection = GrantPermission.selection(entry);
+        const otherSelection = GrantPermission.selection(other);
+        const isContained = GrantPermission.implies(
+            selection.permission,
+            otherSelection.permission,
+        );
 
         return (
             isContained &&
             GrantPermission.spans(entry.scope, other.scope) &&
             GrantPermission.spans(entry.objectId, other.objectId) &&
             GrantPermission.spans(entry.method, other.method) &&
+            GrantPermission.spans(selection.packageId, otherSelection.packageId) &&
             GrantPermission.spans(
                 GrantPermission.condition(entry),
                 GrantPermission.condition(other),
@@ -253,8 +301,8 @@ export const GrantPermission = {
     of(
         type: Pick<PermissionReference, "packageId" | "type">,
         scope: string,
-        permissions: readonly GrantPermission[] | undefined,
-    ): GrantPermission[] {
+        permissions: readonly AccessPermission[] | undefined,
+    ): AccessPermission[] {
         return (permissions ?? []).filter(
             (entry) =>
                 (entry.permission === WILDCARD ||
@@ -270,7 +318,7 @@ export const GrantPermission = {
         type: Pick<PermissionReference, "packageId" | "type">,
         scope: string,
         method: string,
-        permissions: readonly GrantPermission[] | undefined,
+        permissions: readonly AccessPermission[] | undefined,
     ): boolean {
         // allow every method of a type when no entry binds methods, else the bound and unbound ones
         const entries = GrantPermission.of(type, scope, permissions);
@@ -285,7 +333,7 @@ export const GrantPermission = {
     allowsOnApproval(
         permission: PermissionReference,
         object: GrantObject,
-        permissions: readonly GrantPermission[] | undefined,
+        permissions: readonly AccessPermission[] | undefined,
     ): boolean {
         return (permissions ?? []).some(
             (entry) =>
@@ -302,14 +350,14 @@ export const GrantPermission = {
     },
 
     /** Report whether an entry gives a permission in a scope at once, without approval. */
-    gives(entry: GrantPermission, permission: PermissionReference, scope: string): boolean {
+    gives(entry: AccessPermission, permission: PermissionReference, scope: string): boolean {
         return (
             !GrantPermission.isOnApproval(entry) && GrantPermission.covers(entry, permission, scope)
         );
     },
 
     /** Report whether an entry has a permission in a scope, whatever its mode. */
-    covers(entry: GrantPermission, permission: PermissionReference, scope: string): boolean {
+    covers(entry: AccessPermission, permission: PermissionReference, scope: string): boolean {
         return (
             GrantPermission.implies(entry.permission, permission) &&
             GrantPermission.overlaps(entry.scope, scope)

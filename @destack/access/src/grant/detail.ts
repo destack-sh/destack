@@ -17,6 +17,8 @@ const narrowing = schema.object({
     method: schema.string().min(1).exactOptional(),
     /** Whether it holds at once, the default, or once its delegator approves a request. */
     mode: schema.enum(PERMISSION_MODES).exactOptional(),
+    /** The package the objects are of, absent for every package. */
+    packageId: PackageId.exactOptional(),
     /** When the actions lapse. */
     until: Instant.exactOptional(),
     /** How the delegator authenticated when granting them. */
@@ -33,6 +35,14 @@ const authorizationDetail = schema.union([
             type: PackageId,
             /** The permissions given, each as its type and name. */
             actions: schema.array(schema.tuple([AccessName, AccessName])).min(1),
+        })
+        .strict(),
+    narrowing
+        .extend({
+            /** The package of the objects. */
+            type: PackageId,
+            /** Every permission on them. */
+            actions: schema.tuple([schema.literal(WILDCARD)]),
         })
         .strict(),
     narrowing
@@ -89,13 +99,21 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
                     actions: [...actions, [WILDCARD, PRESENT]],
                 });
             }
+            // give everything of a package in a detail of its own
+            else if (!("type" in permission)) {
+                const type = permission.packageId;
+                const key = canonicalize({ ...narrowed, type, every: true });
+                details.set(key, { ...narrowed, type, actions: [WILDCARD] });
+            }
             // add the permission to its package's detail of the same narrowing
             else {
                 const { packageId, type, name } = permission;
                 const key = canonicalize({ ...narrowed, type: packageId });
                 const known = details.get(key);
                 const actions: [string, string][] =
-                    known === undefined || isWildcard(known) ? [] : known.actions;
+                    known === undefined || isWildcard(known) || isPackage(known)
+                        ? []
+                        : known.actions;
                 details.set(key, {
                     ...narrowed,
                     type: packageId,
@@ -117,12 +135,17 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
             ...(rest.until === undefined ? {} : { until: rest.until }),
             ...(rest.assurance === undefined ? {} : { assurance: rest.assurance }),
             ...(rest.where === undefined ? {} : { where: rest.where }),
+            ...(rest.packageId === undefined ? {} : { packageId: rest.packageId }),
             ...(locations === undefined ? {} : { scope: locations[0] }),
             ...(identifier === undefined ? {} : { objectId: identifier }),
         };
 
+        // give everything of a package
+        if (isPackage(detail)) {
+            return [{ ...narrowed, permission: { packageId: detail.type } }];
+        }
         // give every permission under the wildcard
-        if (isWildcard(detail)) {
+        else if (isWildcard(detail)) {
             return [{ ...narrowed, permission: WILDCARD }];
         }
         // give each action on every type
@@ -145,8 +168,21 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
 /** Report whether a detail gives every permission. */
 function isWildcard(
     detail: AuthorizationDetail,
-): detail is Extract<AuthorizationDetail, { readonly actions: [typeof WILDCARD] }> {
-    return detail.actions[0] === WILDCARD;
+): detail is Extract<
+    AuthorizationDetail,
+    { readonly type: typeof WILDCARD; readonly actions: [typeof WILDCARD] }
+> {
+    return detail.type === WILDCARD && detail.actions[0] === WILDCARD;
+}
+
+/** Report whether a detail gives every permission of a package. */
+function isPackage(
+    detail: AuthorizationDetail,
+): detail is Extract<
+    AuthorizationDetail,
+    { readonly type: PackageId; readonly actions: [typeof WILDCARD] }
+> {
+    return detail.type !== WILDCARD && detail.actions[0] === WILDCARD;
 }
 
 /** Report whether a detail gives actions on every type. */

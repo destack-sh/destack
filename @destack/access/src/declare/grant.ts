@@ -1,8 +1,9 @@
 import { Condition, type JsonCondition } from "@destack/db";
+import type { PackageId } from "@destack/package";
 import { canonicalize, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import type { GrantPermission } from "../grant/permission.ts";
-import { PRESENT, Permission, PermissionReference } from "./permission.ts";
+import { PackagePermission, PRESENT, Permission, PermissionReference } from "./permission.ts";
 import { OWN_OBJECT } from "./principal.ts";
 
 /** A scope relative to a delegator's context: its space, account, universe, or a user's home. */
@@ -28,15 +29,22 @@ export const ConditionalPermission = schema
 /** A permission on the objects that meet a condition. */
 export type ConditionalPermission = schema.Infer<typeof ConditionalPermission>;
 
-/** The permissions that a type's PRESENT derives from: its list method's, else its get method's. */
-const PRESENT_SOURCES = ["list", "read"] as const;
+/** The permissions that read a type's objects: its list method's and its get method's. */
+export const READING_PERMISSIONS = ["list", "read"] as const;
 
-/** A permission a set asks for: one type's permission, with or without a condition, or PRESENT. */
-type SetPermission = Permission | ConditionalPermission | typeof PRESENT;
+/** A permission a set requests: one type's, with or without a condition, a package's or PRESENT. */
+type SetPermission = Permission | ConditionalPermission | PackagePermission | typeof PRESENT;
 
 /** The permissions a set asks for in one scope: a list, or the wildcard. */
 const ScopePermissions = schema.union([
-    schema.array(schema.union([Permission, ConditionalPermission, schema.literal(PRESENT)])),
+    schema.array(
+        schema.union([
+            Permission,
+            ConditionalPermission,
+            PackagePermission,
+            schema.literal(PRESENT),
+        ]),
+    ),
     schema.literal(WILDCARD),
 ]);
 /** The permissions a set asks for in one scope. */
@@ -87,10 +95,13 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
 
     /** Read a set's entries of one permission, with every condition, in each scope asking it. */
     only(set: PermissionSet, permission: PermissionReference): PermissionSet {
-        // match an entry of the permission, PRESENT never
-        const key = PermissionReference.key(permission);
+        // match an entry of the permission or of its package, PRESENT never
+        const keys = new Set([
+            PermissionSet.key(permission),
+            PermissionSet.key({ packageId: permission.packageId }),
+        ]);
         const isAsked = (each: SetPermission) =>
-            each !== PRESENT && PermissionReference.key(PermissionSet.permission(each)) === key;
+            each !== PRESENT && keys.has(PermissionSet.key(PermissionSet.permission(each)));
 
         return Object.fromEntries(
             PermissionScope.options.flatMap((scope) => {
@@ -108,14 +119,18 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
         const asked = new Set(entries.map((each) => PermissionSet.key(each)));
 
         return entries.filter((each) => {
-            // pass PRESENT on every type, and every other permission
-            const permission = each === PRESENT ? undefined : PermissionSet.permission(each);
-            if (permission?.name !== PRESENT) {
+            // pass PRESENT on every type
+            if (each === PRESENT) {
                 return true;
             }
+            const permission = PermissionSet.permission(each);
 
-            return !PRESENT_SOURCES.every((name) =>
-                asked.has(PermissionReference.key({ ...permission, name })),
+            return (
+                !("type" in permission) ||
+                permission.name !== PRESENT ||
+                !READING_PERMISSIONS.every((name) =>
+                    asked.has(PermissionReference.key({ ...permission, name })),
+                )
             );
         });
     },
@@ -126,20 +141,38 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
         if (entry === PRESENT) {
             return `${WILDCARD}.${PRESENT}`;
         }
-        const key = PermissionReference.key(PermissionSet.permission(entry));
+        const permission = PermissionSet.permission(entry);
+        const key =
+            "type" in permission
+                ? PermissionReference.key(permission)
+                : `${permission.packageId}.${WILDCARD}`;
 
         return "where" in entry ? `${key} ${canonicalize(entry.where)}` : key;
     },
 
     /** Read a set entry's permission. */
-    permission(entry: Permission | ConditionalPermission): Permission {
+    permission(
+        entry: Permission | ConditionalPermission | PackagePermission,
+    ): Permission | PackagePermission {
         return "where" in entry ? entry.permission : entry;
     },
 
     /** Bind an entry's placeholders to the context. */
     bind(entry: SetPermission, scope: string, context: GrantContext): GrantPermission {
+        // refuse every permission of another package
+        if (
+            entry !== PRESENT &&
+            "packageId" in entry &&
+            !("type" in entry) &&
+            entry.packageId !== context.package
+        ) {
+            throw AccessError.of(
+                "DECLARATION_BROKEN",
+                `permission '${PermissionSet.key(entry)}' is invalid: must be of package '${context.package}'`,
+            );
+        }
         // grant a permission without a condition
-        if (entry === PRESENT || !("where" in entry)) {
+        else if (entry === PRESENT || !("where" in entry)) {
             return { permission: entry, scope };
         }
 
@@ -181,7 +214,7 @@ export interface GrantContext {
     /** The installation the set is granted to. */
     readonly installation: string;
     /** The installation's package. */
-    readonly package: string;
+    readonly package: PackageId;
 }
 
 /** What a space grants an installation at install, as lists. */
@@ -244,7 +277,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
     /** Read what the space approves for a package. */
     approval(declaration: GrantDeclaration, packageId: string): GrantDeclaration {
         // find the permissions on the package's own objects and on what refers to them
-        const isOwn = (each: Permission | ConditionalPermission) =>
+        const isOwn = (each: Permission | ConditionalPermission | PackagePermission) =>
             PermissionSet.permission(each).packageId === packageId ||
             ("where" in each && canonicalize(each.where) === canonicalize(OWN_OBJECT));
 
