@@ -29,6 +29,9 @@ const CREATED = schema.looseObject({ id: schema.string().min(1) });
 /** The action creating the object a transfer goes under. */
 const creation = definePlaceKey({ name: "creation", schema: DeclarationReference });
 
+/** The values an object has where a transfer is dropped, such as a column's status. */
+const initial = definePlaceKey({ name: "values", schema: schema.jsonObject() });
+
 /** The objects and the content an action takes. */
 const transfer = definePlaceKey({ name: "transfer", schema: Transfer });
 
@@ -38,7 +41,7 @@ export const createFrom = defineAction({
     title: t.context("action")`New from…`,
     category: t.context("title")`Edit`,
     icon: "plus",
-    input: { creation, transfer },
+    input: { creation, transfer, values: initial.exactOptional() },
 });
 
 /** Link an object to the objects of a transfer. */
@@ -124,15 +127,19 @@ export function connectTransfer(shell: Pick<Shell, "open">, signal: AbortSignal)
             const action = actions.require(values.creation);
             const call = present(action.call, `the call of action '${action.name}'`);
             const title = values.transfer.objects[0]?.title;
-            const input =
-                call.title === undefined || title === undefined ? {} : { [call.title]: title };
-            const [object] = call.created((await actions.run(action, null, input)) ?? []);
+            const input = {
+                ...action.pick(values.values ?? {}),
+                ...(call.title === undefined || title === undefined ? {} : { [call.title]: title }),
+            };
+            const object = (await actions.create(action, null, input))?.reference;
             if (object === undefined) {
                 return;
             }
 
-            // open the object, then add the transfer, whose failure shows there
-            shell.open(object, "here");
+            // open an object the page does not show, then add the transfer
+            if (values.values === undefined) {
+                shell.open(object, "here");
+            }
             const [field] = call.object.text;
             await add(
                 object,
