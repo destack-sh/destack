@@ -8,14 +8,15 @@ Build a package's views with Solid, reading and changing its space's objects liv
 You declare a view with its routes and state, and the view changes as its objects change.
 
 1. **Views**: declare a view with `defineView`, and the object types it opens.
-2. **Live data**: read objects with `useQuery`, and see every change at once.
-3. **Files**: load photos, code, fonts and texts from the device after the first time.
-4. **Offline**: open Home and every app without a connection.
-5. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
-6. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-7. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
-8. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
-9. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
+2. **Widgets**: declare a widget with `defineWidget`, which people place on a screen.
+3. **Live data**: read objects with `useQuery`, and see every change at once.
+4. **Files**: load photos, code, fonts and texts from the device after the first time.
+5. **Offline**: open Home and every app without a connection.
+6. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
+7. **Actions**: run actions with `handle`, on the objects a part of a page shows.
+8. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
+9. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
+10. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
 
@@ -114,6 +115,47 @@ export type ViewRender =
           readonly pages: () => Promise<Site>;
       };
 ```
+
+### Widgets
+
+`defineWidget` declares a widget, such as the tasks that are due next.
+People place widgets on a screen, move and resize them, and set the properties of each.
+
+```tsx
+import { t } from "@destack/locale";
+import { field } from "@destack/object";
+import type { JSX } from "@destack/view";
+import { defineScreen, defineWidget } from "@destack/view/declare";
+
+/** The tasks that are due next. */
+export const next = defineWidget({
+    name: "next",
+    title: t.context("title")`Up next`,
+    sizes: {
+        smallest: { columns: 3, rows: 3 },
+        default: { columns: 8, rows: 8 },
+        largest: { columns: 12, rows: 24 },
+    },
+    ground: "card",
+    properties: { title: field.boolean().default(true) },
+    component: async () => ({ default: (): JSX.Element => <p>Call the printer</p> }),
+});
+
+/** The first screen, which each person arranges. */
+export const start = defineScreen({
+    name: "start",
+    title: t.context("title")`Home`,
+    widgets: { next: { widget: next } },
+});
+```
+
+`WidgetGrid` in `@destack/ui/widget` draws a screen as wide as the page allows, at the same places on each device.
+
+| Device    | Columns |
+| --------- | ------- |
+| a desktop | 12      |
+| a tablet  | 8       |
+| a phone   | 4       |
 
 ### Live data
 
@@ -1170,6 +1212,11 @@ src/
     │   ├── root.tsx                     the frame, and the queries every route shares
     │   ├── navigation.tsx               the panel at the start: the lists of the view
     │   └── inspector.tsx                the panel at the end: the object the route shows
+    ├── widget/
+    │   ├── widget.ts                    every widget's declaration
+    │   └── next.tsx                     one widget
+    ├── screen/
+    │   └── screen.ts                    every screen's declaration
     ├── project/
     │   └── ...
     └── task/

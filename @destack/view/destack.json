@@ -73,6 +73,9 @@
         "defineComponent": {
             "module": 1
         },
+        "defineWidget": {
+            "module": 1
+        },
         "defineStatus": {
             "module": 1
         }

@@ -1,4 +1,7 @@
 export * from "./view.ts";
+export * from "./lazy.ts";
+export * from "./widget.ts";
+export * from "./screen.ts";
 export * from "./context.ts";
 export * from "./render.ts";
 export * from "./site.ts";
