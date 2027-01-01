@@ -16,6 +16,8 @@ const styles = style.create({
     loader: {
         display: "grid",
         placeItems: "center",
+        // fill a page or a panel, so that the mark stands in the middle
+        flexGrow: 1,
         padding: space[6],
         opacity: 0,
         animationName: appear,
