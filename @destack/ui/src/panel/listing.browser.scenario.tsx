@@ -108,11 +108,14 @@ export const panelCreateLongPress = defineScenario({
     when: [
         { pointerMove: PLUS },
         { pointerDown: {} },
-        { wait: 500, then: [{ names: ITEMS, is: ["New term", "New note", "New article"] }] },
+        {
+            wait: 500,
+            then: [{ names: ITEMS, is: ["New term", "New note", "New article", "New session"] }],
+        },
         {
             pointerUp: {},
             then: [
-                { names: ITEMS, is: ["New term", "New note", "New article"] },
+                { names: ITEMS, is: ["New term", "New note", "New article", "New session"] },
                 { count: { role: "dialog" }, is: 0 },
             ],
         },
@@ -138,7 +141,7 @@ export const panelCreateTouch = defineScenario({
         {
             pointerUp: {},
             then: [
-                { names: ITEMS, is: ["New term", "New note", "New article"] },
+                { names: ITEMS, is: ["New term", "New note", "New article", "New session"] },
                 { count: { role: "dialog" }, is: 0 },
             ],
         },
@@ -156,13 +159,13 @@ export const panelCreateMenu = defineScenario({
         {
             click: PLUS,
             button: "secondary",
-            then: [{ names: ITEMS, is: ["New term", "New note", "New article"] }],
+            then: [{ names: ITEMS, is: ["New term", "New note", "New article", "New session"] }],
         },
         { press: "Escape", then: [{ count: ITEMS, is: 0 }] },
         { focus: PLUS },
         {
             press: "Shift+F10",
-            then: [{ names: ITEMS, is: ["New term", "New note", "New article"] }],
+            then: [{ names: ITEMS, is: ["New term", "New note", "New article", "New session"] }],
         },
     ],
 });
