@@ -81,7 +81,7 @@ const STATES = {
     outdated: {
         planet: "whole",
         title: t.context("title")`New version`,
-        description: t`Reload the page to get it.`,
+        description: t`Reload the page.`,
     },
     unsupported: {
         planet: "whole",

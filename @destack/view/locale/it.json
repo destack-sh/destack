@@ -321,6 +321,11 @@
             "locations": ["src/frame/shell.tsx"],
             "translation": "Invia a…"
         },
+        "32idb3e8eszgy": {
+            "source": "Reload the page.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Ricarica la pagina."
+        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",
@@ -597,11 +602,6 @@
             "context": "title",
             "locations": ["src/setting/display.ts"],
             "translation": "Carattere"
-        },
-        "q5wsp29vslvw": {
-            "source": "Reload the page to get it.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Ricarica la pagina per averla."
         },
         "r1asp2v3zabd": {
             "source": "accessibility",

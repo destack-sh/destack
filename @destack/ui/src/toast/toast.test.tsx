@@ -549,7 +549,7 @@ test("offer a reload once the page ends", () => {
         shown(container),
         read("[data-slot=toast-description]"),
         read("[data-slot=toast] button:not([aria-label])"),
-    ]).toEqual([["default: New version"], "Reload the page to get it.", "Reload"]);
+    ]).toEqual([["default: New version"], "Reload the page.", "Reload"]);
 });
 
 test("list the releases in one toast", () => {

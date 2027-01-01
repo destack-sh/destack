@@ -64,7 +64,7 @@ test("draw each state's text and way out", () => {
         ["Page not foundThe link may be wrong, or the page was deleted.Go to start", "alert", null],
         ["Sign inSign in to see this page.Sign in", "alert", null],
         ["You are signed outSign in to continue.Sign in", "alert", null],
-        ["New versionReload the page to get it.Reload", "alert", null],
+        ["New versionReload the page.Reload", "alert", null],
         ["Starting", "status", "true"],
         ["Not available right nowTry again in a moment.Try again", "alert", null],
         ["Page not foundDeleted, or no longer shared with you.Go to start", "alert", null],
