@@ -1243,9 +1243,9 @@ export class DeviceReplica<
         await database.migrate(replicated, {
             scope,
             isReplica: true,
+            isRetaining: true,
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             reloaded: new Set(reloaded.map((table) => table[TABLE].sqlName)),
-            stay: () => dataflow.Prediction.pendingTables(database),
             local: [...localTables.values()],
         });
     }

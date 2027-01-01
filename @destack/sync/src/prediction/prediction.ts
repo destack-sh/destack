@@ -850,33 +850,6 @@ export class Prediction {
         return changes;
     }
 
-    /** List the SQL table names that queued mutations or a checked-out branch reference. */
-    static async pendingTables(database: DatabaseConnection): Promise<Set<string>> {
-        // declare the prediction tables when this connection has not read applied tables yet
-        if (!database.state.isAppliedRead) {
-            await database.declareApplied([mutation, checkout]);
-        }
-
-        // read every table name from each applied prediction table
-        const pending = new Set<string>();
-        const tables = [mutation, checkout].filter((table) => database.state.isApplied(table));
-        for (const table of tables) {
-            const rows = await database
-                .select({ tables: table.tables })
-                .from(table)
-                .where(isNotNull(table.tables));
-            for (const row of rows) {
-                if (row.tables !== null) {
-                    for (const name of Prediction.#parseTables(row.tables)) {
-                        pending.add(name);
-                    }
-                }
-            }
-        }
-
-        return pending;
-    }
-
     /** Parse stored SQL table names written by this prediction without schema validation. */
     static #parseTables(encoded: string): string[] {
         // verify the array of table names

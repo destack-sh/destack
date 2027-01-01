@@ -53,12 +53,12 @@ export function mergeStates(declarations: readonly (readonly TableState[])[]): M
     return { declared, conflicts };
 }
 
-/** Add the undeclared applied tables and nullable columns to some declared tables. */
+/** Add undeclared applied tables and owned undeclared nullable columns to declared tables. */
 export function retainStates(
     declared: readonly TableState[],
     applied: readonly AppliedState[],
 ): TableState[] {
-    // take the tables the database owns
+    // extend only owned tables with undeclared columns, as replicated tables reload on schema changes
     const owned = applied.filter(({ state }) => state.isReplicated !== true);
     const names = new Set(
         declared.flatMap((state) =>
@@ -104,8 +104,10 @@ export function retainStates(
         };
     });
 
-    // add the undeclared tables
-    const others = owned.map(({ state }) => state).filter((state) => !names.has(state.table.name));
+    // add the undeclared tables, whether owned or replicated
+    const others = applied
+        .map(({ state }) => state)
+        .filter((state) => !names.has(state.table.name));
 
     return [...extended, ...others];
 }
