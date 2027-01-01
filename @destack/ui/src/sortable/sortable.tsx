@@ -17,6 +17,7 @@ import {
     Show,
     untrack,
     useContext,
+    useEnvironment,
     useLocale,
     merge,
 } from "@destack/view";
@@ -40,6 +41,7 @@ import {
     TransitionContext,
     TransitionKey,
 } from "@destack/view/motion";
+import type { Environment } from "@destack/environment";
 import { present } from "@destack/schema";
 import {
     contentOr,
@@ -292,6 +294,8 @@ export class SortableState {
     #element: HTMLElement | undefined;
     /** The region that runs its moves as its own transitions, none to run them itself. */
     readonly #region: Transition | null;
+    /** The page's work, which a move joins until the items show in place. */
+    readonly #scheduler: Environment["scheduler"];
     /** The containers by their ids. */
     readonly #lists = new Map<string, SortableList>();
     /** The bounds of each container's items as the drag lifted, none for a virtual list's. */
@@ -308,6 +312,7 @@ export class SortableState {
         this.manager = manager;
         this.#mounts = new CollectionBuilder();
         this.#region = useContext(TransitionContext);
+        this.#scheduler = useEnvironment().scheduler;
 
         // mark the item a drag lands beside once per target, and again as items mount
         const target = createMemo(() => manager.operation()?.target, {
@@ -360,7 +365,18 @@ export class SortableState {
         // morph each item to where the move puts it, the dragged one from its preview
         const root = present(this.#element, "a sortable's element");
         const items = [...this.#items.values()].flatMap((entry) => entry.element() ?? []);
-        startViewTransition(root, move, items).catch(reportError);
+        const { promise: moved, resolve } = Promise.withResolvers<void>();
+        const change = async (): Promise<void> => {
+            try {
+                await move();
+            } finally {
+                resolve();
+            }
+        };
+        startViewTransition(root, change, items).catch(reportError).finally(resolve);
+
+        // count as work of the page until the move is made
+        this.#scheduler.task(async () => moved).catch(reportError);
     }
 
     /** Attach the sortable's element, which its transitions run in. */
