@@ -67,7 +67,7 @@ export const linkListAddRelation = defineScenario({
         {
             click: {
                 role: "button",
-                name: "Add link",
+                name: "Link",
                 within: { role: "region", name: "Anna" },
             },
         },
@@ -79,7 +79,7 @@ export const linkListAddRelation = defineScenario({
         },
         { click: { role: "menuitemradio", name: "Carol" } },
         {
-            click: { role: "button", name: "Add link", within: { role: "dialog" } },
+            click: { role: "button", name: "Link", within: { role: "dialog" } },
             then: [{ count: { role: "dialog" }, is: 0 }],
         },
     ],

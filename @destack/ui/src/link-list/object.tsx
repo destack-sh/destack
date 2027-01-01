@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { type FieldChoice, link, type ObjectType } from "@destack/object";
+import { type FieldChoice, file, link, type ObjectType } from "@destack/object";
 import { nth } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -37,8 +37,16 @@ export interface ObjectLink {
 export function useObjectLinks(object: Accessor<ObjectReference>): Accessor<readonly ObjectLink[]> {
     // follow the links the object holds and the links leading to it
     const client = useClient({ link });
-    const outgoing = useQuery(() => client.link.findMany({ where: { parent: object() } }));
+    const rows = useQuery(() => client.link.findMany({ where: { parent: object() } }));
     const incoming = useQuery(() => client.link.findMany({ where: { target: object() } }));
+
+    // leave out the files the object's text shows, as its files list them
+    const outgoing = createMemo(() =>
+        rows().filter(
+            ({ kind, target }) =>
+                kind !== "embed" || ObjectReference.parse(target).type !== file.name,
+        ),
+    );
 
     // read the types of the objects holding the links, whose kinds title them
     const holders = createMemo(() => [
