@@ -37,22 +37,18 @@ export class DeviceCatalog {
     readonly #exported = ObjectTypePool.of([]);
     /** Extracted references per object type. */
     readonly #typeReferences = new WeakMap<ObjectType, readonly sync.ObjectTypeReference[]>();
-    /** The relations between the known types. */
-    #graph: RelationGraph;
     /** The device's database. */
     readonly #database: DatabaseConnection;
     /** The device's log. */
     readonly #instruments: TelemetryScope;
 
-    /** Relate a pool's types. */
+    /** Store a pool's types and their database. */
     private constructor(
         pool: ObjectTypePool,
         database: DatabaseConnection,
         instruments: TelemetryScope,
     ) {
-        // relate the known types
         this.pool = pool;
-        this.#graph = new RelationGraph([...pool.objects.values()]);
         this.#database = database;
         this.#instruments = instruments;
     }
@@ -188,16 +184,14 @@ export class DeviceCatalog {
         }
     }
 
-    /** Declare described types, relating them to the known ones. */
+    /** Declare described types. */
     declare(descriptions: readonly ObjectDescription[]): ObjectType[] {
-        // leave the relations as they are without any
+        // leave the pool as it is without any
         if (descriptions.length === 0) {
             return [];
         }
-        const declared = this.pool.declare(descriptions);
-        this.#graph = new RelationGraph([...this.pool.objects.values()]);
 
-        return declared;
+        return this.pool.declare(descriptions);
     }
 
     /** Copy the catalog, to declare types that its database does not have yet. */
@@ -213,7 +207,6 @@ export class DeviceCatalog {
         for (const type of types) {
             this.pool.add(type);
         }
-        this.#graph = new RelationGraph([...this.pool.objects.values()]);
     }
 
     /** List some types with those they refer to and those their rollups read. */
@@ -396,6 +389,7 @@ export class DeviceCatalog {
         const listed = new Map<string, ObjectType>();
         const missing = new Set<string>();
         const pending = [...types];
+        let graph: RelationGraph | undefined;
         for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
             const key = sync.ObjectTypeReference.key(type.typeReference);
             if (listed.has(key)) {
@@ -420,12 +414,16 @@ export class DeviceCatalog {
             }
 
             // take each type its rollups read
-            for (const via of RelationGraph.counted(type)) {
-                const counted = this.#graph.find(type, via)?.object;
-                if (counted === undefined) {
-                    missing.add(`${key}.${via}`);
-                } else {
-                    pending.push(counted);
+            const rollups = RelationGraph.counted(type);
+            if (rollups.length > 0) {
+                graph ??= new RelationGraph([...this.pool.objects.values()]);
+                for (const via of rollups) {
+                    const counted = graph.find(type, via)?.object;
+                    if (counted === undefined) {
+                        missing.add(`${key}.${via}`);
+                    } else {
+                        pending.push(counted);
+                    }
                 }
             }
         }
