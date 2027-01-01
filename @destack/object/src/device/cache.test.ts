@@ -45,7 +45,7 @@ function open() {
         return `${answered.status} ${text}`;
     };
 
-    return { simulation, server, cache, read };
+    return { simulation, server, environment, cache, read };
 }
 
 /** Describe a file by its caching. */
@@ -127,6 +127,33 @@ test("store whole files of a common size", async () => {
         "/refused",
         "/refused",
     ]);
+});
+
+test("keep a loaded file past the limit", async () => {
+    // load a module twice, then a missing one
+    const { server, environment } = open();
+    server.files.set("/module.js", file("code", "immutable"));
+    const cache = new DeviceCache(environment, async () => [`${ORIGIN}/module.js`]);
+    const { signal } = new AbortController();
+    await cache.load(`${ORIGIN}/module.js`, signal);
+    await cache.load(`${ORIGIN}/module.js`, signal);
+    const missing = cache.load(`${ORIGIN}/missing.js`, signal);
+    await expect(missing).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    // store more files than the limit
+    const size = String(2 * 1024 * 1024 * 1024);
+    const headers = { "cache-control": FileResponse.cacheControl("immutable") };
+    const film = new Response("film", { headers: { ...headers, "content-length": size } });
+    await cache.put(new URL("/film?v=one", ORIGIN), film);
+    await cache.trim();
+    const stored = await environment.storage.cache("destack.device");
+    expect({
+        requests: server.requests,
+        stored: (await stored.keys()).map(({ url }) => url),
+    }).toEqual({
+        requests: ["/module.js", "/missing.js"],
+        stored: [`${ORIGIN}/module.js`],
+    });
 });
 
 test("trim files unused the longest", async () => {
