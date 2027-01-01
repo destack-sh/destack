@@ -728,6 +728,83 @@ test("refuse an elevated call without a connection", async () => {
     });
 });
 
+test("leave background calls out of the sync status", async () => {
+    // declare a page that remembers its open tab, on a device whose home is away
+    const simulation = testSimulation();
+    const environment = simulation.environment("device");
+    const page = defineObject(
+        {
+            name: "page",
+            plural: "pages",
+            title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+            scope: space,
+            fields: {
+                owner: field.subject().caller(),
+                title: field.string(),
+                tab: field.string().default("text"),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({
+            create: method.create(),
+            update: method.update({ fields: ["title"] }),
+            select: method.update({ fields: ["tab"], isBackground: true }),
+        }),
+    );
+    const objects = { page };
+    const database = await deviceDatabase(
+        objects,
+        new BrowserSimulation(simulation).environment("b"),
+    );
+    await DeviceReplica.migrate(database, spaceId, objects);
+    const open = async () =>
+        await DeviceReplica.open({
+            environment,
+            database,
+            objects,
+            scope: spaceId,
+            caller: principal.user.reference("universe", Identifier.create("user", environment)),
+            remote: {
+                ...ObjectRemote.unanswered(),
+                push: () =>
+                    Promise.reject(
+                        SyncError.of(
+                            "CONNECTION_UNAVAILABLE",
+                            "connection is unavailable: the home is away",
+                        ),
+                    ),
+            },
+        });
+    const first = await open();
+
+    // count the creation, and the title after a tab
+    const waiting = (client: typeof first) => ObjectSync.waiting(client.$sync.value);
+    const { id } = await first.page.create({ title: "Essay" }).predicted;
+    const created = waiting(first);
+    await first.page.select({ id, tab: "history" }).predicted;
+    const switched = waiting(first);
+    await first.page.update({ id, title: "Draft" }).predicted;
+    const updated = waiting(first);
+    await first.$close();
+
+    // count the same from the stored mutations
+    const second = await open();
+    const tasks = new TaskGroup();
+    onTestFinished(async () => {
+        await tasks.close();
+        await second.$close();
+    });
+    tasks.run((signal) => second.$push(signal));
+    await expect.poll(() => waiting(second)).toBe(updated);
+    const { pending } = await second.$prediction.inspect(database);
+    expect({ created, switched, updated, stored: pending.length }).toEqual({
+        created: 1,
+        switched: 1,
+        updated: 2,
+        stored: 3,
+    });
+});
+
 test("show a party the rows its device has before their home answers", async () => {
     // list the notebooks with one through a party
     const { party, query } = await openParty();

@@ -240,6 +240,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly isDestructive?: boolean;
     /** Whether it takes its objects out of view, its kind's by default. */
     readonly isRemoval?: boolean;
+    /** Whether a page calls the method by itself, such as for open tabs. */
+    readonly isBackground?: boolean;
     /** The permission the caller needs on the target. */
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */

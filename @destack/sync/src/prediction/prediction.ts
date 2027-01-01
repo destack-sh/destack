@@ -41,7 +41,7 @@ interface ChangeRecord {
 
 /** Lifecycle event emitted by a prediction for its outbox. */
 export type PredictionEvent =
-    | { readonly kind: "added"; readonly id: string }
+    | { readonly kind: "added"; readonly id: string; readonly calls: readonly Call[] }
     | { readonly kind: "acknowledged"; readonly id: string }
     | { readonly kind: "settled"; readonly ids: readonly string[] }
     | { readonly kind: "evicted" };
@@ -281,7 +281,7 @@ export class Prediction {
                     const composed = present(latest, "the mutation a prediction composes into");
                     await this.#compose(transaction, composed.id, recorded.calls, recorded.changes);
 
-                    return { id: composed.id, result };
+                    return { id: composed.id, calls: recorded.calls, result };
                 }
 
                 // queue it as a new mutation with its diff, then re-apply any reverted branch layers on top
@@ -295,7 +295,7 @@ export class Prediction {
                 });
                 await this.#apply(transaction, stack.slice(index), recorded.after);
 
-                return { id, result };
+                return { id, calls: recorded.calls, result };
             },
             { constraints: "deferred" },
         );
@@ -306,7 +306,7 @@ export class Prediction {
         this.#queueVersion += 1;
         this.#changed.notify();
         if (added.id === id) {
-            this.#onEvent?.({ kind: "added", id: added.id });
+            this.#onEvent?.({ kind: "added", id, calls: added.calls });
         }
 
         return added;
@@ -331,7 +331,7 @@ export class Prediction {
             transaction: DatabaseConnection,
             latest: Mutation | undefined,
         ) => Promise<Predicted<Result>>,
-    ): Promise<{ readonly id: string; readonly result: Result }> {
+    ): Promise<{ readonly id: string; readonly calls: readonly Call[]; readonly result: Result }> {
         // read the highest-positioned mutation for both composition and next-position allocation
         const [top] = await transaction
             .select({
@@ -372,7 +372,7 @@ export class Prediction {
             const composed = present(latest, "the mutation a prediction composes into");
             await this.#compose(transaction, composed.id, recorded.calls, recorded.changes);
 
-            return { id: composed.id, result };
+            return { id: composed.id, calls: recorded.calls, result };
         }
 
         // queue it as a new mutation with its predicted diff in one insert
@@ -386,7 +386,7 @@ export class Prediction {
             tables: this.#tableNames(recorded.calls, recorded.changes),
         });
 
-        return { id, result };
+        return { id, calls: recorded.calls, result };
     }
 
     /** Show a branch over the main line, or only the main line. */

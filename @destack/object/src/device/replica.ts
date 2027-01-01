@@ -2874,7 +2874,8 @@ export class DeviceReplica<
     /** Read the store's sync: its connection and the changes it pulls and pushes. */
     #readSync(): ObjectSync {
         // read the failing push, and the failing pulls of each scope
-        const { id, waiting, failing: pushing } = this.#outbox;
+        const { id, failing: pushing } = this.#outbox;
+        const unsaved = this.#outbox.unsaved();
         const failing = pushing.value;
         const pulls = Map.groupBy(
             this.$store.sink.failing.value.values(),
@@ -2891,7 +2892,7 @@ export class DeviceReplica<
             connection: this.#connections.connection.value,
             pull: { failing: Object.fromEntries(pulling) },
             push: {
-                waiting: waiting.value === 0 ? {} : { [id]: waiting.value },
+                waiting: unsaved === 0 ? {} : { [id]: unsaved },
                 refusals: this.#outbox.refusals.value.map((refusal) => this.#title(refusal)),
                 failing: failing === null ? null : this.#title(failing),
             },
