@@ -60,6 +60,8 @@ export type CropPosition =
 
 /** How a cropper crops, and what it tells its owner. */
 export interface CropperOptions {
+    /** What it crops: an image, or whatever the page shows behind its view, an image by default. */
+    readonly target?: "image" | "view";
     /** The part of the image, as it stands turned and mirrored, the most of it by default. */
     readonly value?: CropArea | undefined;
     /** The part at first while uncontrolled, the most of the image by default. */
@@ -167,7 +169,12 @@ export class CropperState {
         const [view, setView] = createSignal<CropSize>({ width: 0, height: 0 }, owned);
         const [isMoving, setMoving] = createSignal(false, owned);
         this.options = options;
-        this.image = image;
+        this.image = () => {
+            // take the view as the image of itself once it has a size
+            const shown = view();
+
+            return options.target !== "view" ? image() : shown.width > 0 ? shown : undefined;
+        };
         this.rotation = rotation;
         this.mirror = mirror;
         this.view = view;
@@ -238,6 +245,11 @@ export class CropperState {
 
     /** Read the pixels of the screen one of the image takes. */
     scale(): number {
+        // leave what the page shows as large as it is
+        if (this.options.target === "view") {
+            return 1;
+        }
+
         // fit the part in the frame that stays, or the whole image in the view
         const { width, height } = this.turned();
         const view = this.view();
@@ -292,6 +304,25 @@ export class CropperState {
     /** Move the part by pixels of the image. */
     moveBy(x: number, y: number, from: CropArea = this.area()): void {
         this.#set({ ...from, x: from.x + x, y: from.y + y });
+    }
+
+    /** Take the part between two points of the image, none below the least size. */
+    span(
+        from: { readonly x: number; readonly y: number },
+        to: { readonly x: number; readonly y: number },
+    ): void {
+        // read each side within the image
+        const { minWidth = LEAST, minHeight = LEAST } = this.options;
+        const { width: widest, height: tallest } = this.turned();
+        const x = within(Math.min(from.x, to.x), 0, widest);
+        const y = within(Math.min(from.y, to.y), 0, tallest);
+        const width = within(Math.max(from.x, to.x), 0, widest) - x;
+        const height = within(Math.max(from.y, to.y), 0, tallest) - y;
+
+        // leave a part too small to see
+        if (width >= minWidth && height >= minHeight) {
+            this.#set({ x, y, width, height });
+        }
     }
 
     /** Zoom the part about a point of the image, its middle by default. */

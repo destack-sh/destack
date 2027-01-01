@@ -85,6 +85,16 @@ const styles = style.create({
         direction: "ltr",
         opacity: { default: 1, ":is([data-disabled])": 0.5 },
     },
+    // cover what the page shows, where a press starts another part
+    screen: {
+        position: "absolute",
+        inset: 0,
+        width: "auto",
+        aspectRatio: "auto",
+        borderRadius: 0,
+        backgroundColor: "transparent",
+        cursor: "crosshair",
+    },
     grab: {
         cursor: {
             default: "grab",
@@ -198,6 +208,7 @@ export function Cropper(properties: CropperProperties): JSX.Element {
     const state = new CropperState(properties);
     const rest = omit(
         properties,
+        "target",
         "value",
         "defaultValue",
         "onValueChange",
@@ -262,7 +273,11 @@ export function CropperViewport(properties: CropperElementProperties): JSX.Eleme
         "div",
         "cropper-viewport",
         properties,
-        () => [styles.viewport, state.options.fixedCropArea === true && styles.grab],
+        () => [
+            styles.viewport,
+            state.options.fixedCropArea === true && styles.grab,
+            state.options.target === "view" && styles.screen,
+        ],
         {
             ref: (created: HTMLElement) => (element = created),
             get "data-dragging"() {
@@ -275,6 +290,14 @@ export function CropperViewport(properties: CropperElementProperties): JSX.Eleme
                 // move the image below a frame that stays, by one finger or two
                 if (state.options.fixedCropArea === true) {
                     pan(event, state);
+                }
+                // take another part by a drag beside the frame
+                else if (state.options.target === "view" && !event.defaultPrevented) {
+                    const box = event.currentTarget.getBoundingClientRect();
+                    const from = { x: event.clientX - box.left, y: event.clientY - box.top };
+                    drag(event, state, (x, y) =>
+                        state.span(from, { x: from.x + x, y: from.y + y }),
+                    );
                 }
             },
         },
