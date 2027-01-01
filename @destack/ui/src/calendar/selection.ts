@@ -68,10 +68,10 @@ export function stateOf(
         return PlainDate.equals(value, day) ? "selected" : "none";
     }
 
-    // the ends and the middle of a range
+    // the one day, the ends and the middle of a range
     const end = value.to ?? value.from;
     if (PlainDate.equals(day, value.from)) {
-        return "start";
+        return PlainDate.equals(day, end) ? "selected" : "start";
     } else if (PlainDate.equals(day, end)) {
         return "end";
     } else {

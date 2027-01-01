@@ -109,9 +109,9 @@ test("select a range", () => {
         selected(container),
         changes.map((range) => `${range.from}..${range.to === undefined ? "" : range.to}`),
     ]).toEqual([
-        ["2026-10-05 start"],
+        ["2026-10-05 selected"],
         ["2026-10-05 start", "2026-10-06 middle", "2026-10-07 middle", "2026-10-08 end"],
-        ["2026-10-03 start"],
+        ["2026-10-03 selected"],
         ["2026-10-05..", "2026-10-05..2026-10-08", "2026-10-03.."],
     ]);
 });

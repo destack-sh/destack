@@ -151,9 +151,10 @@ const styles = style.create({
         fontWeight: weight.regular,
         fontVariantNumeric: "tabular-nums",
     },
-    // keep a day that stands alone square in a wider column
+    // round a day that stands alone
     alone: (day: string) => ({
         maxWidth: day,
+        borderRadius: radius.full,
         marginInline: "auto",
     }),
     dayHeight: (day: string) => ({ height: day }),
@@ -175,8 +176,21 @@ const styles = style.create({
         color: color.mutedForeground,
         opacity: 0.6,
     },
+    // round the outer corners of a range
+    start: {
+        borderStartStartRadius: radius.full,
+        borderEndStartRadius: radius.full,
+        borderStartEndRadius: 0,
+        borderEndEndRadius: 0,
+    },
     middle: {
         borderRadius: 0,
+    },
+    end: {
+        borderStartStartRadius: 0,
+        borderEndStartRadius: 0,
+        borderStartEndRadius: radius.full,
+        borderEndEndRadius: radius.full,
     },
 });
 
@@ -981,7 +995,9 @@ function CalendarCell(properties: {
                     isOutside() && styles.outside,
                     properties.isToday && styles.today,
                     isSolid() && state.checked,
+                    properties.state === "start" && styles.start,
                     isMiddle() && [state.selected, styles.middle],
+                    properties.state === "end" && styles.end,
                 ]}
             >
                 {locale().plainDate(properties.day, { day: "numeric" })}
