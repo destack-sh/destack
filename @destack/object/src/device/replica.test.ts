@@ -7864,3 +7864,100 @@ test("coalesce six concurrent ChannelReplica.$declare calls into one remote decl
         hasEdit: true,
     });
 });
+
+test("skip follower writes on warm open", async () => {
+    // open a device replica once so its access follower is stored
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { note };
+    const memory = await WasmClient.memory(environment);
+    const first = await DeviceReplica.open({
+        database: connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+            name: "notes",
+            environment,
+        }),
+        objects,
+        scope: spaceId,
+        caller,
+        remote: connection(alice).at(spaceId),
+        environment,
+    });
+    await first.$close();
+
+    // reopen on the same database and verify no log writes occur
+    const database = connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+        name: "notes",
+        environment,
+    });
+    const before = await database.log.position();
+    const second = await DeviceReplica.open({
+        database,
+        objects,
+        scope: spaceId,
+        caller,
+        remote: connection(alice).at(spaceId),
+        environment,
+    });
+    onTestFinished(() => second.$close());
+    const after = await database.log.position();
+
+    expect({
+        sequenceDelta: after.sequence - before.sequence,
+        followers: (await second.$store.followers()).map(({ follower, expiresAt }) => ({
+            follower,
+            expiresAt,
+        })),
+    }).toEqual({
+        sequenceDelta: 0,
+        followers: [{ follower: "access", expiresAt: null }],
+    });
+});
+
+test("leave access follower intact when one of two open clients closes", async () => {
+    // open two device replicas over the same database
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { note };
+    const memory = await WasmClient.memory(environment);
+    const first = await DeviceReplica.open({
+        database: connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+            name: "notes",
+            environment,
+        }),
+        objects,
+        scope: spaceId,
+        caller,
+        remote: connection(alice).at(spaceId),
+        environment,
+    });
+    const second = await DeviceReplica.open({
+        database: connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+            name: "notes",
+            environment,
+        }),
+        objects,
+        scope: spaceId,
+        caller,
+        remote: connection(alice).at(spaceId),
+        environment,
+    });
+    onTestFinished(() => second.$close());
+
+    // close the first client and verify the shared access follower stays open
+    await first.$close();
+
+    expect(
+        (await second.$store.followers()).map(({ follower, expiresAt }) => ({
+            follower,
+            expiresAt,
+        })),
+    ).toEqual([{ follower: "access", expiresAt: null }]);
+});

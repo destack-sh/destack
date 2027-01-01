@@ -154,11 +154,14 @@ import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/col
 /** The hexadecimal digest digits identifying a query: 64 bits, safe among a client's queries. */
 const QUERY_NAME_LENGTH = 16;
 
-/** The prefix of the followers of a client's access rows and of each of its live queries. */
+/** The prefix of the followers of each of a client's live queries. */
 const CLIENT_FOLLOWER = "client:";
 
 /** The follower of the shapes that earlier clients left open. */
 const LEFT_FOLLOWER = `${CLIENT_FOLLOWER}left`;
+
+/** The stable follower of a scope's access rows across reloads. */
+const ACCESS_FOLLOWER = "access";
 
 /** The origin of a device's local objects, which no publication replicates to it. */
 const LOCAL_ORIGIN = "local";
@@ -1154,9 +1157,8 @@ export class DeviceReplica<
             this.#accessFollower === undefined &&
             this.$objects.value.some((type) => type.storage !== "local")
         ) {
-            const follower = `${CLIENT_FOLLOWER}${RequestId.create(this.$environment)}`;
-            await this.$store.follow(follower, [{ scope: this.$scope, queries: [] }]);
-            this.#accessFollower = follower;
+            await this.$store.follow(ACCESS_FOLLOWER, [{ scope: this.$scope, queries: [] }]);
+            this.#accessFollower = ACCESS_FOLLOWER;
         }
     }
 

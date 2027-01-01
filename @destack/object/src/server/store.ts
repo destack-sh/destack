@@ -2553,18 +2553,46 @@ export class ObjectStore {
                             latest.set(key, row);
                         }
                     }
-                    const grouped = new Map<number | null, Select<typeof shapeFollower>[]>();
-                    for (const row of latest.values()) {
-                        const group = grouped.get(row.expiresAt);
-                        if (group === undefined) {
-                            grouped.set(row.expiresAt, [row]);
-                        } else {
-                            group.push(row);
-                        }
-                    }
 
-                    // write every expiry group in one database transaction
+                    // write every changed expiry group in one database transaction, skipping unchanged open rows
+                    const openFollowers = [
+                        ...new Set(
+                            [...latest.values()]
+                                .filter((row) => row.expiresAt === null)
+                                .map((row) => row.follower),
+                        ),
+                    ];
                     await this.database.transaction(async (transaction) => {
+                        // read existing open rows inside the transaction so concurrent drops are never missed
+                        const existing =
+                            openFollowers.length === 0
+                                ? []
+                                : await transaction
+                                      .snapshot()
+                                      .read(shapeFollower)
+                                      .findMany({ where: { follower: { in: openFollowers } } });
+                        const current = new Set(
+                            existing
+                                .filter((row) => row.expiresAt === null)
+                                .map(
+                                    (row) =>
+                                        `${row.scope}\0${row.queries}\0${row.subject}\0${row.follower}`,
+                                ),
+                        );
+
+                        // group changed rows by expiry and upsert them together
+                        const grouped = new Map<number | null, Select<typeof shapeFollower>[]>();
+                        for (const [key, row] of latest) {
+                            if (row.expiresAt === null && current.has(key)) {
+                                continue;
+                            }
+                            const group = grouped.get(row.expiresAt);
+                            if (group === undefined) {
+                                grouped.set(row.expiresAt, [row]);
+                            } else {
+                                group.push(row);
+                            }
+                        }
                         for (const [expiresAt, values] of grouped) {
                             await transaction
                                 .insert(shapeFollower)
