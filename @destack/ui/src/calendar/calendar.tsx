@@ -139,8 +139,10 @@ const styles = style.create({
     cell: {
         textAlign: "center",
     },
+    // tint today, which a chosen day fills
     today: {
-        color: swatch.accentText,
+        backgroundColor: swatch.accentTint,
+        color: swatch.accentTintText,
         fontWeight: weight.semibold,
     },
     day: {
@@ -152,6 +154,7 @@ const styles = style.create({
     // keep a day that stands alone square in a wider column
     alone: (day: string) => ({
         maxWidth: day,
+        borderRadius: radius.full,
         marginInline: "auto",
     }),
     dayHeight: (day: string) => ({ height: day }),
