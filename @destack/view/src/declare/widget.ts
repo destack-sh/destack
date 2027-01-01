@@ -52,6 +52,8 @@ export interface WidgetDefinition<Fields extends ComponentFields = ComponentFiel
     readonly properties: Fields;
     /** Load the module whose default export sets up the hidden properties, none by default. */
     readonly settings?: () => Promise<{ readonly default: Component<WidgetSettingsProperties> }>;
+    /** Load the module whose default export lists what a person adds, by default the widget. */
+    readonly gallery?: () => Promise<{ readonly default: Component }>;
     /** Load the module whose default export draws the widget. */
     readonly component: () => Promise<{ readonly default: Component<DeclaredProperties<Fields>> }>;
 }
@@ -74,6 +76,8 @@ export class Widget implements Declaration {
     readonly actions: ReadonlyMap<string, Action>;
     /** The component that sets up the hidden properties, undefined for none. */
     readonly settings: LazyComponent<WidgetSettingsProperties> | undefined;
+    /** The component that lists what a person adds, undefined for the widget alone. */
+    readonly gallery: LazyComponent | undefined;
     /** The component, loaded at the first draw. */
     readonly component: LazyComponent<DeclaredProperties<ComponentFields>>;
 
@@ -88,6 +92,8 @@ export class Widget implements Declaration {
         this.properties = definition.properties;
         this.settings =
             definition.settings === undefined ? undefined : lazyModule(definition.settings);
+        this.gallery =
+            definition.gallery === undefined ? undefined : lazyModule(definition.gallery);
         this.component = lazyModule(definition.component);
 
         // turn a boolean property on or off, and pick the value of any other
