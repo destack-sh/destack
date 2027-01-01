@@ -1,9 +1,11 @@
 import { t } from "@destack/locale";
+import type { Transfer } from "@destack/object";
 import { Submission } from "@destack/object/client";
-import { schema, Uuid } from "@destack/schema";
+import { present, schema, Uuid } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
+    createContext,
     createEffect,
     createSignal,
     flush,
@@ -12,10 +14,12 @@ import {
     Show,
     untrack,
     useActions,
+    useContext,
     useEnvironment,
     useLocale,
 } from "@destack/view";
 import { redo, undo } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { FileDialog } from "@destack/view/primitives/dialog";
 import { ActionButton, MenuAction } from "../action/index.ts";
@@ -23,6 +27,7 @@ import { Button } from "../button/index.ts";
 import {
     Canvas,
     CanvasChange,
+    type CanvasClip,
     CanvasColor,
     CanvasFooter,
     CanvasMenu,
@@ -36,6 +41,7 @@ import {
     CanvasViewport,
     useCanvas,
 } from "../canvas/index.ts";
+import { CANVAS_MEDIA_TYPE } from "../canvas/shape.ts";
 import { useOverflow } from "../overflow/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { AnnotationArea, AnnotationFrame } from "./area.tsx";
@@ -76,6 +82,25 @@ export type Annotation = schema.Infer<typeof Annotation>;
 /** A screen with nothing drawn. */
 const BLANK: Annotation = { shapes: [], area: null };
 
+/** The media type of a picture of the screen. */
+const PICTURE_TYPE = "image/png";
+
+/** The drawing around the owner's tools. */
+export interface OverlayValue {
+    /** Whether nothing is drawn. */
+    readonly isBlank: () => boolean;
+    /** Create a transfer of the drawing over a picture of the screen. */
+    readonly transfer: () => Promise<Transfer>;
+}
+
+/** The drawing around the owner's tools. */
+const OverlayContext = createContext<OverlayValue>();
+
+/** Read the drawing around the owner's tools. */
+export function useOverlay(): OverlayValue {
+    return useContext(OverlayContext);
+}
+
 /** The styles of a drawing. */
 const styles = style.create({
     screen: { position: "absolute", inset: 0 },
@@ -96,6 +121,8 @@ export interface CanvasOverlayProperties {
     readonly onPassingChange: (isPassing: boolean) => void;
     /** Close the drawing. */
     readonly onClose: () => void;
+    /** The owner's tools, beside the pictures. */
+    readonly children?: JSX.Element;
 }
 
 /** Render a clear layer to draw on over the page, whose drawing the owner stores. */
@@ -144,6 +171,7 @@ export function CanvasOverlay(properties: CanvasOverlayProperties): JSX.Element 
                 capture={properties.capture}
                 step={step()}
                 count={steps().length}
+                shapes={annotation().shapes}
                 isBlank={annotation().shapes.length === 0 && annotation().area === null}
                 area={annotation().area}
                 onAreaChange={(area) => add({ ...untrack(annotation), area })}
@@ -154,7 +182,9 @@ export function CanvasOverlay(properties: CanvasOverlayProperties): JSX.Element 
                 onClear={() => add(BLANK)}
                 onPassingChange={(isPassing) => properties.onPassingChange(isPassing)}
                 onClose={() => properties.onClose()}
-            />
+            >
+                {properties.children}
+            </OverlayTools>
         </Canvas>
     );
 }
@@ -166,6 +196,8 @@ function OverlayTools(
         readonly step: number;
         /** How many steps there are. */
         readonly count: number;
+        /** The shapes of the drawing. */
+        readonly shapes: readonly CanvasShape[];
         /** The part of the screen a picture shows, null for the whole. */
         readonly area: AnnotationArea | null;
         /** Change that part. */
@@ -257,6 +289,43 @@ function OverlayTools(
         } finally {
             setHidden(false);
         }
+    };
+
+    // take a picture, none where the device turns out to take none
+    const pictureMaybe = async (view: HTMLElement): Promise<Blob | undefined> => {
+        try {
+            return await picture(view);
+        } catch (error) {
+            if (ViewError.is(error, "SCREEN_UNSUPPORTED")) {
+                return undefined;
+            }
+            throw error;
+        }
+    };
+
+    // give the shapes over the picture, and the picture alone
+    const transfer = async (): Promise<Transfer> => {
+        // give the shapes alone on a device without pictures
+        const view = present(element?.closest<HTMLElement>("[data-slot=canvas]"), "the drawing");
+        const shapes = untrack(() => properties.shapes);
+        const taken = untrack(isCapturable) ? await pictureMaybe(view) : undefined;
+        if (taken === undefined) {
+            return {
+                objects: [],
+                content: { [CANVAS_MEDIA_TYPE]: JSON.stringify({ shapes }) },
+            };
+        }
+
+        // place the picture under the shapes
+        const { width, height } = view.getBoundingClientRect();
+        const area = untrack(shownArea) ?? { x: 0, y: 0, width, height };
+        const content = new Uint8Array(await taken.arrayBuffer()).toBase64();
+        const clip: CanvasClip = { shapes, picture: { content, ...area } };
+
+        return {
+            objects: [],
+            content: { [CANVAS_MEDIA_TYPE]: JSON.stringify(clip), [PICTURE_TYPE]: content },
+        };
     };
 
     // return to the drawing with the area as it is
@@ -462,6 +531,11 @@ function OverlayTools(
                                 <OverlayButton action={copyPicture} />
                                 <OverlayButton action={savePicture} />
                             </Show>
+                            <OverlayContext
+                                value={{ isBlank: () => properties.shapes.length === 0, transfer }}
+                            >
+                                {properties.children}
+                            </OverlayContext>
                             <CanvasMenu>
                                 <MenuAction action={redo} />
                                 <MenuAction action={hideTools} />

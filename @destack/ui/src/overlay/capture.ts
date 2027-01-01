@@ -13,11 +13,7 @@ export function isScreenCapturable(): boolean {
 export async function captureScreen(area?: AnnotationArea): Promise<Blob> {
     // open the browser's question which screen to share
     const stream = await navigator.mediaDevices.getDisplayMedia(OWN_TAB).catch((error: unknown) => {
-        throw error instanceof DOMException && error.name === "NotAllowedError"
-            ? ViewError.of("SCREEN_DENIED", "screen is forbidden: the browser cannot share it", {
-                  cause: error,
-              })
-            : error;
+        throw refusalOf(error);
     });
     try {
         // refuse an area of a screen or window, where the page may stand anywhere
@@ -69,5 +65,22 @@ export async function captureScreen(area?: AnnotationArea): Promise<Blob> {
         for (const track of stream.getTracks()) {
             track.stop();
         }
+    }
+}
+
+/** Read why the browser shares no screen: the person refuses, or the device cannot. */
+function refusalOf(error: unknown): unknown {
+    const name = error instanceof DOMException ? error.name : undefined;
+    const options = { cause: error };
+    if (name === "NotAllowedError") {
+        const message = "screen is forbidden: the browser cannot share it";
+
+        return ViewError.of("SCREEN_DENIED", message, options);
+    } else if (name === "NotSupportedError") {
+        const message = "screen is not supported: the browser takes no pictures";
+
+        return ViewError.of("SCREEN_UNSUPPORTED", message, options);
+    } else {
+        return error;
     }
 }
