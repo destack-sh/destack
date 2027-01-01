@@ -114,7 +114,11 @@ test("ask for an object one cannot see, and get it from the inbox", async () => 
             where: { parent: { id: plan.id }, kind: "grant" },
         });
     expect(grants.map((row) => row.share)).toEqual([
-        { subject: fixture.subject("bob"), before: null, after: Role.VIEWER.id },
+        {
+            subject: fixture.subject("bob"),
+            before: null,
+            after: { id: Role.VIEWER.id, name: "Viewer" },
+        },
     ]);
 
     // ask again once the share is gone
