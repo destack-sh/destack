@@ -5,6 +5,7 @@ import { color, stroke } from "@destack/theme/tokens.stylex";
 import { palette } from "../../palette.stylex";
 import { chrome } from "./chrome.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
+import { safeArea } from "@destack/ui/shell.stylex";
 
 /** The chrome of a drawn window: its frame, a browser's tabs and address, and its page. */
 export const browserStyles = style.create({
@@ -149,6 +150,11 @@ export const browserStyles = style.create({
     },
     // measure the space inside as its size container
     viewport: {
+        // leave the room of the real screen's notch to the page around
+        [safeArea.top]: "0px",
+        [safeArea.right]: "0px",
+        [safeArea.bottom]: "0px",
+        [safeArea.left]: "0px",
         gridColumn: "1 / -1",
         gridRow: "2",
         containerType: "size",

@@ -1,6 +1,7 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, shadow } from "@destack/theme/tokens.stylex";
+import { safeArea } from "@destack/ui/shell.stylex";
 import {
     createEffect,
     createMemo,
@@ -188,6 +189,11 @@ const styles = style.create({
         gridTemplateRows: `${String(status)}px minmax(0, 1fr) ${String(INDICATOR)}px`,
     }),
     app: {
+        // leave the room of the real screen's notch to the page around
+        [safeArea.top]: "0px",
+        [safeArea.right]: "0px",
+        [safeArea.bottom]: "0px",
+        [safeArea.left]: "0px",
         containerType: "size",
         minBlockSize: 0,
         overflow: "clip",
