@@ -33,6 +33,7 @@ import {
     ObjectChipPreview,
     ObjectChipTitle,
     ObjectChipAvatar,
+    ObjectChipIcon,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -378,12 +379,12 @@ function draw(
             </span>
         );
     }
-    // show another object or a principal as its chip, with its avatar
+    // show another object by its icon, a principal by its avatar
     else if (type.kind === "object" || type.kind === "person") {
         return (
             <ObjectChip reference={ValueType.reference(type, value)}>
                 <ObjectChipTrigger variant="plain">
-                    <ObjectChipAvatar />
+                    {type.kind === "person" ? <ObjectChipAvatar /> : <ObjectChipIcon />}
                     <ObjectChipTitle />
                 </ObjectChipTrigger>
                 <ObjectChipPreview />
