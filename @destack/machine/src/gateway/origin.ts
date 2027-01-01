@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
+import { Catalog, Locale, type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, Sandbox, SessionToken } from "@destack/package";
 import { FileResponse, type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
@@ -62,6 +62,8 @@ import { BuildBundle } from "@destack/build/bundle";
 import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/client";
 import {
     CatalogSet,
+    type DevicePage,
+    type DevicePageSet,
     BUILD_PARAMETER,
     CONFIRMATION_PARAMETER,
     EmbeddedMount,
@@ -285,6 +287,10 @@ export class Origin {
                 url.pathname.startsWith(`${OriginPath.session}/`)
             ) {
                 return await this.#client(request, url, page);
+            }
+            // describe the pages for offline use
+            else if (url.pathname === OriginPath.page) {
+                return await this.#pages(url, page);
             }
             // stream a reload once the origin serves another build than the page's
             else if (url.pathname === OriginPath.reload) {
@@ -885,22 +891,16 @@ export class Origin {
         if (link !== current || target.trust === "untrusted") {
             return "blocked";
         }
-        const snapshot = this.#space.database.snapshot();
-        const space = await accountObject.Space.read(snapshot, this.#space.id);
-        const owner = await accountObject.Account.of(snapshot, space.scope);
-        const language = await this.#profile(schema.identifier("user").parse(visitor.subject.id));
 
-        return await this.#resolveMountHead(target, resource, visitor, language, space, owner);
+        return await this.#resolveMountHead(target, resource, await this.#visit(visitor));
     }
 
     /** Preload a trusted child view's mount head for Home's initial route. */
     async #embedMount(
         url: URL,
         page: Page,
-        visitor: Extract<Page["visitor"], { readonly kind: "person" }>,
-        language: { readonly locale: string; readonly timeZone: string },
-        space: { readonly name: string; readonly scope: Identifier<"account"> },
-        owner: { readonly handle: string },
+        visitor: VisitorPerson,
+        visit: Visit,
     ): Promise<EmbeddedMount | undefined> {
         // determine the target installation and path from Home's URL
         const segments = url.pathname.split("/").filter((part) => part.length > 0);
@@ -930,7 +930,7 @@ export class Origin {
         const siblingOrigin = InstallationOrigin.sibling(url, targetName);
         const targetUrl = new URL(targetPath, siblingOrigin);
         const view = {
-            space: SpaceAddress.of({ space: space.name, handle: owner.handle }),
+            space: SpaceAddress.of({ space: visit.space.name, handle: visit.owner.handle }),
             installation: targetName,
             path: `${targetUrl.pathname}${targetUrl.search}`,
         };
@@ -952,7 +952,7 @@ export class Origin {
         }
         const [session, head] = await Promise.all([
             this.#sign(claims),
-            this.#resolveMountHead(target, targetUrl, visitor, language, space, owner),
+            this.#resolveMountHead(target, targetUrl, visit),
         ]);
         if (head === undefined) {
             return undefined;
@@ -965,60 +965,109 @@ export class Origin {
     async #resolveMountHead(
         target: Installation,
         targetUrl: URL,
-        visitor: Extract<Page["visitor"], { readonly kind: "person" }>,
-        language: { readonly locale: string; readonly timeZone: string },
-        space: { readonly name: string; readonly scope: Identifier<"account"> },
-        owner: { readonly handle: string },
+        visit: Visit,
     ): Promise<PageHead | undefined> {
-        // load the target installation's manifest and match its client view
-        const { image, reader } = await this.#image(target);
-        const views = ViewDescription.list(reader.manifest);
-        const read = ViewDescription.read(views, targetUrl.pathname);
-        const main = ViewDescription.main(views);
-        const mainView = main === undefined ? undefined : views[main];
-        const isMain = mainView !== undefined && ViewDescription.shows(mainView, read.path);
-        const name = read.view ?? (isMain ? main : undefined);
+        // match the target's client view
+        const { reader: build } = await this.#image(target);
+        const views = ViewDescription.list(build.manifest);
+        const name = ViewDescription.find(views, targetUrl.pathname);
         const shown = name === undefined ? undefined : views[name];
-        if (name === undefined || shown === undefined || shown.render.mode !== "client") {
+
+        return name === undefined || shown === undefined
+            ? undefined
+            : await this.#mountHead(target, name, shown, targetUrl, visit);
+    }
+
+    /** Build the head of a view that Home mounts from an origin, absent for a static view. */
+    async #mountHead(
+        found: Installation,
+        name: string,
+        view: ViewDescription,
+        origin: URL,
+        visit: Visit,
+    ): Promise<PageHead | undefined> {
+        // read what the view's module starts
+        if (view.render.mode !== "client") {
             return undefined;
         }
-        const base = "";
-        const [catalogs, entryHead, mounted] = await Promise.all([
-            this.#views
-                .catalogs(image, shown.entrypoint)
-                .then((files) => CatalogSet.group(files, this.#space.machine.environment.crypto)),
-            this.#views.head(image, shown.entrypoint, base, "static"),
-            this.#views.head(image, shown.render.module, base, "start"),
+        const { image } = await this.#image(found);
+        const [files, entry, mounted] = await Promise.all([
+            this.#views.catalogs(image, view.entrypoint),
+            this.#views.head(image, view.entrypoint, "", "static"),
+            this.#views.head(image, view.render.module, "", "start"),
         ]);
-        const context: ViewContext = {
-            installation: { id: target.id, name: target.name },
-            space: this.#space.id,
-            account: space.scope,
-            address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
-            view: name,
-            build: image,
-            link: await this.#space.link(image),
-            base,
-            root: `${base}${ViewDescription.root(name, shown)}`,
-            universe: this.#space.universe.origin,
-            pages: this.#space.universe.pages,
-            catalogs,
-            logLevel: this.#space.machine.environment.telemetry.level,
-            locale: language.locale,
-            timeZone: language.timeZone,
-            user: visitor.subject,
-            ...Origin.#sessionOf(visitor),
-            home: accountObject.Account.home(
-                accountObject.Account.personal(schema.identifier("user").parse(visitor.subject.id)),
-            ),
-        };
+
+        // describe the view at the origin of the app
+        const root = ViewDescription.root(name, view);
+        const context = await this.#context(
+            found,
+            image,
+            { view: name, base: "", root },
+            files,
+            visit,
+        );
 
         return {
             script: mounted.script,
-            stylesheets: entryHead.stylesheets.map((path) => new URL(path, targetUrl).href),
+            stylesheets: entry.stylesheets.map((path) => new URL(path, origin).href),
             preloads: mounted.preloads,
             ...(mounted.imports === undefined ? {} : { imports: mounted.imports }),
             context,
+        };
+    }
+
+    /** Describe where and for whom a view of an installation runs. */
+    async #context(
+        found: Installation,
+        image: Digest,
+        shown: Pick<ViewContext, "view" | "base" | "root">,
+        catalogs: readonly Pick<PackageFile, "path" | "digest">[],
+        { visitor, language, space, owner }: Visit,
+    ): Promise<ViewContext> {
+        const { universe, machine } = this.#space;
+
+        return {
+            installation: { id: found.id, name: found.name },
+            space: this.#space.id,
+            account: space.scope,
+            address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
+            ...shown,
+            build: image,
+            link: await this.#space.link(image),
+            universe: universe.origin,
+            pages: universe.pages,
+            catalogs: await CatalogSet.group(catalogs, machine.environment.crypto),
+            logLevel: machine.environment.telemetry.level,
+            locale: language.locale,
+            timeZone: language.timeZone,
+            ...(visitor.kind === "person"
+                ? {
+                      user: visitor.subject,
+                      ...Origin.#sessionOf(visitor),
+                      home: accountObject.Account.home(
+                          accountObject.Account.personal(
+                              schema.identifier("user").parse(visitor.subject.id),
+                          ),
+                      ),
+                  }
+                : { user: ANONYMOUS }),
+        };
+    }
+
+    /** Read a visit, in the language of the person or the given language. */
+    async #visit(visitor: Visitor, locale: LocaleTag = SOURCE_LOCALE): Promise<Visit> {
+        // read the space and the account
+        const snapshot = this.#space.database.snapshot();
+        const space = await accountObject.Space.read(snapshot, this.#space.id);
+
+        return {
+            visitor,
+            space,
+            owner: await accountObject.Account.of(snapshot, space.scope),
+            language:
+                visitor.kind === "person"
+                    ? await this.#profile(schema.identifier("user").parse(visitor.subject.id))
+                    : { locale, timeZone: "UTC" },
         };
     }
 
@@ -2571,7 +2620,6 @@ export class Origin {
         const { base } = page.mount;
         const { name } = shown;
         const view = shown;
-        const isShell = page.mount.kind === "space";
 
         // send a person's page load of an app to its address in the shell
         const navigation = ViewState.navigation(request);
@@ -2606,68 +2654,22 @@ export class Origin {
             throw MachineError.of("ROUTE_NOT_FOUND", `route of '${view.path}' not found`);
         }
 
-        // mount it in its context, for the person in their home or for an anonymous visitor
+        // read the language a visitor without a profile prefers among the view's own
         const { visitor } = page;
-        const snapshot = this.#space.database.snapshot();
-        const space = await accountObject.Space.read(snapshot, this.#space.id);
-        const owner = await accountObject.Account.of(snapshot, space.scope);
-        const { crypto } = this.#space.machine.environment;
         const own = await this.#views.catalogs(page.image, shown.entrypoint);
-        const apps = isShell ? await this.#appCatalogs(found) : [];
-        const files = new Map([...apps, ...own].map((file) => [file.path, file]));
-        const catalogs = await CatalogSet.group([...files.values()], crypto);
-
-        // render in the person's language and time zone, else the visitor's in UTC
         const locales = [
             SOURCE_LOCALE,
             ...own.map(({ path }) => present(Catalog.at(path), `the catalog at '${path}'`).locale),
         ];
         const preferences = Locale.accepted(request.headers.get("accept-language") ?? "");
-        const language =
-            visitor.kind === "person"
-                ? await this.#profile(schema.identifier("user").parse(visitor.subject.id))
-                : {
-                      locale: Locale.negotiate(preferences, locales) ?? SOURCE_LOCALE,
-                      timeZone: "UTC",
-                  };
-        const context: ViewContext = {
-            installation: { id: found.id, name: found.name },
-            space: this.#space.id,
-            account: space.scope,
-            address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
-            view: name,
-            build: page.image,
-            link: await this.#space.link(page.image),
-            base,
-            root: isShell ? base : `${base}${ViewDescription.root(name, shown)}`,
-            universe: this.#space.universe.origin,
-            pages: this.#space.universe.pages,
-            catalogs,
-            logLevel: this.#space.machine.environment.telemetry.level,
-            locale: language.locale,
-            timeZone: language.timeZone,
-            ...(visitor.kind === "person"
-                ? {
-                      user: visitor.subject,
-                      ...Origin.#sessionOf(visitor),
-                      home: accountObject.Account.home(
-                          accountObject.Account.personal(
-                              schema.identifier("user").parse(visitor.subject.id),
-                          ),
-                      ),
-                  }
-                : { user: ANONYMOUS }),
-        };
-        // link the live module or the bundle, preloading what a client view's entry starts
+        const visit = await this.#visit(
+            visitor,
+            Locale.negotiate(preferences, locales) ?? SOURCE_LOCALE,
+        );
+
+        // mount the view for the person or an anonymous visitor
         const isLive = found.source.kind === "checkout";
-        const head = isLive
-            ? await this.#views.live(page.image, shown, base, name)
-            : await this.#views.head(
-                  page.image,
-                  shown.entrypoint,
-                  base,
-                  shown.module === null ? "static" : "start",
-              );
+        const { context, ...head } = await this.#documentHead(page, name, shown, visit);
 
         // answer a mounting Home the view's head
         if (request.headers.get("accept") === "application/json") {
@@ -2715,29 +2717,183 @@ export class Origin {
         // embed the active trusted route's mount head in Home's HTML to avoid client round-trips
         const embedded =
             page.mount.kind === "space" && visitor.kind === "person" && !isLive
-                ? await this.#embedMount(url, page, visitor, language, space, owner)
+                ? await this.#embedMount(url, page, visitor, visit)
                 : undefined;
 
         // send the document the view renders into
         const rendered = PageHead.document(
             context,
             head,
-            FailurePage.templates(language.locale),
+            FailurePage.templates(context.locale),
             domain,
             embedded,
         );
         const document = new Response(rendered.body, rendered);
-        document.headers.set("cache-control", "no-store");
-        document.headers.set("permissions-policy", policy);
-        document.headers.set("supports-loading-mode", "credentialed-prerender");
-
-        // let the page's own origin frame it, and another installation of its space that it names as its host
-        document.headers.set(
-            "content-security-policy",
-            `frame-ancestors ${OriginView.ancestors(url, this.#space.universe.pages)}`,
-        );
+        for (const [header, value] of Object.entries(this.#documentHeaders(url, policy))) {
+            document.headers.set(header, value);
+        }
 
         return request.method === "HEAD" ? new Response(null, document) : document;
+    }
+
+    /** Build the head of a page's own document, linking the live module or the bundle. */
+    async #documentHead(
+        page: Page,
+        name: string,
+        view: Pick<ViewDescription, "categories" | "entrypoint"> & {
+            readonly module: string | null;
+        },
+        visit: Visit,
+    ): Promise<PageHead & { readonly context: ViewContext }> {
+        // read the catalogs of every shown app
+        const { installation: found, image } = page;
+        const { base } = page.mount;
+        const isShell = page.mount.kind === "space";
+        const own = await this.#views.catalogs(image, view.entrypoint);
+        const apps = isShell ? await this.#appCatalogs(found) : [];
+        const catalogs = new Map([...apps, ...own].map((file) => [file.path, file]));
+
+        // describe the page with the preloads
+        const root = isShell ? base : `${base}${ViewDescription.root(name, view)}`;
+        const shown = { view: name, base, root };
+        const context = await this.#context(found, image, shown, [...catalogs.values()], visit);
+        const imports = view.module === null ? "static" : "start";
+        const head =
+            found.source.kind === "checkout"
+                ? await this.#views.live(image, view, base, name)
+                : await this.#views.head(image, view.entrypoint, base, imports);
+
+        return { ...head, context };
+    }
+
+    /** Write the headers of a document under the policy of the app. */
+    #documentHeaders(url: URL, policy: string): Record<string, string> {
+        // let the page's own origin frame it, and another installation of its space that it names as its host
+        const ancestors = OriginView.ancestors(url, this.#space.universe.pages);
+
+        return {
+            "cache-control": "no-store",
+            "permissions-policy": policy,
+            "supports-loading-mode": "credentialed-prerender",
+            "content-security-policy": `frame-ancestors ${ancestors}`,
+        };
+    }
+
+    /** Describe the pages a person can open offline. */
+    async #pages(url: URL, page: Page): Promise<Response> {
+        // refuse a visitor
+        const { visitor, installation: found } = page;
+        if (visitor.kind !== "person") {
+            throw MachineError.of(
+                "PERSON_DENIED",
+                "device page is forbidden: only a signed-in person stores it",
+            );
+        }
+
+        // take Home with the apps inside, else the untrusted app alone
+        const { database, id } = this.#space;
+        const isShell = page.mount.kind === "space";
+        const installations = isShell ? await Installation.read(database.snapshot(), id) : [found];
+        const stored = installations.filter(
+            (each) =>
+                each.current !== null &&
+                each.source.kind !== "checkout" &&
+                (each.trust === "untrusted") !== isShell,
+        );
+
+        // describe the app of the page first
+        const visit = await this.#visit(visitor);
+        const ordered = stored.toSorted(
+            (left, right) => Number(right.id === found.id) - Number(left.id === found.id),
+        );
+        const settled = await Promise.allSettled(
+            ordered.map((each) => this.#devicePage(url, page, each, visit)),
+        );
+        const pages = settled.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
+
+        // report each failed app
+        const { telemetry } = this.#space.machine.environment;
+        const instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
+        for (const each of settled) {
+            if (each.status === "rejected") {
+                instruments.captureException(each.reason);
+            }
+        }
+        const set: DevicePageSet = {
+            user: visitor.subject,
+            headers: this.#documentHeaders(url, await this.#policy(page)),
+            // leave out a package without a view
+            pages: pages.filter(({ views }) => Object.keys(views).length > 0),
+            unavailable: ordered
+                .filter((_, index) => settled[index]?.status === "rejected")
+                .map(({ name }) => name),
+        };
+
+        return Response.json(set, { headers: { "cache-control": "no-store" } });
+    }
+
+    /** Describe the client views of an app for offline use. */
+    async #devicePage(
+        url: URL,
+        page: Page,
+        found: Installation,
+        visit: Visit,
+    ): Promise<DevicePage> {
+        // read the views of the app
+        const { image, reader } = await this.#image(found);
+        const views = ViewDescription.list(reader.manifest);
+        const { base } = page.mount;
+        const isShell = page.mount.kind === "space";
+        const shell = isShell && found.id === page.installation.id && ViewDescription.home(views);
+        const origin = isShell ? new URL(InstallationOrigin.sibling(url, found.name)) : url;
+
+        // describe each view
+        const locales = Locale.fallback(visit.language.locale, SOURCE_LOCALE);
+        const described = await Promise.all(
+            Object.entries(views).map(async ([name, view]) => {
+                // leave out a static view
+                if (view.render.mode !== "client") {
+                    return undefined;
+                }
+                const { module } = view.render;
+                const isDocument = !isShell || name === shell;
+                const head = isDocument
+                    ? await this.#documentHead(page, name, { ...view, module }, visit)
+                    : await this.#mountHead(found, name, view, origin, visit);
+                const { context, stylesheets } = present(head, `the head of view '${name}'`);
+                const { catalogs } = present(context, `the context of view '${name}'`);
+
+                // list the files of the view
+                const path = isDocument ? view.entrypoint : module;
+                const addresses = await this.#views.addresses(image, path, base);
+                const root = `${isDocument ? url.origin : origin.origin}${isDocument ? base : ""}`;
+                const files = [
+                    ...addresses.filter((each) => !each.endsWith(".css")),
+                    ...stylesheets,
+                    ...catalogs
+                        .filter(({ locale }) => locales.includes(locale))
+                        .map((each) => CatalogSet.url(root, each)),
+                ];
+
+                return {
+                    name,
+                    files: files.map((each) => new URL(each, url).href),
+                    view: {
+                        mode: isDocument ? ("document" as const) : ("mount" as const),
+                        categories: view.categories,
+                        routes: view.routes,
+                        head: present(head, `the head of view '${name}'`),
+                    },
+                };
+            }),
+        );
+        const client = described.filter((each) => each !== undefined);
+
+        return {
+            installation: found.name,
+            views: Object.fromEntries(client.map(({ name, view }) => [name, view])),
+            files: [...new Set(client.flatMap(({ files }) => files))],
+        };
     }
 
     /** Send a page load of an app's view to its address at the origin of the space's Home. */
@@ -3125,6 +3281,18 @@ type Visitor =
     | { readonly kind: "outdated" }
     | { readonly kind: "revoked" }
     | { readonly kind: "anonymous" };
+
+/** A visit: the visitor, the language and the space. */
+interface Visit {
+    /** The visitor. */
+    readonly visitor: Visitor;
+    /** The language and time zone the view renders in. */
+    readonly language: Pick<ViewContext, "locale" | "timeZone">;
+    /** The space. */
+    readonly space: Pick<accountObject.Space, "name" | "scope">;
+    /** The space's account. */
+    readonly owner: Pick<accountObject.Account, "handle">;
+}
 
 /** The anonymous visitor, whom a route and an origin without a session serve. */
 const ANONYMOUS_VISITOR: Visitor = { kind: "anonymous" };

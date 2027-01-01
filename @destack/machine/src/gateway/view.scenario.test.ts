@@ -5,6 +5,7 @@ import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { OriginPath, PackageModule, Sandbox, PackageVersion } from "@destack/package";
+import { FileResponse } from "@destack/package/file";
 import { ObjectReference, Scope } from "@destack/sync";
 import { Identifier, nth, present, schema } from "@destack/schema";
 import { eq } from "@destack/db";
@@ -13,6 +14,7 @@ import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
+    DevicePageSet,
     PageHead,
     SCENARIO_VIEW,
     ViewAddress,
@@ -459,6 +461,75 @@ test("return Home's refusal to a frame's sign-in", async () => {
                 message: "sign-in is forbidden: Home refused 'PERMISSION_DENIED'",
             }),
         ],
+    });
+});
+
+test("describe the pages a person's device stores", async () => {
+    // install a trusted and an untrusted app, then sign in at Home
+    const opened = await openHome();
+    const { computer } = opened;
+    const board = await installTasks(opened);
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const installations = await computer.installations(opened.login, opened.spaceId);
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: board.id,
+        trust: "trusted",
+    });
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+
+    // describe the pages of Home, and load every file
+    const document = await home.fetch("/");
+    const text = await (await home.fetch(OriginPath.page)).text();
+    const set = DevicePageSet.parse(JSON.parse(text));
+    const files = await Promise.all(
+        set.pages.flatMap((page) =>
+            page.files.map(async (file) => {
+                const response = await home.send(new Request(file));
+                const caching = FileResponse.caching(response.headers);
+                const code = file.endsWith(".js") ? await response.text() : "";
+
+                // read the modules the file imports
+                const { imports } = new Bun.Transpiler({ loader: "js" }).scan(code);
+                const imported = imports
+                    .filter(({ path }) => path.startsWith("."))
+                    .map(({ path }) => new URL(path, file).href);
+
+                return { answer: `${response.status} ${caching}`, imported };
+            }),
+        ),
+    );
+    const stored = new Set(set.pages.flatMap((page) => page.files));
+    const imported = files.flatMap((file) => file.imported);
+
+    // expect the document's own context, the board's mount and no credential
+    const [shell, tasksPage] = set.pages;
+    const documents = Object.values(shell?.views ?? {}).filter(({ mode }) => mode === "document");
+    const mounted = await home.mount("tasks", "/board", documents[0]?.head.context?.link ?? "");
+    const anonymous = await computer.computer.fetch(
+        new Request(`${home.origin}${OriginPath.page}`),
+    );
+    expect({
+        user: set.user.id,
+        isPolicySame:
+            set.headers["content-security-policy"] === header(document, "content-security-policy"),
+        installations: set.pages.map(({ installation }) => installation),
+        documents: documents.map(({ head }) => head.context),
+        board: tasksPage?.views["board"]?.head,
+        files: [...new Set(files.map(({ answer }) => answer))],
+        missing: imported.filter((file) => !stored.has(file)),
+        hasToken: text.includes("access_token") || text.includes("eyJ"),
+        anonymous: [anonymous.status, (await Failure.read(anonymous)).reason],
+    }).toEqual({
+        user: computer.world.owner.id,
+        isPolicySame: true,
+        installations: ["home", "tasks"],
+        documents: [ViewContext.parse(await contextOf(document))],
+        board: mounted,
+        files: ["200 immutable"],
+        missing: [],
+        hasToken: false,
+        anonymous: [403, "PERSON_DENIED"],
     });
 });
 
