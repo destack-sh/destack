@@ -2,7 +2,18 @@ import { type Digest, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
-import { asc, defineTable, eq, Expression, integer, TABLE, text } from "../index.ts";
+import {
+    asc,
+    defineDatabase,
+    defineTable,
+    eq,
+    Expression,
+    index,
+    integer,
+    json,
+    TABLE,
+    text,
+} from "../index.ts";
 import { DatabaseHandle } from "./handle.ts";
 import { DatabaseSnapshot } from "./snapshot.ts";
 import { testSimulation } from "@destack/test/world";
@@ -154,7 +165,7 @@ test("write the pages that changed since a snapshot", async () => {
     const { environment, database } = await openTables([parcel]);
     const handle = { database, tables: [parcel] };
     const store = new MemoryContentStore(environment.crypto);
-    const ids = Array.from({ length: 1000 }, (_, index) => `parcel-${index}`);
+    const ids = Array.from({ length: 1000 }, (_, position) => `parcel-${position}`);
     const row = { sentBy: "Ada", streetName: "Main Street", weight: 2 };
     await database.insert(parcel).values(ids.map((id) => ({ ...row, id })));
     const base = await DatabaseSnapshot.read(store, await DatabaseHandle.snapshot(handle, store));
@@ -307,10 +318,10 @@ test("restore changed pages only", async () => {
     // store 6001 attachments
     const [source, target] = await openPair();
     const store = new MemoryContentStore(world.crypto);
-    const rows = Array.from({ length: 6001 }, (_, index) => ({
-        id: `a${String(index).padStart(4, "0")}`,
+    const rows = Array.from({ length: 6001 }, (_, position) => ({
+        id: `a${String(position).padStart(4, "0")}`,
         scope: "space",
-        title: `attachment ${index}`,
+        title: `attachment ${position}`,
         file: SHARED,
     }));
     for (let start = 0; start < rows.length; start += 500) {
@@ -354,5 +365,53 @@ test("restore changed pages only", async () => {
         rows: await source.database.select().from(attachment).orderBy(attachment.id),
         pages: [42, 3, 3],
         read: new Set([digest, base, ...left, ...arrived]),
+    });
+});
+
+/** List sorted SQL names of some tables. */
+function sqlNames(tables: readonly { readonly [TABLE]: { readonly sqlName: string } }[]): string[] {
+    return tables.map((table) => table[TABLE].sqlName).toSorted();
+}
+
+test("skip declared tables in applied", async () => {
+    // migrate declared tables (one with a multikey index), undeclared tables, and a replica
+    const environment = testSimulation().environment("test");
+    const tagged = defineTable(
+        "tagged_item",
+        {
+            id: text("id").primaryKey(),
+            tags: json("tags", schema.array(schema.object({ name: schema.string() }))).notNull(),
+        },
+        {
+            constraints: (columns) => [
+                index("tagged_item_tag").on(columns.tags.element("name", "text")),
+            ],
+        },
+    );
+    const plain = defineTable("plain_item", { id: text("id").primaryKey() });
+    const extra = defineTable(
+        "extra_item",
+        { id: text("id").primaryKey() },
+        { restore: "missing" },
+    );
+    const replicated = defineTable("replicated_item", { id: text("id").primaryKey() });
+    const database = defineDatabase({
+        name: "applied-declared",
+        tables: [tagged, plain, extra],
+        replicated: [replicated],
+    });
+    const opened = await TestDatabase.create(database, { environment, isMigrated: true });
+    onTestFinished(() => opened.close());
+
+    // expect declared tables plus applied(database, declared) to match applied(database)
+    const declared = [tagged, plain];
+    const others = await DatabaseHandle.applied(opened.database, declared);
+    const all = await DatabaseHandle.applied(opened.database);
+    expect({
+        others: sqlNames(others),
+        combined: sqlNames([...declared, ...others]),
+    }).toEqual({
+        others: [extra[TABLE].sqlName],
+        combined: sqlNames(all),
     });
 });

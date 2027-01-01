@@ -2,7 +2,14 @@ import { canonicalize, type Digest, type schema } from "@destack/schema";
 import type { ChangeCount, ContentStore, Opener, Snapshotter } from "@destack/resource";
 import type { DatabaseConnection } from "./connection.ts";
 import { mergeStates } from "../migration/merge.ts";
-import { localState, readState, type TableState } from "../migration/state.ts";
+import {
+    decodeState,
+    localName,
+    localState,
+    readStored,
+    readTables,
+    type TableState,
+} from "../migration/state.ts";
 import type { SQLWrapper } from "../sql/index.ts";
 import type { DatabasePlan } from "../migration/plan.ts";
 import { TABLE, Table } from "../table/table.ts";
@@ -85,11 +92,24 @@ export const DatabaseHandle = {
         };
     },
 
-    /** Read the applied states of tables, without replicas and those that triggers fill. */
-    async states(database: DatabaseConnection): Promise<TableState[]> {
-        // read the applied states, and the tables that triggers fill
-        const applied = await readState(database);
-        const states = applied.map(({ state }) => localState(state, database.state.namespace));
+    /** Read applied table states beyond declared ones, without replicas or derived tables. */
+    async states(
+        database: DatabaseConnection,
+        declared: readonly Table[] = [],
+    ): Promise<TableState[]> {
+        // skip declared tables and their multikey entry tables before decoding stored states
+        const { namespace } = database.state;
+        const skipped = new Set(
+            declared.flatMap((table) => [
+                table[TABLE].sqlName,
+                ...table[TABLE].multikeyIndexes.map((index) => index.table[TABLE].sqlName),
+            ]),
+        );
+        const stored = (await readStored(database, await readTables(database))).filter(
+            (row) => !skipped.has(localName(row.table, namespace)),
+        );
+        const applied = await Promise.all(stored.map((row) => decodeState(database, row)));
+        const states = applied.map(({ state }) => localState(state, namespace));
         const derived = new Set(
             states.flatMap(({ multikeyIndexes = [] }) =>
                 multikeyIndexes.map((index) => index.entryTable),
@@ -101,9 +121,9 @@ export const DatabaseHandle = {
         );
     },
 
-    /** Describe the tables a database applied, as code declares them. */
-    async applied(database: DatabaseConnection): Promise<Table[]> {
-        const states = await DatabaseHandle.states(database);
+    /** Describe the tables a database applied beyond declared ones, as code declares them. */
+    async applied(database: DatabaseConnection, declared: readonly Table[] = []): Promise<Table[]> {
+        const states = await DatabaseHandle.states(database, declared);
 
         return states.map((state) => Table.describe(state));
     },
