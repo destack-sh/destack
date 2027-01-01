@@ -105,6 +105,17 @@ function AgentInstall() {
                         </Button>
                     )}
                 </For>
+
+                {/* copy the command that starts Grok Build, which has no link */}
+                <CopyButton
+                    variant="outline"
+                    icon="logo/grok"
+                    aria-label={locale().render(t`Copy the command for ${"Grok"}`)}
+                    value={`grok "${prompt()}"`}
+                    xstyle={styles.agent}
+                >
+                    Grok
+                </CopyButton>
             </div>
         </InstallOption>
     );
@@ -236,7 +247,7 @@ const styles = style.create({
         overflowX: "auto",
         whiteSpace: "nowrap",
     },
-    agents: { display: "grid", gap: space[2], gridTemplateColumns: "repeat(2, 1fr)" },
+    agents: { display: "grid", gap: space[2], gridTemplateColumns: "repeat(3, 1fr)" },
     agent: { paddingInline: space[2] },
     download: { justifyContent: "flex-start" },
     system: { color: color.mutedForeground, marginInlineStart: "auto" },

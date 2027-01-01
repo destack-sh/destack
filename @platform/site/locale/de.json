@@ -3238,6 +3238,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "Favicon"
         },
+        "3ts5tfi5lycet": {
+            "source": "Copy the command for {$p0}",
+            "locations": ["src/view/install/start.tsx"],
+            "translation": "Befehl für {$p0} kopieren"
+        },
         "3txt32vbn5wn2": {
             "source": "nothing changed since",
             "locations": ["src/view/demo/history.tsx"],
