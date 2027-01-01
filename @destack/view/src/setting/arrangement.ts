@@ -16,5 +16,6 @@ export const arrangements = defineSetting({
     scope: "user",
     overrides: ["space", "installation"],
     place: "installation",
+    isUndoable: true,
     apply: "immediate",
 });
