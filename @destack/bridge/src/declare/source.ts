@@ -19,6 +19,8 @@ export const MappingDescription = schema.object({
     fields: schema.record(schema.string().min(1), FieldFormat),
     /** The field with the time to send a new object, absent to send it at once. */
     createAt: schema.string().min(1).exactOptional(),
+    /** The field with the source's object, absent where every object has a parent. */
+    root: schema.string().min(1).exactOptional(),
 });
 /** The mapping from a record type to an object type. */
 export type MappingDescription = schema.Infer<typeof MappingDescription>;
@@ -63,6 +65,12 @@ export interface MappingDefinition<
      * The server sends each object once.
      */
     readonly createAt?: string;
+    /**
+     * The field with the source's object, absent where every object has a parent.
+     *
+     * The provider chooses the parent of a new object without one.
+     */
+    readonly root?: string;
 }
 
 /** The declaration that maps record types to an app's objects. */
@@ -132,10 +140,10 @@ export function defineSource<
     );
 }
 
-/** Describe a mapping, refusing a type without a create method and an unknown field. */
+/** Describe a mapping, refusing one that the type does not fit. */
 function describe(
     source: string,
-    { object, record, fields, createAt }: MappingDefinition,
+    { object, record, fields, createAt, root }: MappingDefinition,
 ): MappingDescription {
     // refuse a type that nobody creates
     if (object.methods["create"] === undefined) {
@@ -169,10 +177,33 @@ function describe(
         );
     }
 
+    // require an update that works in the trash
+    if (createAt !== undefined && object.methods["update"]?.visibility !== "package") {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: 'update' of '${object.name}' must be of its package`,
+        );
+    }
+
+    // require a reference, and a parent that can come later
+    const isLater = object.parent?.optional === true && object.methods["move"] !== undefined;
+    if (root !== undefined && object.fields[root]?.source.builder !== "reference") {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: '${root}' must be a reference field`,
+        );
+    } else if (root !== undefined && !isLater) {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: '${object.name}' must have an optional parent and move`,
+        );
+    }
+
     return {
         object: object.typeReference,
         type: record.reference,
         fields: Object.fromEntries(formats),
         ...(createAt === undefined ? {} : { createAt }),
+        ...(root === undefined ? {} : { root }),
     };
 }

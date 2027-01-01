@@ -30,6 +30,34 @@ const event = defineObject(
     (method) => ({ create: method.create({ permission: "write" }) }),
 );
 
+/** Define a letter with or without what a planned object requires. */
+const letter = (isInternal: boolean, isMovable: boolean) =>
+    defineObject(
+        {
+            name: "letter",
+            plural: "letters",
+            title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+            fields: {
+                title: field.string(),
+                sendAt: field.time().optional(),
+                calendar: field.reference(calendar),
+            },
+            access: { permissions: ["write"] },
+            traits: [
+                isMovable
+                    ? nested({ in: event, optional: true, add: "write", move: "write" })
+                    : nested({ in: event, add: "write" }),
+            ],
+        },
+        (method) => ({
+            create: method.create({ permission: "write" }),
+            update: method.update({
+                permission: "write",
+                ...(isInternal ? { visibility: "package" } : {}),
+            }),
+        }),
+    );
+
 test("describe a collection and a source of one record type", () => {
     // declare a collection and a source
     const calendars = defineCollection(
@@ -131,6 +159,35 @@ test("refuse a type without a create method", async () => {
         "BAD_REQUEST",
         "SOURCE_INVALID",
         "source 'event' is invalid: type 'note' has no create method",
+    ]);
+});
+
+test("refuse a new object without its place", async () => {
+    // declare a source of letters
+    const define = async (
+        object: ReturnType<typeof letter>,
+        place: { readonly createAt?: "sendAt"; readonly root?: "title" | "calendar" },
+    ) =>
+        (
+            await refusal(() =>
+                defineSource({
+                    name: "post",
+                    object,
+                    record: EventRecord,
+                    fields: ["title"],
+                    ...place,
+                }),
+            )
+        )[2];
+
+    expect([
+        await define(letter(false, true), { createAt: "sendAt" }),
+        await define(letter(true, true), { root: "title" }),
+        await define(letter(true, false), { root: "calendar" }),
+    ]).toEqual([
+        "source 'post' is invalid: 'update' of 'letter' must be of its package",
+        "source 'post' is invalid: 'title' must be a reference field",
+        "source 'post' is invalid: 'letter' must have an optional parent and move",
     ]);
 });
 

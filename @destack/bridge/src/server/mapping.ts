@@ -21,6 +21,8 @@ export class RecordMapping {
     readonly formats: MappingDescription["fields"];
     /** Whether `create` accepts the record type. */
     readonly isCreatable: boolean;
+    /** The field with the source's object, absent where every object has a parent. */
+    readonly #root: string | undefined;
     /** The field with the time to send a new object, absent to send it at once. */
     readonly #createAt: string | undefined;
     /** The fields that the provider can change. */
@@ -40,6 +42,7 @@ export class RecordMapping {
         this.object = object;
         this.formats = description.fields;
         this.isCreatable = isCreatable;
+        this.#root = description.root;
         this.#createAt = description.createAt;
         this.#writable = writable;
     }
@@ -59,6 +62,19 @@ export class RecordMapping {
         return this.#createAt === undefined
             ? null
             : schema.number().nullable().parse(object[this.#createAt]);
+    }
+
+    /** Place a new object below the parent, or below the source's object. */
+    place(rootId: string, parent: ObjectReference | undefined): JsonObject {
+        const root = this.#root === undefined ? {} : { [this.#root]: { id: rootId } };
+        const parentId = parent?.id ?? (this.#root === undefined ? rootId : undefined);
+
+        return { ...root, ...(parentId === undefined ? {} : { parent: { id: parentId } }) };
+    }
+
+    /** Read the source's object from the root field, absent without the field. */
+    rootIdOf(object: Row): string | undefined {
+        return this.#root === undefined ? undefined : ObjectReference.parse(object[this.#root]).id;
     }
 
     /** List the fields that people can change on both sides. */
