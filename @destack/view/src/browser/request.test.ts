@@ -1,8 +1,9 @@
-import { principal } from "@destack/access";
+import { principal, through } from "@destack/access";
 import { t } from "@destack/locale";
 import { PackageVersion, SessionToken } from "@destack/package";
 import { schema } from "@destack/schema";
 import { account } from "@destack/account/object";
+import { defineObject, device, field } from "@destack/object";
 import { discovery } from "@destack/object/client";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -68,7 +69,7 @@ test("exchange the page's session for a mounted app's", async () => {
 
 test("store the person's profile and the types every scope opens", () => {
     // list the stored types without a device, then on the person's device
-    const device = principal.device.reference(
+    const laptop = principal.device.reference(
         "universe",
         schema.identifier("device").parse("device-01996ab0-0000-7000-8000-0000000000f3"),
     );
@@ -76,7 +77,7 @@ test("store the person's profile and the types every scope opens", () => {
     // expect the profile and device settings only on the person's device
     expect({
         visitor: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(undefined))),
-        person: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(device))),
+        person: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(laptop))),
     }).toEqual({
         visitor: ["relationship", "setting", "layout", "property"],
         person: ["setting", "user", "device-setting", "relationship", "layout", "property"],
@@ -109,3 +110,30 @@ test("open every shared type a view reads in the universe", () => {
 function typeNames(stored: ReturnType<typeof DeviceRole.objects>): string[] {
     return Object.values(stored).map((type) => type.name);
 }
+
+test("store an app's local types on the person's device", () => {
+    // declare a type that lives on the device alone
+    const sketch = defineObject({
+        name: "sketch",
+        plural: "sketches",
+        title: t`Sketch`,
+        scope: device,
+        storage: "local",
+        fields: { value: field.string() },
+        access: {
+            permissions: { read: through("device", "use"), write: through("device", "use") },
+        },
+    });
+
+    // expect it in the device's part alone
+    expect(
+        DeviceRole.played(undefined)
+            .concat("device")
+            .map((role) => [role, typeNames(DeviceRole.objects([sketch], [role]))]),
+    ).toEqual([
+        ["account", ["relationship"]],
+        ["space", ["relationship", "setting", "layout", "property"]],
+        ["universe", ["relationship", "setting"]],
+        ["device", ["device-setting", "sketch"]],
+    ]);
+});

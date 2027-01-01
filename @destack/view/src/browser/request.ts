@@ -1,4 +1,4 @@
-import { layout, ObjectType, property, relationship } from "@destack/object";
+import { device, layout, ObjectType, property, relationship } from "@destack/object";
 import type { Caller } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
 import { LEVELS, type Clock, type Network } from "@destack/environment";
@@ -15,9 +15,9 @@ const DEVICE_ROLES = ["user", "device", "account", "space", "universe"] as const
 /** The parts a scope plays for a page, each opening its own object types. */
 export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
     /** List the parts a page's scopes may play: the person's and the device's only on a device. */
-    played(device: Subject | undefined): DeviceRole[] {
+    played(subject: Subject | undefined): DeviceRole[] {
         return DEVICE_ROLES.filter(
-            (role) => (role !== "user" && role !== "device") || device !== undefined,
+            (role) => (role !== "user" && role !== "device") || subject !== undefined,
         );
     },
 
@@ -37,9 +37,16 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
             // the person's profile and settings
             case "user":
                 return [setting, user];
-            // the device's own settings
+            // the device's own settings, and the types living on the device alone
             case "device":
-                return [deviceSetting];
+                return [
+                    deviceSetting,
+                    ...objects.filter(
+                        (object) =>
+                            object.storage === "local" &&
+                            object.scopes.some((each) => each.same(device)),
+                    ),
+                ];
             // the types living in an account, with its relationships
             case "account":
                 return [...objects.filter((object) => object.livesInType(account)), relationship];
