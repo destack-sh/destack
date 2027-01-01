@@ -20,6 +20,7 @@ import { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
 import { layout } from "../presentation/object/layout.ts";
+import { screen } from "../presentation/object/screen.ts";
 import { property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { ObjectType } from "../object/object.ts";
@@ -424,19 +425,27 @@ function capabilitiesOf(
     const requests = views.length > 0 && isRequested ? [{ user: { space: asking } }] : [];
 
     // let view users star its objects where a view opens favorites
-    const starred = ObjectTypeReference.key(favorite.typeReference);
-    const isStarred = views.some((view) =>
-        view.objects.some((each) => ObjectTypeReference.key(each.typeReference) === starred),
-    );
-    const stars = isStarred
+    const isOpened = (type: ObjectDeclaration) =>
+        views.some((view) =>
+            view.objects.some(
+                (each) =>
+                    ObjectTypeReference.key(each.typeReference) ===
+                    ObjectTypeReference.key(type.typeReference),
+            ),
+        );
+    const stars = isOpened(favorite)
         ? [{ user: { space: [{ permission: favorite.permission("write"), where: OWN_OBJECT }] } }]
         : [];
+
+    // let view users save screens where a view opens screens
+    const screens = isOpened(screen) ? [{ user: screen.permissionSet }] : [];
 
     // merge them with the main grants and each view's permissions
     const grants = GrantDeclaration.merge([
         ...shown.map((object) => ({ user: object.permissionSet })),
         ...requests,
         ...stars,
+        ...screens,
         ...templates,
         GrantDeclaration.parse(main.grants ?? {}),
         ...views.map((view) => view.permissions),

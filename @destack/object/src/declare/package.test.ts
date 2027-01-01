@@ -15,6 +15,7 @@ import { defineMount, definePackage, type ObjectDeclaration } from "./package.ts
 import { defineInstallationBinding } from "./binding.ts";
 import { Capability } from "./description.ts";
 import { layout } from "../presentation/object/layout.ts";
+import { screen } from "../presentation/object/screen.ts";
 import { property } from "../property/property.ts";
 import { favorite } from "../favorite/favorite.ts";
 import { t } from "@destack/locale";
@@ -211,7 +212,7 @@ test("bundle capability needs", () => {
 });
 
 test("grant view users the types their views read", () => {
-    // declare packages without views, with an empty view, with notes, and with favorites
+    // declare packages without views, with an empty view, with notes, with favorites, and with screens
     const read = Permission.parse({
         packageId: note.typeReference.packageId,
         type: "note",
@@ -224,12 +225,14 @@ test("grant view users the types their views read", () => {
         [{ ...mount, objects: [], permissions: {} }],
         [{ ...mount, objects: [readable], permissions: {} }],
         [{ ...mount, objects: [readable, favorite], permissions: {} }],
+        [{ ...mount, objects: [readable, screen], permissions: {} }],
     ].map((views) => definePackage({ ...testIdentity, objects: [readable], views }));
 
     // grant only the notes view's users the notes, saved layouts, properties and own favorites
     const presented = [layout, property].flatMap((type) =>
         type.grantable.map((name) => type.policy.permission(name)),
     );
+    const screens = screen.grantable.map((name) => screen.policy.permission(name));
     const starring = { permission: favorite.permission("write"), where: OWN_OBJECT };
     const main = { reason: testIdentity.description, on: "install" };
     expect(packages.map((each) => each.capabilities)).toEqual([
@@ -237,6 +240,7 @@ test("grant view users the types their views read", () => {
         { main: { ...main, grants: {} } },
         { main: { ...main, grants: { user: { space: [read, ...presented] } } } },
         { main: { ...main, grants: { user: { space: [read, ...presented, starring] } } } },
+        { main: { ...main, grants: { user: { space: [read, ...presented, ...screens] } } } },
     ]);
 });
 
