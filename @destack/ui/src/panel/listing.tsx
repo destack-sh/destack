@@ -172,7 +172,7 @@ interface PanelMenuLayout {
     readonly layout: Layout;
 }
 
-/** Render the link to a listing in one layout. */
+/** Render the link to a listing in one layout, with its badge. */
 function PanelMenuLayoutButton(properties: PanelMenuLayout): JSX.Element {
     // read the listing's route
     const locale = useLocale();
@@ -205,8 +205,48 @@ function PanelMenuLayoutButton(properties: PanelMenuLayout): JSX.Element {
         >
             <Icon icon={properties.layout.icon ?? "layers"} />
             <span>{locale().render(properties.layout.title)}</span>
+            <Show when={properties.layout.badge}>
+                {(badge) => (
+                    <Loading fallback={null}>
+                        <PanelMenuLayoutBadge
+                            type={properties.type}
+                            layout={properties.layout}
+                            badge={badge()}
+                        />
+                    </Loading>
+                )}
+            </Show>
         </PanelMenuSubButton>
     );
+}
+
+/** Render how many objects the badge of a layout counts. */
+function PanelMenuLayoutBadge(properties: {
+    /** The type. */
+    readonly type: ObjectType;
+    /** The layout. */
+    readonly layout: Layout;
+    /** What the badge counts. */
+    readonly badge: NonNullable<Layout["badge"]>;
+}): JSX.Element {
+    // count the objects of the whole layout
+    const type = untrack(() => properties.type);
+    const client = useClient({ object: type });
+    const totals = useQuery(() => {
+        const { where } = properties.badge;
+
+        return client.object.totals({
+            layout: { ...properties.layout, groupBy: [], totals: {} },
+            ...(where === undefined ? {} : { where }),
+        });
+    });
+    const badge = () => {
+        const count = totals().count();
+
+        return count > 0 ? { count, isUrgent: properties.badge.isUrgent === true } : undefined;
+    };
+
+    return <PanelMenuEnd presences={[]} badge={badge()} />;
 }
 
 /** Render the listing's heading: the link to it, its caret, and the button creating an object. */

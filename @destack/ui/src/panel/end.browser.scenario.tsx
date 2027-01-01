@@ -3,6 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
     field,
+    Layout,
     nested,
     orderable,
     presence,
@@ -16,7 +17,7 @@ import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { FrameContext } from "../frame/context.ts";
-import { PanelMenuListing } from "./listing.tsx";
+import { PanelMenuLayouts, PanelMenuListing } from "./listing.tsx";
 import { PanelListings, PanelNavigation } from "./navigation.tsx";
 import { PanelMenuTree } from "./tree.tsx";
 
@@ -36,7 +37,27 @@ const draft = defineObject(
         traits: [
             nested({ in: "self", optional: true, add: "write", move: "write" }),
             orderable(),
-            presentable({}),
+            presentable({
+                layouts: [
+                    Layout.of({
+                        name: "all",
+                        title: "All drafts",
+                        badge: {},
+                        display: { kind: "list" },
+                    }),
+                    Layout.of({
+                        name: "untitled",
+                        title: "Untitled",
+                        badge: { where: { title: "" }, isUrgent: true },
+                        display: { kind: "list" },
+                    }),
+                    Layout.of({
+                        name: "table",
+                        title: "Table",
+                        display: { kind: "table" },
+                    }),
+                ],
+            }),
             shareable({ isPublic: true }),
         ],
     },
@@ -63,6 +84,9 @@ const drafts = defineView({
 
 /** The faces in the sidebar. */
 const FACES = { css: "[data-slot=panel-menu-end] [data-slot=avatar]" } as const;
+
+/** The badges in the sidebar. */
+const BADGES = { css: "[data-slot=counter-badge]" } as const;
 
 /** Show the people on a draft and on the closed ones around it. */
 export const panelMenuEnd = defineScenario({
@@ -155,6 +179,35 @@ export const panelMenuEnd = defineScenario({
             as: "owner",
             input: { title: "Weekly notes" },
             then: [{ count: { role: "treeitem", name: "Weekly notes" }, is: 1 }],
+        },
+    ],
+});
+
+/** Count the drafts of each layout in its badge. */
+export const panelMenuLayouts = defineScenario({
+    of: drafts,
+    interaction: viewInteraction,
+    name: "layouts",
+    parameters: {},
+    render: () => (
+        <FrameContext value={drafts}>
+            <PanelNavigation>
+                <PanelMenuLayouts types={[draft]} />
+            </PanelNavigation>
+        </FrameContext>
+    ),
+    when: [
+        // count both drafts, and the one without a title as urgent
+        { call: "draft.create", as: "owner", input: { title: "Launch" } },
+        {
+            call: "draft.create",
+            as: "owner",
+            input: { title: "" },
+            then: [
+                { count: { role: "link", name: "All drafts 2" }, is: 1 },
+                { count: { role: "link", name: "Untitled 1" }, is: 1 },
+                { count: BADGES, is: 2 },
+            ],
         },
     ],
 });
