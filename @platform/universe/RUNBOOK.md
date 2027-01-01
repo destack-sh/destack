@@ -121,6 +121,7 @@ just postgres stop main
 
 Look at the plan first; `platform deploy` shows it again and waits for your yes.
 If you change several roots, start with `global`, then the universe, then the regions.
+If a server gets a new address, deploy `global` again afterwards, as `global` points the domains at the servers.
 
 ```sh
 cd @platform/universe

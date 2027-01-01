@@ -1,14 +1,22 @@
+# find the servers' fixed addresses, which fails for a missing server
+data "aws_eip" "edge" {
+  region = "eu-central-1"
+  tags   = { Name = "destack-production-machine-eu" }
+}
+
+data "aws_eip" "universe" {
+  region = "eu-central-2"
+  tags   = { Name = "destack-production-universe" }
+}
+
 # route destack.app, *.destack.space, and *.destack.computer to the EU server by default, or all three to the Cloudflare Load Balancer via edge_balancer
 locals {
   edge_record = var.edge_balancer != "" ? {
     type    = "CNAME"
     content = var.edge_balancer
-    } : var.edge_origin != "" ? {
-    type    = "A"
-    content = var.edge_origin
     } : {
-    type    = "AAAA"
-    content = "100::"
+    type    = "A"
+    content = data.aws_eip.edge.public_ip
   }
 
   edge = {
@@ -79,7 +87,7 @@ resource "cloudflare_dns_record" "universe" {
   zone_id = cloudflare_zone.domains["destack.app"].id
   name    = "universe.destack.app"
   type    = "A"
-  content = var.universe_origin
+  content = data.aws_eip.universe.public_ip
   proxied = true
   ttl     = 1
 
