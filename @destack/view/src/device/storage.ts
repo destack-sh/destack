@@ -1,8 +1,8 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { OriginPath } from "@destack/package";
 
-/** The name of the browser cache of the pages. */
-const CACHE_NAME = "destack.page";
+/** The name of the browser's cache of the pages, whose number changes with their files' place. */
+export const PAGE_CACHE = "destack.page.2";
 
 /** The path of the file list below a root. */
 const FILES_PATH = `${OriginPath.page}/files`;
@@ -107,6 +107,6 @@ export class PageStorage {
 
     /** Open the browser cache. */
     async #open(): ReturnType<BrowserEnvironment["storage"]["cache"]> {
-        return await this.#storage.cache(CACHE_NAME);
+        return await this.#storage.cache(PAGE_CACHE);
     }
 }

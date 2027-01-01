@@ -17,6 +17,7 @@ import { changed, render } from "../test/dom.ts";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
 import { OriginPath, SessionToken } from "@destack/package";
+import { PAGE_CACHE } from "../device/storage.ts";
 
 /** The longest a test waits for a render, far above the few microtasks an exchange takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -381,7 +382,7 @@ test("open a stored page offline, then sign in", async () => {
         pages: [{ installation: "tasks", views: { board: { ...view, routes } }, files: [] }],
         unavailable: [],
     });
-    const cache = await tab.storage.cache("destack.page");
+    const cache = await tab.storage.cache(PAGE_CACHE);
     await cache.put(`${ORIGIN}${OriginPath.page}`, Response.json(set));
 
     // open the page while each exchange fails, then answer

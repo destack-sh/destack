@@ -5,6 +5,7 @@ import { expect, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { PageStorage } from "../device/storage.ts";
 import { serve, type ServiceFetchEvent, type ServiceScope } from "./service.ts";
+import { PAGE_CACHE } from "../device/storage.ts";
 
 /** The origin of the pages. */
 const ORIGIN = "https://notes.example";
@@ -258,4 +259,32 @@ test("request each page load once", async () => {
         post: [false, "fulfilled", 1],
         offline: [true, "rejected", 1],
     });
+});
+
+test("remove the caches no release uses", async () => {
+    // store the caches of this release, of an earlier one and of an app
+    const environment = new BrowserSimulation(testSimulation()).environment("device");
+    const { storage } = environment;
+    const used = ["destack.file.1", "destack.description", "destack:declarations", PAGE_CACHE];
+    for (const name of [...used, "destack.device", "destack.page", "photos"]) {
+        await storage.cache(name);
+    }
+
+    // activate the worker
+    const work: Promise<unknown>[] = [];
+    const event = {
+        request: new Request(ORIGIN),
+        preloadResponse: Promise.resolve(undefined),
+        waitUntil: (each: Promise<unknown>) => void work.push(each),
+        respondWith: () => {},
+    };
+    const scope = register((type: string, listener: (event: ServiceFetchEvent) => void) => {
+        if (type === "activate") {
+            listener(event);
+        }
+    });
+    serve(scope, environment);
+    await Promise.all(work);
+
+    expect(await storage.cacheNames()).toEqual([...used, "photos"]);
 });

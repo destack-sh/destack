@@ -1,8 +1,14 @@
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
-import { DeviceCache } from "@destack/object/device/cache";
+import { CACHE_NAMES, DeviceCache } from "@destack/object/device/cache";
 import { OriginPath } from "@destack/package";
-import { PageStorage } from "../device/storage.ts";
+import { PAGE_CACHE, PageStorage } from "../device/storage.ts";
+
+/** The start of the name of each cache of Destack, apart from an app's own. */
+const CACHE_PREFIX = "destack";
+
+/** The caches this release uses, by their name or its start. */
+const CACHES = [...Object.values(CACHE_NAMES), PAGE_CACHE];
 
 /** An event of a service worker, which runs on until its work ends (Service Workers 4.4). */
 interface ServiceEvent {
@@ -55,6 +61,7 @@ export function serve(
     scope.addEventListener("activate", (event) =>
         event.waitUntil(scope.registration.navigationPreload.enable()),
     );
+    scope.addEventListener("activate", (event) => event.waitUntil(removeUnused(environment)));
     scope.addEventListener("message", (event) => event.waitUntil(scope.clients.claim()));
 
     // answer files and pages, and leave every other request to the network
@@ -67,6 +74,19 @@ export function serve(
             event.respondWith(open(event, pages, environment));
         }
     });
+}
+
+/** Remove the caches that no page or worker of this release uses. */
+async function removeUnused({
+    storage,
+}: Pick<Environment<BrowserCapability>, "storage">): Promise<void> {
+    // leave the caches of an app
+    const names = (await storage.cacheNames()).filter((name) => name.startsWith(CACHE_PREFIX));
+    for (const name of names) {
+        if (!CACHES.some((each) => name === each || name.startsWith(`${each}.`))) {
+            await storage.deleteCache(name);
+        }
+    }
 }
 
 /**
