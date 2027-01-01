@@ -1,0 +1,79 @@
+name: Mobile
+
+on:
+    push:
+        branches: [main]
+        paths: ["@destack/mobile/**", ".github/workflows/mobile.yml"]
+    pull_request:
+        paths: ["@destack/mobile/**", ".github/workflows/mobile.yml"]
+    workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+    group: mobile-${{ github.event_name }}-${{ github.ref }}
+    cancel-in-progress: false
+
+defaults:
+    run:
+        working-directory: "@destack/mobile/apple"
+
+jobs:
+    test:
+        name: Test the app for iPhone and iPad
+        runs-on: macos-26
+        timeout-minutes: 20
+        permissions:
+            contents: read
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Check the format
+              run: xcrun swift-format lint --strict --recursive --configuration Config/swift-format.json Destack DestackClient DestackClientTests DestackUITests
+            - name: Test the client
+              run: |
+                  device="$(xcrun simctl list devices available --json \
+                      | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+                  xcodebuild test -project Destack.xcodeproj -scheme Destack \
+                      -destination "platform=iOS Simulator,id=$device" -only-testing:DestackClientTests
+
+    apple:
+        name: Upload to TestFlight
+        if: github.event_name == 'workflow_dispatch'
+        needs: test
+        runs-on: macos-26
+        timeout-minutes: 30
+        environment: mobile
+        permissions:
+            contents: read
+        env:
+            KEY_ID: ${{ vars.APPLE_MOBILE_KEY_ID }}
+            ISSUER: ${{ vars.APPLE_MOBILE_ISSUER }}
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Write the App Store Connect key
+              env:
+                  KEY: ${{ secrets.APPLE_MOBILE_KEY }}
+              run: (umask 077 && printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8")
+            - name: Archive the app
+              run: |
+                  xcodebuild archive -project Destack.xcodeproj -scheme Destack \
+                      -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Destack.xcarchive" \
+                      -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+                      -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" \
+                      MARKETING_VERSION="$(date -u +%Y.%-m).$GITHUB_RUN_NUMBER" \
+                      CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+            - name: Upload the app
+              run: |
+                  xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Destack.xcarchive" \
+                      -exportOptionsPlist Config/Export.plist -exportPath "$RUNNER_TEMP/export" \
+                      -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+                      -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+            - name: Remove the App Store Connect key
+              if: always()
+              run: rm -f "$RUNNER_TEMP/key.p8"

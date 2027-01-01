@@ -1,0 +1,6 @@
+#include "Shared.xcconfig"
+
+// the tests that use the app as a person does
+PRODUCT_NAME = DestackUITests
+PRODUCT_BUNDLE_IDENTIFIER = app.destack.mobile.ui-tests
+TEST_TARGET_NAME = Destack

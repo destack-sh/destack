@@ -1,0 +1,111 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		DE57AC000000000000000001 /* Destack.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Destack.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE57AC000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Config/Info.plist; name = Info.plist; sourceTree = "<group>"; };
+		DE57AC000000000000000003 /* Destack */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Destack; sourceTree = "<group>"; };
+		DE57AC000000000000000010 /* Destack.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Destack.xcconfig; name = Destack.xcconfig; sourceTree = "<group>"; };
+		DE57AC000000000000000012 /* DestackUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DestackUITests; sourceTree = "<group>"; };
+		DE57AC000000000000000013 /* DestackUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DestackUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE57AC000000000000000014 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DE57AC000000000000000015 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = DE57AC000000000000000009 /* Project object */; proxyType = 1; remoteGlobalIDString = DE57AC000000000000000008; remoteInfo = Destack; };
+		DE57AC000000000000000016 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = DE57AC000000000000000008 /* Destack */; targetProxy = DE57AC000000000000000015 /* PBXContainerItemProxy */; };
+		DE57AC000000000000000017 /* DestackUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE57AC000000000000000018;
+			buildPhases = (DE57AC000000000000000014 /* Sources */);
+			buildRules = ();
+			dependencies = (DE57AC000000000000000016 /* PBXTargetDependency */);
+			fileSystemSynchronizedGroups = (DE57AC000000000000000012 /* DestackUITests */);
+			name = DestackUITests;
+			productName = DestackUITests;
+			productReference = DE57AC000000000000000013 /* DestackUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		DE57AC000000000000000018 = {isa = XCConfigurationList; buildConfigurations = (DE57AC000000000000000019 /* Debug */, DE57AC00000000000000001A /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		DE57AC000000000000000019 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = DE57AC00000000000000001B /* DestackUITests.xcconfig */; buildSettings = {}; name = Debug; };
+		DE57AC00000000000000001A /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = DE57AC00000000000000001B /* DestackUITests.xcconfig */; buildSettings = {}; name = Release; };
+		DE57AC00000000000000001B /* DestackUITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/DestackUITests.xcconfig; name = DestackUITests.xcconfig; sourceTree = "<group>"; };
+		DE57AC00000000000000001C /* DestackClientTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DestackClientTests; sourceTree = "<group>"; };
+		DE57AC00000000000000001D /* DestackClientTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DestackClientTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE57AC00000000000000001E /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DE57AC00000000000000001F /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = DE57AC000000000000000008 /* Destack */; targetProxy = DE57AC000000000000000015 /* PBXContainerItemProxy */; };
+		DE57AC000000000000000020 /* DestackClientTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE57AC000000000000000021;
+			buildPhases = (DE57AC00000000000000001E /* Sources */);
+			buildRules = ();
+			dependencies = (DE57AC00000000000000001F /* PBXTargetDependency */);
+			fileSystemSynchronizedGroups = (DE57AC00000000000000001C /* DestackClientTests */);
+			name = DestackClientTests;
+			productName = DestackClientTests;
+			productReference = DE57AC00000000000000001D /* DestackClientTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		DE57AC000000000000000021 = {isa = XCConfigurationList; buildConfigurations = (DE57AC000000000000000022 /* Debug */, DE57AC000000000000000023 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		DE57AC000000000000000022 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = DE57AC000000000000000024 /* DestackClientTests.xcconfig */; buildSettings = {}; name = Debug; };
+		DE57AC000000000000000023 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = DE57AC000000000000000024 /* DestackClientTests.xcconfig */; buildSettings = {}; name = Release; };
+		DE57AC000000000000000024 /* DestackClientTests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/DestackClientTests.xcconfig; name = DestackClientTests.xcconfig; sourceTree = "<group>"; };
+		DE57AC000000000000000011 /* DestackClient */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DestackClient; sourceTree = "<group>"; };
+		DE57AC000000000000000004 = {isa = PBXGroup; children = (DE57AC000000000000000003 /* Destack */, DE57AC000000000000000011 /* DestackClient */, DE57AC00000000000000001C /* DestackClientTests */, DE57AC000000000000000012 /* DestackUITests */, DE57AC000000000000000024 /* DestackClientTests.xcconfig */, DE57AC00000000000000001B /* DestackUITests.xcconfig */, DE57AC000000000000000010 /* Destack.xcconfig */, DE57AC000000000000000002 /* Info.plist */, DE57AC000000000000000005 /* Products */); sourceTree = "<group>"; };
+		DE57AC000000000000000005 /* Products */ = {isa = PBXGroup; children = (DE57AC000000000000000001 /* Destack.app */, DE57AC00000000000000001D /* DestackClientTests.xctest */, DE57AC000000000000000013 /* DestackUITests.xctest */); name = Products; sourceTree = "<group>"; };
+		DE57AC000000000000000006 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DE57AC000000000000000007 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DE57AC000000000000000008 /* Destack */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE57AC00000000000000000B;
+			buildPhases = (DE57AC000000000000000006 /* Sources */, DE57AC000000000000000007 /* Resources */);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (DE57AC000000000000000003 /* Destack */, DE57AC000000000000000011 /* DestackClient */);
+			name = Destack;
+			productName = Destack;
+			productReference = DE57AC000000000000000001 /* Destack.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DE57AC000000000000000009 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; };
+			buildConfigurationList = DE57AC00000000000000000A;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, de, es, fr, it, nl, pt, Base);
+			mainGroup = DE57AC000000000000000004;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = DE57AC000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (DE57AC000000000000000008 /* Destack */, DE57AC000000000000000020 /* DestackClientTests */, DE57AC000000000000000017 /* DestackUITests */);
+		};
+		DE57AC00000000000000000A = {isa = XCConfigurationList; buildConfigurations = (DE57AC00000000000000000C /* Debug */, DE57AC00000000000000000D /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		DE57AC00000000000000000B = {isa = XCConfigurationList; buildConfigurations = (DE57AC00000000000000000E /* Debug */, DE57AC00000000000000000F /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		DE57AC00000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		DE57AC00000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DE57AC00000000000000000E /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = DE57AC000000000000000010 /* Destack.xcconfig */; buildSettings = {}; name = Debug; };
+		DE57AC00000000000000000F /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = DE57AC000000000000000010 /* Destack.xcconfig */; buildSettings = {}; name = Release; };
+	};
+	rootObject = DE57AC000000000000000009 /* Project object */;
+}

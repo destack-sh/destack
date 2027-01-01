@@ -1,0 +1,31 @@
+{
+    "origin": "https://universe.destack.app",
+    "domains": ["destack.app", "destack.space"],
+    "routes": [
+        { "address": "https://destack.app/@ada/home/tasks", "route": "page" },
+        { "address": "https://destack.app/sign-out", "route": "page" },
+        { "address": "https://home--ada.destack.space/sign-in", "route": "page" },
+        { "address": "https://destack.app/sign-in?next=x", "route": "signIn" },
+        { "address": "https://destack.space.example.com/sign-in", "route": "outside" },
+        { "address": "https://notdestack.space/", "route": "outside" },
+        { "address": "http://destack.app/", "route": "outside" },
+        { "address": "mailto:ada@example.com", "route": "outside" },
+        {
+            "address": "https://accounts.example.com/authorize?redirect_uri=https%3A%2F%2Fdestack.app%2Fconnect&state=1",
+            "route": "provider",
+            "redirect": "https://destack.app/connect"
+        },
+        {
+            "address": "https://accounts.example.com/authorize?redirect_uri=https%3A%2F%2Fada.destack.space%2Fconnect",
+            "route": "outside"
+        },
+        {
+            "address": "https://accounts.example.com/authorize?redirect_uri=https%3A%2F%2Fexample.com%2Fconnect",
+            "route": "outside"
+        },
+        {
+            "address": "https://accounts.example.com/authorize?redirect_uri=http%3A%2F%2Fdestack.app%2Fconnect",
+            "route": "outside"
+        }
+    ]
+}

@@ -1,0 +1,22 @@
+#include "Shared.xcconfig"
+
+// the universe the app signs in to, and the domains of Home and the spaces
+DESTACK_UNIVERSE = https:/$()/universe.destack.app
+DESTACK_HOME = destack.app
+DESTACK_SPACE = destack.space
+
+// the app's identity and version
+PRODUCT_NAME = Destack
+PRODUCT_BUNDLE_IDENTIFIER = app.destack.mobile
+MARKETING_VERSION = 2027.1.0
+CURRENT_PROJECT_VERSION = 1
+CODE_SIGN_ENTITLEMENTS = Config/Destack.entitlements
+
+// the property list, icon and texts
+INFOPLIST_FILE = Config/Info.plist
+INFOPLIST_KEY_CFBundleDisplayName = Destack
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+SWIFT_EMIT_LOC_STRINGS = YES

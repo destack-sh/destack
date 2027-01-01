@@ -1,0 +1,7 @@
+#include "Shared.xcconfig"
+
+// the tests of the client, which run in the app for the Keychain
+PRODUCT_NAME = DestackClientTests
+PRODUCT_BUNDLE_IDENTIFIER = app.destack.mobile.client-tests
+TEST_HOST = $(BUILT_PRODUCTS_DIR)/Destack.app/Destack
+BUNDLE_LOADER = $(TEST_HOST)
