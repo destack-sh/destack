@@ -3,7 +3,9 @@ import { attributesOf, escapedHtml, unescaped } from "../markdown/html.ts";
 import { TextValue } from "../sequence/rich.ts";
 import type { TextBlock } from "../sequence/block.ts";
 import type { TextSpan } from "../sequence/mark.ts";
+import { CleanHtml } from "./clean.ts";
 import { piecesOf } from "./piece.ts";
+import { isWide, StyleSheet } from "./sheet.ts";
 
 /** The tag of each text mark, outermost first. */
 const STYLES = { bold: "strong", italic: "em", underline: "u", strike: "s", code: "code" } as const;
@@ -138,6 +140,35 @@ export class Html {
             .replaceAll(/ ?\n ?/gu, "\n")
             .replaceAll(/\n{3,}/gu, "\n\n")
             .trim();
+    }
+
+    /**
+     * Clean the text to elements and styles that stay in place, with some of the pictures.
+     *
+     * The rules of style blocks move to the elements, as on a wide and light screen.
+     * The map has the new Content-ID of each picture that goes along.
+     * A text that is too long gives undefined.
+     */
+    clean(pictures: ReadonlyMap<string, string>): Html | undefined {
+        // read the style blocks
+        const sheet = new StyleSheet();
+        for (const piece of piecesOf(this.source)) {
+            const isStyle = piece.kind === "tag" && piece.name === "style";
+            if (isStyle && isWide(attributeOf(piece.source, "media") ?? "")) {
+                sheet.add(piece.content);
+            }
+        }
+
+        // write the clean copy
+        const copy = new CleanHtml(pictures, sheet);
+        for (const piece of piecesOf(this.source)) {
+            copy.add(piece);
+            if (copy.isTooLong) {
+                return undefined;
+            }
+        }
+
+        return new Html(copy.end());
     }
 
     /**
