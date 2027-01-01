@@ -12,9 +12,6 @@ const HTML_TYPE = "text/html";
 /** The type of plain text on a clipboard. */
 const TEXT_TYPE = "text/plain";
 
-/** The type of pictures between apps, the one every clipboard takes. */
-const PICTURE_TYPE = "image/png";
-
 /** The line breaks between copied addresses. */
 const LINES = /\r?\n/u;
 
@@ -35,7 +32,7 @@ export const Transfer = Object.assign(transferSchema, {
         return [...(objects.length > 0 ? [OBJECT_TYPE] : []), ...Object.keys(content)];
     },
 
-    /** Read a file as content, a picture as PNG. */
+    /** Read a file as content. */
     async ofFile(file: File): Promise<Transfer> {
         // read text
         if (file.type.startsWith("text/")) {
@@ -43,11 +40,9 @@ export const Transfer = Object.assign(transferSchema, {
         }
 
         // read bytes
-        const isPicture = file.type.startsWith("image/") && file.type !== PICTURE_TYPE;
-        const read = isPicture ? await pictureOf(file) : file;
-        const bytes = new Uint8Array(await read.arrayBuffer());
+        const bytes = new Uint8Array(await file.arrayBuffer());
 
-        return { objects: [], content: { [read.type]: bytes.toBase64() } };
+        return { objects: [], content: { [file.type]: bytes.toBase64() } };
     },
 
     /** Create a file of the content with a media type. */
@@ -60,7 +55,7 @@ export const Transfer = Object.assign(transferSchema, {
 
     /** Read the objects whose links are all a clipboard or a drag has, none for other content. */
     read(
-        from: Pick<DataTransfer, "getData">,
+        from: TransferSource,
         objectOf: (address: string) => ObjectReference | undefined,
     ): Transfer {
         // read the links formatted text has alone, else plain addresses, one on each line
@@ -82,7 +77,7 @@ export const Transfer = Object.assign(transferSchema, {
     /** Write the objects as links: formatted with their titles, and as plain addresses. */
     write(
         { objects }: Transfer,
-        to: Pick<DataTransfer, "setData">,
+        to: TransferTarget,
         addressOf: (object: ObjectReference) => string,
     ): void {
         // link each object by its title
@@ -97,6 +92,18 @@ export const Transfer = Object.assign(transferSchema, {
         to.setData(TEXT_TYPE, addresses.join("\n"));
     },
 });
+
+/** Where a transfer is read from, such as the data of a paste or a drop. */
+export interface TransferSource {
+    /** Read the text of a format, empty for none. */
+    readonly getData: (format: string) => string;
+}
+
+/** Where a transfer is written to, such as the data of a copy or a drag. */
+export interface TransferTarget {
+    /** Write the text of a format. */
+    readonly setData: (format: string, text: string) => void;
+}
 
 /** An input that takes a transfer from another app. */
 export class TransferInput {
@@ -142,20 +149,4 @@ function linksOf(html: string): { readonly address: string; readonly title: stri
     return around.trim() === ""
         ? links.map(({ address, title }) => ({ address, title: title.trim() }))
         : [];
-}
-
-/** Draw a picture as PNG, the same file where the browser cannot read the picture. */
-async function pictureOf(file: File): Promise<Blob> {
-    // read the picture upright
-    const picture = await createImageBitmap(file).catch(() => undefined);
-    if (picture === undefined) {
-        return file;
-    }
-
-    // draw the picture
-    const canvas = new OffscreenCanvas(picture.width, picture.height);
-    canvas.getContext("2d")?.drawImage(picture, 0, 0);
-    picture.close();
-
-    return await canvas.convertToBlob({ type: PICTURE_TYPE });
 }
