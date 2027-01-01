@@ -46,6 +46,8 @@ const PLURALS: Readonly<Record<string, ObjectType>> = {
     entries: "entry",
     workouts: "workout",
     books: "book",
+    payments: "payment",
+    recipes: "recipe",
 };
 
 /** The most objects a list prints. */

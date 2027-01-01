@@ -15,6 +15,8 @@ import type {
     Email,
     Event,
     Page,
+    Payment,
+    Recipe,
     SpaceObject,
     Task,
     TaskState,
@@ -40,6 +42,10 @@ export type SpaceContents = {
     readonly workouts: readonly Workout[];
     /** The books. */
     readonly books: readonly Book[];
+    /** The payments, newest first. */
+    readonly payments: readonly Payment[];
+    /** The recipes. */
+    readonly recipes: readonly Recipe[];
     /** The canvases. */
     readonly canvases: readonly Drawing[];
     /** The shapes of every canvas, each identified as canvas/shape. */
@@ -62,7 +68,9 @@ type ListName =
     | "contacts"
     | "entries"
     | "workouts"
-    | "books";
+    | "books"
+    | "payments"
+    | "recipes";
 
 /** One list of a space's contents, whose items each have an identifier. */
 export class Collection<Item extends { readonly id: string }> {
@@ -119,6 +127,10 @@ export class Space {
     readonly workouts: Collection<Workout>;
     /** The books. */
     readonly books: Collection<Book>;
+    /** The payments, newest first. */
+    readonly payments: Collection<Payment>;
+    /** The recipes. */
+    readonly recipes: Collection<Recipe>;
     /** The canvases. */
     readonly canvases: Collection<Drawing>;
     /** The shapes of every canvas, each identified as canvas/shape. */
@@ -148,6 +160,8 @@ export class Space {
         this.entries = new Collection(contents.entries);
         this.workouts = new Collection(contents.workouts);
         this.books = new Collection(contents.books);
+        this.payments = new Collection(contents.payments);
+        this.recipes = new Collection(contents.recipes);
         this.canvases = new Collection(contents.canvases);
         this.shapes = new Collection(contents.shapes);
         this.changes = new Collection(contents.changes);
@@ -168,6 +182,8 @@ export class Space {
             ...this.entries.all(),
             ...this.workouts.all(),
             ...this.books.all(),
+            ...this.payments.all(),
+            ...this.recipes.all(),
             ...this.emails.all(),
         ];
     }
@@ -294,6 +310,8 @@ export class Space {
             entries: this.entries.all(),
             workouts: this.workouts.all(),
             books: this.books.all(),
+            payments: this.payments.all(),
+            recipes: this.recipes.all(),
             canvases: this.canvases.all(),
             shapes: this.shapes.all(),
             sharings: this.sharings.all(),
@@ -316,6 +334,8 @@ export class Space {
             "entries",
             "workouts",
             "books",
+            "payments",
+            "recipes",
         ];
         const changed = names.flatMap((name) => {
             const before = new Set<SpaceObject>(earlier[name]);
@@ -351,6 +371,8 @@ export class Space {
         this.entries.change(() => earlier.entries);
         this.workouts.change(() => earlier.workouts);
         this.books.change(() => earlier.books);
+        this.payments.change(() => earlier.payments);
+        this.recipes.change(() => earlier.recipes);
         this.canvases.change(() => earlier.canvases);
         this.shapes.change(() => earlier.shapes);
         this.sharings.change(() => earlier.sharings);

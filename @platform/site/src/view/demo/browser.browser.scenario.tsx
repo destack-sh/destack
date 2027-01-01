@@ -34,6 +34,17 @@ export function Figure(properties: { readonly app: string }) {
     );
 }
 
+/** Show Home in your space. */
+export const home = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "home",
+    layout: "padded",
+    render: () => <Figure app="Home" />,
+    parameters: {},
+    when: [{ wait: 300 }],
+});
+
 /** Show Pages in your space. */
 export const pages = defineScenario({
     of: SpaceWindow,
@@ -100,10 +111,66 @@ export const calendar = defineScenario({
     when: [{ wait: 300 }],
 });
 
+/** Show Finance in your space. */
+export const finance = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "finance",
+    layout: "padded",
+    render: () => <Figure app="Finance" />,
+    parameters: {},
+    when: [{ wait: 300 }],
+});
+
+/** Show Cookbook in your space. */
+export const cookbook = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "cookbook",
+    layout: "padded",
+    render: () => <Figure app="Cookbook" />,
+    parameters: {},
+    when: [{ wait: 300 }],
+});
+
+/** Put the shopping of a recipe into Tasks. */
+export const addShopping = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "addShopping",
+    layout: "padded",
+    render: () => <Figure app="Cookbook" />,
+    parameters: {},
+    when: [{ click: { role: "button", name: "Add shopping to Tasks" } }],
+});
+
+/** Mark tonight's recipe as cooked. */
+export const cookRecipe = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "cookRecipe",
+    layout: "padded",
+    render: () => <Figure app="Cookbook" />,
+    parameters: {},
+    when: [{ click: { role: "button", name: "Cooked" } }],
+});
+
+/** Open a payment beside the others. */
+export const openPayment = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "openPayment",
+    layout: "padded",
+    render: () => <Figure app="Finance" />,
+    parameters: {},
+    when: [{ click: { text: "A new book" } }],
+});
+
 /** The scenario styles. */
 const styles = style.create({
     figure: {
         height: "640px",
+        maxWidth: "100%",
         width: "720px",
     },
 });

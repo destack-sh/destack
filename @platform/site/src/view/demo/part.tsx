@@ -15,7 +15,10 @@ import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { Portrait } from "../home/figure/portrait";
 import { useDemo } from "./demo";
 import {
+    CATEGORIES,
+    type Category,
     type Contact,
+    type Ingredient,
     PRIORITIES,
     type Priority,
     type SpaceObject,
@@ -230,6 +233,36 @@ export function TopicIcon(properties: { readonly topic: Topic }) {
     );
 }
 
+/** Draw the icon of a category on its hue. */
+export function CategoryIcon(properties: { readonly category: Category }) {
+    const shown = () => CATEGORIES[properties.category];
+
+    return (
+        <span
+            {...style.attrs(styles.badge(swatches[shown().hue].tint, swatches[shown().hue].text))}
+        >
+            <Icon icon={shown().icon} size={14} />
+        </span>
+    );
+}
+
+/** Write how much of an ingredient some people need. */
+export function Amount(properties: { readonly ingredient: Ingredient; readonly people: number }) {
+    const locale = useLocale();
+    const written = () => {
+        const { amount, unit } = properties.ingredient;
+
+        return locale().number(
+            amount * properties.people,
+            unit === null
+                ? { maximumFractionDigits: 1 }
+                : { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 0 },
+        );
+    };
+
+    return <>{written()}</>;
+}
+
 /** Draw a topic as a tag: a dot in its hue, then its name. */
 export function TopicTag(properties: { readonly topic: Topic }) {
     const locale = useLocale();
@@ -339,6 +372,17 @@ const styles = style.create({
         paddingInline: space[2],
         whiteSpace: "nowrap",
     },
+    badge: (backgroundColor: string, ink: string) => ({
+        alignItems: "center",
+        backgroundColor,
+        blockSize: "1.5rem",
+        borderRadius: radius[3],
+        color: ink,
+        display: "inline-flex",
+        flexShrink: 0,
+        inlineSize: "1.5rem",
+        justifyContent: "center",
+    }),
     dot: (mark: string) => ({
         backgroundColor: mark,
         blockSize: "0.5rem",

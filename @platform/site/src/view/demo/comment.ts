@@ -211,6 +211,34 @@ const ADVISOR = note(
     },
 );
 
+/** The note on Finance as an app of your own. */
+const OWN_FINANCE = note(
+    '[data-note="own-apps"]',
+    [t`your money is nobody else's **business**`, t`so run this app on your **own** server`],
+    { "🙏": 7, "💯": 4 },
+);
+
+/** The note on the budgets. */
+const BUDGET = note(
+    '[data-note="budgets"]',
+    [t`no budget app fits how **you** spend`, t`… so build the one that does`],
+    { "😮": 5, "🔥": 3 },
+);
+
+/** The note on Cookbook as an app of your own. */
+const OWN_COOKBOOK = note(
+    '[data-note="own-apps"]',
+    [t`no app is too **small** to build`, t`make one for your family, your club or just you`],
+    { "❤️": 9, "😮": 3 },
+);
+
+/** The note on the shopping, which turns into a task. */
+const SHOPPING = note(
+    '[data-note="shopping"]',
+    [t`your apps can use **ours**`, t`one click and the shopping list is in Tasks`],
+    { "🔗": 6, "⚡": 4 },
+);
+
 /** The notes of each scene, which stay for as long as the reader is in the scene. */
 const SCENE_NOTES: Readonly<Record<string, readonly Note[]>> = {
     "all-in-one": [
@@ -558,6 +586,36 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
         ADVISOR,
     ],
     "Books/object": [OWN_BOOKS, ADVISOR, BUILT_IN],
+    Finance: [
+        OWN_FINANCE,
+        BUDGET,
+        note(
+            '[data-object="payment-books"]',
+            t`your agent adds payments from the receipts in your **mail**`,
+            { "🔗": 6, "😮": 4 },
+        ),
+        note(
+            '[data-object="payment-server"]',
+            t`**one** server for all your apps, not a subscription for each`,
+            { "💯": 9 },
+        ),
+    ],
+    "Finance/object": [OWN_FINANCE, LINKS, BUILT_IN],
+    Cookbook: [
+        OWN_COOKBOOK,
+        SHOPPING,
+        note(
+            '[data-dinner="recipe-fondue"]',
+            t`New Year's Eve dinner, **linked** to the event in your calendar`,
+            { "🔗": 5 },
+        ),
+        note(
+            '[data-note="action"]',
+            t`send your agent a link or a photo, and the **recipe** is in here`,
+            { "😮": 7 },
+        ),
+    ],
+    "Cookbook/object": [OWN_COOKBOOK, SHOPPING, BUILT_IN],
     "Settings/look": [
         note(
             '[data-note="theme"] [role="radiogroup"]',

@@ -7,9 +7,9 @@ import { Button } from "@destack/ui/button";
 import { Emblem } from "@destack/ui/emblem";
 import { Glyph } from "@destack/ui/glyph";
 import { Icon } from "@destack/ui/icon";
-import { Tile, TileMedia, TileTitle } from "@destack/ui/tile";
+import { Tile, TileMedia, tileSizes, TileTitle } from "@destack/ui/tile";
 import { For, Match, Show, Switch, useLocale } from "@destack/view";
-import { type App, apps, ownApps } from "./app";
+import { type App, apps, ownApps, SAMPLE } from "./app";
 import { Drawn } from "./canvas";
 import { wordsIn } from "./content";
 import { useDemo } from "./demo";
@@ -100,11 +100,12 @@ export function Home() {
                         </div>
 
                         {/* Apps */}
-                        <div data-note="apps" {...style.attrs(styles.apps)}>
+                        <div data-note="apps" {...style.attrs(tileSizes.medium, styles.apps)}>
                             <For each={apps}>{(app) => <AppTile app={app} />}</For>
                             <div data-note="own-tiles" {...style.attrs(styles.ownApps)}>
                                 <For each={ownApps}>{(app) => <AppTile app={app} />}</For>
                             </div>
+                            <AddTile />
                         </div>
 
                         {/* What you had open */}
@@ -229,6 +230,28 @@ function AppTile(properties: { readonly app: App }) {
     );
 }
 
+/** Draw the last tile, which shows an app of your own. */
+function AddTile() {
+    const demo = useDemo();
+    const locale = useLocale();
+
+    return (
+        <button
+            type="button"
+            data-tile="add"
+            onClick={() => demo().show(SAMPLE)}
+            {...style.attrs(state.focus, styles.tile)}
+        >
+            <Tile xstyle={styles.whole}>
+                <TileMedia xstyle={styles.add}>
+                    <Icon icon="plus" />
+                </TileMedia>
+                <TileTitle>{locale().render(t.context("action")`Add app`)}</TileTitle>
+            </Tile>
+        </button>
+    );
+}
+
 /** The styles of Home. */
 const styles = style.create({
     home: {
@@ -241,7 +264,7 @@ const styles = style.create({
         inlineSize: "100%",
         marginInline: "auto",
         maxInlineSize: "40rem",
-        paddingBlock: { default: space[8], [windows.narrow]: space[3] },
+        paddingBlock: space[3],
         paddingInline: space[4],
     },
     greeting: { display: "grid", gap: space[1], paddingInline: space[2] },
@@ -249,13 +272,13 @@ const styles = style.create({
         display: "grid",
         gap: space[2],
         gridTemplateColumns: {
-            default: "repeat(auto-fill, minmax(5.5rem, 1fr))",
+            default: "repeat(6, minmax(0, 1fr))",
             [windows.narrow]: "repeat(4, minmax(0, 1fr))",
         },
     },
     ownApps: {
         display: { default: "grid", [windows.narrow]: "contents" },
-        gridColumn: "span 3",
+        gridColumn: "span 5",
         gridTemplateColumns: "subgrid",
     },
     find: { display: "flex", gap: space[2], paddingInline: space[2] },
@@ -325,6 +348,11 @@ const styles = style.create({
     },
     // stand no wider than its words
     hello: { justifySelf: "start" },
+    add: {
+        backgroundColor: "transparent",
+        boxShadow: `inset 0 0 0 1.5px ${color.border}`,
+        color: color.foreground,
+    },
     // show the whole title
     whole: { maxInlineSize: "100%" },
 });

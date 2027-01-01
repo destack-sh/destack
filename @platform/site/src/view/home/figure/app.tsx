@@ -39,6 +39,7 @@ export function AppRail(properties: {
     ownApps: readonly App[];
     settings: App;
     onOpen: (app: App) => void;
+    onAdd: () => void;
 }) {
     // tell whether one of your own apps is open
     const locale = useLocale();
@@ -81,7 +82,10 @@ export function AppRail(properties: {
                 />
 
                 {/* Adding an app */}
-                <RailAction aria-label={locale().render(t.context("action")`Add an app`)}>
+                <RailAction
+                    aria-label={locale().render(t.context("action")`Add app`)}
+                    onClick={() => properties.onAdd()}
+                >
                     <Icon icon="plus" />
                 </RailAction>
             </RailContent>

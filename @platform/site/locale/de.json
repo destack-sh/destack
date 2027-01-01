@@ -61,6 +61,12 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Seite"
         },
+        "1201rjqlgwhhn": {
+            "source": "Plan a dinner",
+            "context": "action",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Abendessen planen"
+        },
         "123gx5r91libj": {
             "source": "How we write code",
             "context": "title",
@@ -73,6 +79,12 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Training"
         },
+        "12nfy7ppj6nxf": {
+            "source": "Payment",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Zahlung"
+        },
         "12q0qb36v9fm5": {
             "source": "Write the comments",
             "context": "title",
@@ -84,6 +96,12 @@
             "context": "title",
             "locations": ["src/view/demo/app.ts", "src/view/demo/calendar.tsx"],
             "translation": "Training"
+        },
+        "12v8x5dqawol9": {
+            "source": "Onions",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Zwiebeln"
         },
         "12x9r2jbcf0ax": {
             "source": "talk about an email with your **team**, right here",
@@ -128,11 +146,22 @@
             "locations": ["src/view/demo/time.tsx"],
             "translation": "hat die Zeit gestoppt"
         },
+        "13mm441nyy000": {
+            "source": "Favorites",
+            "context": "title",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Favoriten"
+        },
         "13njy82qvm3z0": {
             "source": "All tasks",
             "context": "title",
             "locations": ["src/view/demo/tasks.tsx"],
             "translation": "Alle Aufgaben"
+        },
+        "13p66c5twj30j": {
+            "source": "{$amount} over",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "{$amount} drüber"
         },
         "13qx47schczu": {
             "source": "books this year",
@@ -161,6 +190,11 @@
             "locations": ["src/view/demo/editor.tsx", "src/view/demo/search.tsx"],
             "translation": "Objekte"
         },
+        "14sxqvdd8hxfh": {
+            "source": "Let the batter rest for 10 minutes, then bake them in butter.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Den Teig 10 Minuten ruhen lassen, dann in Butter ausbacken."
+        },
         "14tlr7234z6nt": {
             "source": "**everything** about a person in one place: tasks, emails, events",
             "locations": ["src/view/demo/comment.ts"],
@@ -177,6 +211,12 @@
             "context": "label",
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "Regal"
+        },
+        "159wophploh3i": {
+            "source": "Train tickets",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Zugtickets"
         },
         "15d9vdd6a3b3g": {
             "source": "Assignee",
@@ -213,6 +253,12 @@
             "source": "**every** change in every app, by people and agents",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "**jede** Änderung in jeder App, von Menschen und Agenten"
+        },
+        "15ozgvur6ytry": {
+            "source": "Groceries",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Lebensmittel"
         },
         "166u1f8k6colr": {
             "source": "tick the box and the task is done everywhere",
@@ -304,6 +350,11 @@
             "locations": ["src/view/home/command/chat.tsx"],
             "translation": "Einmal erlauben"
         },
+        "19sg5owaric0r": {
+            "source": "New Year's Eve dinner, **linked** to the event in your calendar",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "das Essen an Silvester, **verknüpft** mit dem Termin in deinem Kalender"
+        },
         "19t7tqe6kxmq4": {
             "source": "mail, calendars and contacts, both ways",
             "locations": ["src/view/demo/connections.tsx"],
@@ -371,6 +422,12 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "ein komplettes Backup mit **allen** deinen Daten aus **allen** Apps"
         },
+        "1casbhsnia2xz": {
+            "source": "Finance",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Finanzen"
+        },
         "1d4046ddwn8t7": {
             "source": "Display",
             "context": "title",
@@ -435,6 +492,12 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Niedrig"
         },
+        "1eq0c2ec12xtc": {
+            "source": "Tomato soup",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tomatensuppe"
+        },
         "1eycrsx4xrry9": {
             "source": "Search",
             "context": "action",
@@ -452,6 +515,12 @@
             "context": "action",
             "locations": ["src/view/demo/search.tsx"],
             "translation": "Backup erstellen"
+        },
+        "1f6j9ygom3uei": {
+            "source": "Add payment",
+            "context": "action",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Zahlung hinzufügen"
         },
         "1f8znj2yujvjv": {
             "source": "your own apps get your theme too, **out of the box**",
@@ -486,6 +555,11 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Will ich lesen"
         },
+        "1g9o0ftkn37ch": {
+            "source": "Add everything else, cook for 20 minutes and serve with rice.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Alles andere dazugeben, 20 Minuten kochen und mit Reis servieren."
+        },
         "1gbshjkoxyrab": {
             "source": "Someone waits for your answer.",
             "locations": ["src/view/demo/notices.tsx"],
@@ -516,6 +590,11 @@
             "source": "What are you working on?",
             "locations": ["src/view/demo/time.tsx"],
             "translation": "Woran arbeitest du?"
+        },
+        "1h70f10d33c4i": {
+            "source": "More basil this time.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Diesmal mehr Basilikum."
         },
         "1h974rw35s2z5": {
             "source": "Two apps",
@@ -561,6 +640,11 @@
                 "src/view/demo/tasks.tsx"
             ],
             "translation": "Status"
+        },
+        "1idr2fqe592ec": {
+            "source": "your money is nobody else's **business**",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "dein Geld geht niemanden sonst etwas **an**"
         },
         "1ijyj3h9l87ik": {
             "source": "Copy",
@@ -644,6 +728,12 @@
             "locations": ["src/view/demo/content.ts", "src/view/demo/share.tsx"],
             "translation": "Agent"
         },
+        "1mfy0hxiwirpt": {
+            "source": "Mushroom risotto",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Pilzrisotto"
+        },
         "1mkpgu0y6moho": {
             "source": "moved this in the calendar",
             "locations": ["src/view/demo/calendar.tsx", "src/view/demo/content.ts"],
@@ -672,11 +762,28 @@
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "synchron"
         },
+        "1nrcn1vtvu7ac": {
+            "source": "Payments",
+            "context": "title",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Zahlungen"
+        },
         "1nrjxhlwm8hwg": {
             "source": "Legal",
             "context": "title",
             "locations": ["src/view/view.ts"],
             "translation": "Rechtliches"
+        },
+        "1nsfcjw3186js": {
+            "source": "Server",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Server"
+        },
+        "1nt2nztt6et5k": {
+            "source": "Stir until smooth, and keep stirring as you eat.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Glatt rühren und beim Essen weiterrühren."
         },
         "1o958ieve4lrd": {
             "source": "Backup",
@@ -741,6 +848,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "Kniebeugen nächste Woche mit 97,5 kg."
         },
+        "1qgqg67z3tdmk": {
+            "source": "added this from the receipt",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "hat das aus der Quittung hinzugefügt"
+        },
         "1qix6kv17nof4": {
             "source": "Your apps",
             "context": "title",
@@ -770,6 +882,12 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Releases"
         },
+        "1rqg6kwm1y2ym": {
+            "source": "Quick",
+            "context": "title",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Schnell"
+        },
         "1sb4k5auky65p": {
             "source": "the **same** tags work in every app",
             "locations": ["src/view/demo/comment.ts"],
@@ -786,11 +904,23 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "eine App, eine Seite oder nur diesen Canvas"
         },
+        "1t98kvyweacw6": {
+            "source": "cooked this",
+            "context": "label",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "hat das gekocht"
+        },
         "1tb0ccp7bc6c6": {
             "source": "running",
             "context": "label",
             "locations": ["src/view/demo/peek.tsx", "src/view/demo/time.tsx"],
             "translation": "läuft"
+        },
+        "1tdekuvk65kph": {
+            "source": "New payment",
+            "context": "title",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Neue Zahlung"
         },
         "1tfrni0c3vpvb": {
             "source": "Start",
@@ -842,6 +972,11 @@
             "locations": ["src/view/demo/workouts.tsx"],
             "translation": "Neues Training"
         },
+        "1uc6gka657iuu": {
+            "source": "**one** server for all your apps, not a subscription for each",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "**ein** Server für alle deine Apps statt ein Abo für jede"
+        },
         "1uj2wyi74z2ew": {
             "source": "Request",
             "context": "label",
@@ -862,6 +997,12 @@
             "source": "About ten words each, easy to read the first time.",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Je etwa zehn Wörter, beim ersten Lesen verständlich."
+        },
+        "1v3wm3v2iuv4r": {
+            "source": "a year",
+            "context": "label",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "pro Jahr"
         },
         "1vcigm24thmmo": {
             "source": "Unread",
@@ -884,10 +1025,26 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "teile die ganze App oder nur ein Buch"
         },
+        "1w5zr93p8fltp": {
+            "source": "Add the broth, cook for 10 minutes, then blend.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Die Brühe dazugeben, 10 Minuten kochen, dann pürieren."
+        },
         "1wb3sq7dn26eo": {
             "source": "hand **anything** in here to an agent, like this failed check",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "gib **alles** hier an einen Agenten weiter, etwa diesen fehlgeschlagenen Check"
+        },
+        "1wtc8ja0qx5v2": {
+            "source": "Domain of the website",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Domain der Website"
+        },
+        "1wypcax35kpra": {
+            "source": "one click and the shopping list is in Tasks",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "ein Klick und die Einkaufsliste steht in Aufgaben"
         },
         "1x5h2fb9h7et3": {
             "source": "every app can use your mail and calendar",
@@ -986,6 +1143,12 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "dein Agent hat diese Kurzfassungen direkt in **Mail** eingebaut"
         },
+        "20ts9iu8ktsca": {
+            "source": "Cookbook",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Kochbuch"
+        },
         "20yv28mxtadw8": {
             "source": "Write the comments on the demo",
             "locations": ["src/view/demo/content.ts"],
@@ -1044,6 +1207,12 @@
             "locations": ["src/view/demo/search.tsx"],
             "translation": "Aktionen"
         },
+        "22zc3ap924c97": {
+            "source": "Cream",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Sahne"
+        },
         "22znygjjq8vmi": {
             "source": "Open the inbox",
             "context": "action",
@@ -1067,6 +1236,12 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "dein Agent schreibt den **Entwurf**, du drückst auf Senden"
         },
+        "23urlgmwpjrnt": {
+            "source": "Work",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Arbeit"
+        },
         "23xdfhbwwvzec": {
             "source": "New book",
             "context": "title",
@@ -1077,6 +1252,12 @@
             "source": "with unlimited MCP, API and CLI",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "mit unbegrenztem MCP, API und CLI"
+        },
+        "24eg0fewwmvk": {
+            "source": "Greek salad",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Griechischer Salat"
         },
         "24fgxg9tq94cu": {
             "source": "from 128 px",
@@ -1104,6 +1285,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "hat Introducing Destack verknüpft"
         },
+        "25c6efbzfpfjo": {
+            "source": "Bake as hot as your oven goes, about 8 minutes.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "So heiß backen, wie dein Ofen kann, etwa 8 Minuten."
+        },
         "25edz1oaq47jn": {
             "source": "change a due date in Tasks and your calendar updates too, **live**",
             "locations": ["src/view/demo/comment.ts"],
@@ -1130,6 +1316,12 @@
             "source": "… and fully **yours**, open source, no lock in",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "… und ganz **deins**, Open Source, kein Lock-in"
+        },
+        "2634cd9gi3nla": {
+            "source": "Mushrooms",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Pilze"
         },
         "267chja2jo2if": {
             "source": "Private",
@@ -1165,6 +1357,11 @@
             "context": "action",
             "locations": ["src/view/demo/create.tsx", "src/view/demo/mail.tsx"],
             "translation": "Senden"
+        },
+        "277rvp2yyvky4": {
+            "source": "Serve with cream, basil and toasted bread.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Mit Sahne, Basilikum und geröstetem Brot servieren."
         },
         "279314cibwnk9": {
             "source": "still shares **one database** with your other apps",
@@ -1213,6 +1410,18 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "erstelle Aufgaben, Termine oder Seiten, **ohne** die App zu verlassen"
         },
+        "2a9pvjaopd782": {
+            "source": "Rice",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Reis"
+        },
+        "2ah2a04wae9ok": {
+            "source": "Overview",
+            "context": "title",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Übersicht"
+        },
         "2akaup9hwbuf9": {
             "source": "Event",
             "context": "label",
@@ -1224,6 +1433,23 @@
             "context": "title",
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Übernommener Zugriff"
+        },
+        "2at2gterlhmxt": {
+            "source": "Flour",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Mehl"
+        },
+        "2av4xlmvhralg": {
+            "source": "Tonight",
+            "context": "label",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Heute Abend"
+        },
+        "2bg4qnfaelixw": {
+            "source": "… so build the one that does",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "… also bau die, die passt"
         },
         "2brfo4e94bqo1": {
             "source": "earlier",
@@ -1248,6 +1474,11 @@
             "context": "title",
             "locations": ["src/view/demo/canvas.tsx"],
             "translation": "Canvas"
+        },
+        "2d68c73fis5lx": {
+            "source": "Add the broth to the rice a ladle at a time, then the rest.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Die Brühe kellenweise zum Reis geben, dann den Rest."
         },
         "2dhtqlyf0ucsv": {
             "source": "Only people with access",
@@ -1292,6 +1523,12 @@
             "locations": ["src/view/layout/topbar.tsx"],
             "translation": "Destack Startseite"
         },
+        "2f3hini32qbap": {
+            "source": "White wine",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Weißwein"
+        },
         "2f3l3zqjvooiq": {
             "source": "Draw the app emblems",
             "context": "title",
@@ -1317,6 +1554,11 @@
             "source": "your **calendar** shows up in your own apps too",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "dein **Kalender** taucht auch in deinen eigenen Apps auf"
+        },
+        "2ggkew0bbhesf": {
+            "source": "your agent adds payments from the receipts in your **mail**",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "dein Agent trägt Zahlungen aus den Quittungen in deinen **Mails** ein"
         },
         "2gnxn10jr8mo": {
             "source": "Add a language menu",
@@ -1406,6 +1648,12 @@
             "locations": ["src/view/demo/share.tsx", "src/view/home/command/chat.tsx"],
             "translation": "Teilen"
         },
+        "2jfct6hcgb0mz": {
+            "source": "New recipe",
+            "context": "title",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Neues Rezept"
+        },
         "2jji2nkhauqrp": {
             "source": "For you",
             "context": "title",
@@ -1434,6 +1682,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "… und deine eigenen Apps auch, ganz ohne Mehraufwand"
         },
+        "2kpk4sq0aiotq": {
+            "source": "Shopping for {$p0}",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Einkaufen für {$p0}"
+        },
         "2krdtpaoron79": {
             "source": "Blocks",
             "context": "title",
@@ -1451,6 +1704,12 @@
             "context": "label",
             "locations": ["src/view/demo/content.ts"],
             "translation": "hat das geschrieben"
+        },
+        "2lh6ci88pgxg4": {
+            "source": "Electricity",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Strom"
         },
         "2lpz5qqbg605u": {
             "source": [
@@ -1478,6 +1737,11 @@
             "locations": ["src/view/demo/calendar.tsx"],
             "translation": "Neuer Termin"
         },
+        "2mmxjyvqco6uj": {
+            "source": "Thank you for your order. You paid CHF 32.90 by card.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Danke für deine Bestellung. Du hast CHF 32.90 mit Karte bezahlt."
+        },
         "2mt11295nmtfg": {
             "source": "Check the German version",
             "locations": ["src/view/demo/content.ts"],
@@ -1488,6 +1752,12 @@
             "context": "label",
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Eigentümer"
+        },
+        "2mwapg6fgn6jx": {
+            "source": "Fewer people",
+            "context": "action",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Weniger Personen"
         },
         "2nczhctu41hwb": {
             "source": "Close",
@@ -1510,10 +1780,22 @@
             "locations": ["src/view/demo/content.ts", "src/view/home/stack/scene.ts"],
             "translation": "Essay veröffentlichen"
         },
+        "2nwe3llojn7wy": {
+            "source": "Recipes",
+            "context": "title",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Rezepte"
+        },
         "2o6n3vwgyveh4": {
             "source": "linked How we draw icons",
             "locations": ["src/view/demo/content.ts"],
             "translation": "hat „Wie wir Icons zeichnen“ verknüpft"
+        },
+        "2oc98rmhpuz9e": {
+            "source": "Chickpeas",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Kichererbsen"
         },
         "2p1tf9m51ah1i": {
             "source": "Tools",
@@ -1527,10 +1809,20 @@
             "locations": ["src/view/demo/create.tsx"],
             "translation": "Neue Aufgabe"
         },
+        "2pek575x6kwxo": {
+            "source": "Cut everything into large pieces, the cheese last.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Alles in große Stücke schneiden, den Käse zuletzt."
+        },
         "2pfrwwyie9h4b": {
             "source": "Always on, hosted by us.",
             "locations": ["src/view/demo/settings.tsx"],
             "translation": "Immer an, gehostet von uns."
+        },
+        "2pfs2x3edoq2y": {
+            "source": "make one for your family, your club or just you",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "mach eine für deine Familie, deinen Verein oder nur für dich"
         },
         "2pri64vuyg7jf": {
             "source": "all the code is open source",
@@ -1549,11 +1841,23 @@
             "locations": ["src/view/demo/connections.tsx"],
             "translation": "Deine Konten"
         },
+        "2pzad1bsqn331": {
+            "source": "Fun",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Freizeit"
+        },
         "2q0d3bwrqdzen": {
             "source": "all-in-one",
             "context": "title",
             "locations": ["src/view/demo/scene.ts"],
             "translation": "Alles in einem"
+        },
+        "2qcdu13gdk93u": {
+            "source": "Cheese",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Käse"
         },
         "2qd3cnayf1t9m": {
             "source": "New task",
@@ -1591,6 +1895,11 @@
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "live"
         },
+        "2rzwv6l5d95lf": {
+            "source": "Fry the onions with the spices.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Die Zwiebeln mit den Gewürzen anbraten."
+        },
         "2s0y3c8ntlkxh": {
             "source": "Your favorites",
             "context": "title",
@@ -1609,6 +1918,12 @@
             "locations": ["src/view/demo/settings.tsx"],
             "translation": "Benachrichtigungen"
         },
+        "2sl0bca2l3x5n": {
+            "source": "Category",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Kategorie"
+        },
         "2t05mah5zqpjh": {
             "source": "Pages",
             "context": "label",
@@ -1620,6 +1935,11 @@
             "context": "title",
             "locations": ["src/view/demo/settings.tsx"],
             "translation": "Profil"
+        },
+        "2tgvtzkd6z1uh": {
+            "source": "Let the dough rise for an hour.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Den Teig eine Stunde gehen lassen."
         },
         "2txap2kn19s6r": {
             "source": "How we draw icons",
@@ -1698,6 +2018,12 @@
             "locations": ["src/view/demo/create.tsx", "src/view/demo/peek.tsx"],
             "translation": "Objekt verknüpfen"
         },
+        "2wlklnl3crmmv": {
+            "source": "Pancakes",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Pfannkuchen"
+        },
         "2wwwuulezj3e1": {
             "source": "a board, a chart, a map, just ask your agent",
             "locations": ["src/view/demo/comment.ts"],
@@ -1708,6 +2034,12 @@
             "context": "label",
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "Ende"
+        },
+        "2x1h036ta8cdn": {
+            "source": "Home",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Wohnen"
         },
         "2x9ys1s58lih4": {
             "source": "download Destack",
@@ -1795,6 +2127,12 @@
             "locations": ["src/view/demo/peek.tsx", "src/view/demo/share.tsx"],
             "translation": "Person"
         },
+        "2z9uhqzhiz3lk": {
+            "source": "Cooked",
+            "context": "action",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Gekocht"
+        },
         "2zk3ev60z3ld1": {
             "source": "Earlier",
             "context": "title",
@@ -1812,6 +2150,11 @@
             "context": "title",
             "locations": ["src/view/demo/content.ts"],
             "translation": "App-Embleme animieren"
+        },
+        "2zwlpzzty3dt4": {
+            "source": "your apps can use **ours**",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "deine Apps können **unsere** nutzen"
         },
         "3000j26u123dk": {
             "source": "turn an email into a task and they stay **linked**",
@@ -1871,7 +2214,7 @@
         "318u35mo72pkz": {
             "source": "Day",
             "context": "label",
-            "locations": ["src/view/demo/create.tsx"],
+            "locations": ["src/view/demo/create.tsx", "src/view/demo/peek.tsx"],
             "translation": "Tag"
         },
         "31ijkeb344d1z": {
@@ -1915,7 +2258,9 @@
                 "src/view/demo/calendar.tsx",
                 "src/view/demo/canvas.tsx",
                 "src/view/demo/content.ts",
+                "src/view/demo/cookbook.tsx",
                 "src/view/demo/create.tsx",
+                "src/view/demo/finance.tsx",
                 "src/view/demo/workouts.tsx",
                 "src/view/home/stack/scene.ts"
             ],
@@ -1926,6 +2271,12 @@
             "context": "title",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Website auf dem Handy testen"
+        },
+        "32jjihs4fe4nm": {
+            "source": "Add recipe",
+            "context": "action",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Rezept hinzufügen"
         },
         "32lyd8f0r4ezr": {
             "source": "Training log",
@@ -1991,6 +2342,29 @@
             "locations": ["src/view/demo/home.tsx"],
             "translation": "Jetzt sichern"
         },
+        "34draaszim5qy": {
+            "source": "Lunch with Mia",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Mittagessen mit Mia"
+        },
+        "34dythqk9rgvn": {
+            "source": "Warm the wine, then melt the cheese in it.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Den Wein erwärmen, dann den Käse darin schmelzen."
+        },
+        "34rznv8xyunut": {
+            "source": "Cheese fondue",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Käsefondue"
+        },
+        "34xftw2w50ucw": {
+            "source": "Last cooked",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Zuletzt gekocht"
+        },
         "34y9u4ec8f832": {
             "source": "stars on average",
             "context": "label",
@@ -2018,6 +2392,11 @@
             "context": "label",
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Personen, Agenten oder E-Mail hinzufügen"
+        },
+        "363tx0xcyic27": {
+            "source": "{$amount} less than last month",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "{$amount} weniger als letzten Monat"
         },
         "36d8bakjjk0q8": {
             "source": "New Year’s Day",
@@ -2052,6 +2431,12 @@
             "source": "{$share} · {$time} left",
             "locations": ["src/view/demo/books.tsx"],
             "translation": "{$share} · noch {$time}"
+        },
+        "37daeebr9b4h8": {
+            "source": "Every month",
+            "context": "title",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Jeden Monat"
         },
         "37eq1r3ai5e5p": {
             "source": "**one** pipeline to build, test and publish any app, big or small",
@@ -2170,6 +2555,11 @@
             "locations": ["src/view/demo/browser.tsx"],
             "translation": "Leiste"
         },
+        "3bbg6ih0gh05f": {
+            "source": "no budget app fits how **you** spend",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "keine Budget-App passt dazu, wie **du** Geld ausgibst"
+        },
         "3blg6j8oxjo78": {
             "source": "recommended by {$name}",
             "locations": ["src/view/demo/books.tsx"],
@@ -2203,6 +2593,11 @@
             "context": "title",
             "locations": ["src/view/demo/mail.tsx"],
             "translation": "Gesendet"
+        },
+        "3crdaxipdhq17": {
+            "source": "Fill the dough with the apples and bake for 45 minutes.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Den Teig mit den Äpfeln füllen und 45 Minuten backen."
         },
         "3cvh0ex02zfyr": {
             "source": "Always on, on your own hardware.",
@@ -2307,14 +2702,32 @@
         "3g2i9u3aov7vd": {
             "source": "This week",
             "context": "title",
-            "locations": ["src/view/demo/home.tsx"],
+            "locations": ["src/view/demo/cookbook.tsx", "src/view/demo/home.tsx"],
             "translation": "Diese Woche"
+        },
+        "3gi6pmk88vajr": {
+            "source": "Categories",
+            "context": "title",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Kategorien"
         },
         "3gmbhmrcbdlon": {
             "source": "Apps",
             "context": "title",
             "locations": ["src/view/demo/browser.tsx", "src/view/demo/search.tsx"],
             "translation": "Apps"
+        },
+        "3gng78hxh1h6m": {
+            "source": "Receipt for your book",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Quittung für dein Buch"
+        },
+        "3gxs45r30ffcr": {
+            "source": "More people",
+            "context": "action",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Mehr Personen"
         },
         "3gzm0axae7emi": {
             "source": "Time entry",
@@ -2339,6 +2752,12 @@
             "context": "label",
             "locations": ["src/view/demo/create.tsx"],
             "translation": "Weitere erstellen"
+        },
+        "3hbplb8oenipd": {
+            "source": "Spent this month",
+            "context": "label",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Diesen Monat ausgegeben"
         },
         "3hmjhtnlcpo1y": {
             "source": "Rating",
@@ -2370,6 +2789,11 @@
             "locations": ["src/view/demo/search.tsx"],
             "translation": "Theme ändern"
         },
+        "3i3c0s6bmot7e": {
+            "source": "so run this app on your **own** server",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "also lass diese App auf deinem **eigenen** Server laufen"
+        },
         "3i98lnna99q84": {
             "source": "no hosting, no setup, **online** right away!",
             "locations": ["src/view/demo/comment.ts"],
@@ -2390,6 +2814,11 @@
             ],
             "translation": "Kalender"
         },
+        "3j5thl0ot4od5": {
+            "source": "no app is too **small** to build",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "keine App ist zu **klein**, um sie zu bauen"
+        },
         "3j7nthzioaadm": {
             "source": "Finished",
             "context": "option",
@@ -2401,6 +2830,12 @@
             "context": "label",
             "locations": ["src/view/home/command/chat.tsx"],
             "translation": "Gemini fragen"
+        },
+        "3jgy3vliv8a9q": {
+            "source": "Gym",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Fitnessstudio"
         },
         "3jj3kktniyn43": {
             "source": "undid this",
@@ -2424,6 +2859,17 @@
             "context": "title",
             "locations": ["src/view/demo/calendar.tsx", "src/view/demo/create.tsx"],
             "translation": "Neuer Termin"
+        },
+        "3jxuund34zcn5": {
+            "source": "Roast the tomatoes and the onions for 20 minutes.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Die Tomaten und die Zwiebeln 20 Minuten rösten."
+        },
+        "3k6w2s4dgazso": {
+            "source": "Rent",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Miete"
         },
         "3k8mhlae7wsqk": {
             "source": "view page source",
@@ -2495,10 +2941,22 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "ein Konto und eine Suche für alle"
         },
+        "3mxp3gyss1eqn": {
+            "source": "Bike repair",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Fahrradreparatur"
+        },
         "3mzn8e3fxaez4": {
             "source": "There are fewer pixels now, please look again.",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Es sind jetzt weniger Pixel, schau bitte noch mal."
+        },
+        "3nbzl09eqrv0x": {
+            "source": "Tomatoes",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tomaten"
         },
         "3nh8z5j6c6f3q": {
             "source": "follow and share **anything** across any app",
@@ -2521,6 +2979,12 @@
             "locations": ["src/view/demo/workouts.tsx"],
             "translation": "Letztes Mal"
         },
+        "3ofr8ink86ohy": {
+            "source": "Basil leaves",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Basilikumblätter"
+        },
         "3onl83xrwzdkn": {
             "source": "Everyone in {$name}",
             "context": "option",
@@ -2533,6 +2997,12 @@
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "Liest Aufgaben"
         },
+        "3pbg3dszwkug4": {
+            "source": "Dinners",
+            "context": "title",
+            "locations": ["src/view/demo/calendar.tsx"],
+            "translation": "Abendessen"
+        },
         "3pw3gc568dg6h": {
             "source": "Read Tasks",
             "context": "label",
@@ -2544,6 +3014,12 @@
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "Essay veröffentlichen, 11:00 bis 12:00"
         },
+        "3qh6ohnzdq77f": {
+            "source": "Planned",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Geplant"
+        },
         "3qlo2p3356bcr": {
             "source": "Redraw the planet",
             "context": "title",
@@ -2554,6 +3030,11 @@
             "source": "Open in {$p0}",
             "locations": ["src/view/install/start.tsx"],
             "translation": "In {$p0} öffnen"
+        },
+        "3qpd6tie6e7bf": {
+            "source": "send your agent a link or a photo, and the **recipe** is in here",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "schick deinem Agenten einen Link oder ein Foto, und das **Rezept** steht hier"
         },
         "3qvi7kdvquorq": {
             "source": "apps can have guests",
@@ -2643,6 +3124,12 @@
             "locations": ["src/view/demo/workouts.tsx"],
             "translation": "Trainings"
         },
+        "3uje44vtdk4io": {
+            "source": "Travel",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Reisen"
+        },
         "3uogm3w5r57e8": {
             "source": "agents ask **before** changing anything",
             "locations": ["src/view/demo/comment.ts"],
@@ -2653,6 +3140,12 @@
             "context": "label",
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "Web und Handy"
+        },
+        "3v0rm5idnvi9j": {
+            "source": "Add app",
+            "context": "action",
+            "locations": ["src/view/demo/home.tsx", "src/view/home/figure/app.tsx"],
+            "translation": "App hinzufügen"
         },
         "3v9fnxo4axubl": {
             "source": "links go **both** ways: open the task, see the email",
@@ -2715,6 +3208,11 @@
             "locations": ["src/view/demo/history.tsx"],
             "translation": "Wiederherstellen"
         },
+        "5hzmfsbo4uo6": {
+            "source": "planned this for Monday",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "hat das für Montag geplant"
+        },
         "5i88w3ave5av": {
             "source": "Tracked",
             "context": "label",
@@ -2726,6 +3224,12 @@
             "context": "label",
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "Empfohlen von"
+        },
+        "62lv1tkwfsvk": {
+            "source": "Food",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Essen"
         },
         "637jisky68x7": {
             "source": "finished this",
@@ -2777,15 +3281,33 @@
             "locations": ["src/view/demo/calendar.tsx"],
             "translation": "Agenda"
         },
+        "7o69t2ljtfyp": {
+            "source": "Recipe",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Rezept"
+        },
         "7z0z30xcdm1f": {
             "source": "every task, email and book has a full **text editor**",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "jede Aufgabe, jede E-Mail und jedes Buch hat einen vollen **Texteditor**"
         },
+        "8b5yocj7lx8h": {
+            "source": "A new book",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Ein neues Buch"
+        },
         "8iavpe4t75tj": {
             "source": "One drawing for large sizes, one for small ones and one for 16 px.",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Eine Zeichnung für große Größen, eine für kleine und eine für 16 px."
+        },
+        "8lavz1bkg6oz": {
+            "source": "Bread",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Brot"
         },
         "8nkoca34tel9": {
             "source": "approve here and the task is done **everywhere**",
@@ -2803,6 +3325,12 @@
             "context": "title",
             "locations": ["src/view/demo/contacts.tsx"],
             "translation": "Neuer Kontakt"
+        },
+        "8ufb7qfy7tsh": {
+            "source": "Coconut milk",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Kokosmilch"
         },
         "93telesyqhp9": {
             "source": "New contact",
@@ -2828,6 +3356,12 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "In Prüfung"
         },
+        "9oc5ss7t3x45": {
+            "source": "Pizza Margherita",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Pizza Margherita"
+        },
         "9pcthsptzn6f": {
             "source": "**one** project across all your apps",
             "locations": ["src/view/demo/comment.ts"],
@@ -2838,12 +3372,6 @@
             "context": "action",
             "locations": ["src/view/layout/action.ts"],
             "translation": "gehe zu"
-        },
-        "akp0lts8cm88": {
-            "source": "Add an app",
-            "context": "action",
-            "locations": ["src/view/home/figure/app.tsx"],
-            "translation": "App hinzufügen"
         },
         "aupm97fdureq": {
             "source": "build your **own** apps and they'll fit right in",
@@ -2899,6 +3427,12 @@
             "source": "**every** event links to its task, page or person, in any app",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "**jeder** Termin führt zu seiner Aufgabe, Seite oder Person, in jeder App"
+        },
+        "cfv5lyriwuts": {
+            "source": "Cucumbers",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Gurken"
         },
         "d81m2ncbjadz": {
             "source": "one click and the event is tracked",
@@ -2966,6 +3500,12 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "wähl ein Theme und **jede** App zieht mit, live"
         },
+        "f7leq5snmhdc": {
+            "source": "Milk",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Milch"
+        },
         "fjn8u3bs6msx": {
             "source": "like Claude Artifacts or ChatGPT Sites",
             "locations": ["src/view/demo/comment.ts"],
@@ -2980,6 +3520,12 @@
             "source": "forget Notion, Linear, Vercel, Supabase and all their **limits**",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "vergiss Notion, Linear, Vercel, Supabase und all ihre **Limits**"
+        },
+        "gqzthbm80llv": {
+            "source": "Amount",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Betrag"
         },
         "gz4dbzc30jq1": {
             "source": "shared this with you",
@@ -3001,6 +3547,11 @@
             "context": "label",
             "locations": ["src/view/demo/tasks.tsx"],
             "translation": "Gruppieren nach"
+        },
+        "hgy11kkgd2mr": {
+            "source": "Fry the mushrooms and set them aside.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Die Pilze anbraten und beiseitestellen."
         },
         "i9u5efnzvy6w": {
             "source": "install",
@@ -3069,6 +3620,12 @@
             "locations": ["src/view/demo/home.tsx"],
             "translation": "Neu"
         },
+        "k7f33r62dx7b": {
+            "source": "Apple pie",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Apfelkuchen"
+        },
         "kfddxqljt9n5": {
             "source": "agents",
             "context": "title",
@@ -3114,11 +3671,23 @@
             "locations": ["src/view/layout/layout.tsx"],
             "translation": "anmelden"
         },
+        "m5mpuwnwtwqn": {
+            "source": "Budgets",
+            "context": "title",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "Budgets"
+        },
         "m86f0xlzp2j2": {
             "source": "Desktop app",
             "context": "title",
             "locations": ["src/view/demo/scene.ts"],
             "translation": "Desktop-App"
+        },
+        "ma224goprrmj": {
+            "source": "Vegetable broth",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Gemüsebrühe"
         },
         "mwiljuqap8kv": {
             "source": "Destack runs on",
@@ -3168,11 +3737,23 @@
             "locations": ["src/view/demo/scene.ts"],
             "translation": "Entwicklung"
         },
+        "o5s1vma31rkm": {
+            "source": "Time",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Zeit"
+        },
         "o9vcmj5vg7wb": {
             "source": "Blog",
             "context": "title",
             "locations": ["src/view/view.ts"],
             "translation": "Blog"
+        },
+        "oarbu1ljlpwd": {
+            "source": "Eggs",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Eier"
         },
         "oik2pf1mpnea": {
             "source": "To",
@@ -3207,6 +3788,12 @@
             "context": "title",
             "locations": ["src/view/demo/settings.tsx", "src/view/layout/look.tsx"],
             "translation": "Theme"
+        },
+        "psc7zzeb7fqh": {
+            "source": "Butter",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Butter"
         },
         "puz5br0caqaa": {
             "source": "your data stays, and you can undo any change",
@@ -3254,6 +3841,12 @@
             "locations": ["src/view/demo/scene.ts"],
             "translation": "Standards"
         },
+        "rsmrf5sq7r23": {
+            "source": "Add shopping to Tasks",
+            "context": "action",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "Einkauf zu Aufgaben hinzufügen"
+        },
         "rucwhjdbbqt4": {
             "source": "started this",
             "context": "label",
@@ -3272,6 +3865,11 @@
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "hat das bewertet"
         },
+        "smygid234t4c": {
+            "source": "{$amount} left",
+            "locations": ["src/view/demo/finance.tsx"],
+            "translation": "{$amount} übrig"
+        },
         "sxq4plcytza5": {
             "source": "Link copied",
             "context": "title",
@@ -3283,6 +3881,12 @@
             "context": "label",
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "„time-tracker“ veröffentlicht"
+        },
+        "t60w46uzooi2": {
+            "source": "Apples",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Äpfel"
         },
         "tk8s44hxcwp8": {
             "source": "Every app shows times in this zone.",
@@ -3317,6 +3921,17 @@
             "context": "title",
             "locations": ["src/view/demo/tasks.tsx"],
             "translation": "Backlog"
+        },
+        "v7ms9a6hos7o": {
+            "source": "planned this for {$day}",
+            "locations": ["src/view/demo/cookbook.tsx"],
+            "translation": "hat das für {$day} geplant"
+        },
+        "v9avjvmepx22": {
+            "source": "Concert tickets",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Konzertkarten"
         },
         "vrr5lwryft0y": {
             "source": "calendar subscription",
@@ -3368,6 +3983,12 @@
             "locations": ["src/view/demo/object.ts"],
             "translation": "Website"
         },
+        "xp7egfag5aqq": {
+            "source": "Chickpea curry",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Kichererbsencurry"
+        },
         "xz70mmlammt1": {
             "source": "Plan the week",
             "context": "title",
@@ -3401,6 +4022,12 @@
             "source": "tasks, emails and books get the **same** editor as pages",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "Aufgaben, E-Mails und Bücher haben **denselben** Editor wie Seiten"
+        },
+        "zz06pnofr7to": {
+            "source": "People",
+            "context": "label",
+            "locations": ["src/view/demo/cookbook.tsx", "src/view/demo/peek.tsx"],
+            "translation": "Personen"
         }
     }
 }

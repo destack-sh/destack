@@ -35,7 +35,14 @@ import { createMemo, createSignal, For, Show, useLocale } from "@destack/view";
 import { type App, apps, ownApps, settings } from "./app";
 import { wordsIn } from "./content";
 import { type Demo, useDemo } from "./demo";
-import { CREATED_TYPES, type ObjectType, type SpaceObject, TASK_STATES, TYPES } from "./object";
+import {
+    CREATED_TYPES,
+    CURRENCY,
+    type ObjectType,
+    type SpaceObject,
+    TASK_STATES,
+    TYPES,
+} from "./object";
 import { ContactFace, iconOf, ObjectChip, StateIcon } from "./part";
 import { windows } from "./window.stylex";
 
@@ -144,11 +151,14 @@ function SearchPalette() {
                 };
             case "entry":
                 return { text: day(object.start) };
+            case "payment":
+                return { text: locale().money(object.amount, CURRENCY) };
             case "page":
             case "canvas":
             case "contact":
             case "workout":
             case "book":
+            case "recipe":
                 return undefined;
         }
     };

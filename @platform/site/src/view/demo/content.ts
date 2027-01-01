@@ -17,18 +17,23 @@ import type {
     Art,
     Author,
     CalendarName,
+    Category,
     ContactKind,
     Change,
     Contact,
     Book,
+    Dish,
     Entry,
     Workout,
     Email,
     Event,
+    Ingredient,
     Mailbox,
     ObjectType,
     Page,
+    Payment,
     Priority,
+    Recipe,
     Sharing,
     Shelf,
     Task,
@@ -44,7 +49,8 @@ import { type Story, wallTimeOf } from "./story";
 type Render = (message: Message) => string;
 
 /** A mention in a page's Markdown, such as @[task:TASK-6]. */
-const MENTION = /@\[(page|task|email|event|contact|canvas|entry|workout|book):([\w-]+)\]/gu;
+const MENTION =
+    /@\[(page|task|email|event|contact|canvas|entry|workout|book|payment|recipe):([\w-]+)\]/gu;
 
 /** The corner radius of an embed in canvas pixels, as the canvas gives a new one. */
 const CARD_RADIUS = 8;
@@ -188,7 +194,7 @@ const RELEASES: readonly (readonly [
     ],
 ];
 
-/** The other emails: a failed check on GitHub, and those between you and Claude. */
+/** The other emails: a failed check, a receipt, and those between you and Claude. */
 const THREADS: readonly {
     /** The identifier. */
     readonly id: string;
@@ -197,7 +203,7 @@ const THREADS: readonly {
     /** Who it is with. */
     readonly sender: string;
     /** What it is about. */
-    readonly topic: Topic;
+    readonly topic: Topic | null;
     /** Where it is. */
     readonly mailbox: Mailbox;
     /** Whether you have not read it. */
@@ -291,6 +297,15 @@ const THREADS: readonly {
         letters: [
             ["Claude", -1, 17, t`Every link in the essay works, so it can go live on January 1.`],
         ],
+    },
+    {
+        id: "mail-receipt",
+        title: t.context("title")`Receipt for your book`,
+        sender: "Bookshop",
+        topic: null,
+        mailbox: "archive",
+        isUnread: false,
+        letters: [["Bookshop", -6, 12, t`Thank you for your order. You paid CHF 32.90 by card.`]],
     },
     {
         id: "mail-avatars",
@@ -508,6 +523,241 @@ const BOOKS: readonly (readonly [
     ["The War of the Worlds", "H. G. Wells", "finished", 4, "red", "tripod", 192, 192, -330],
 ];
 
+/** An example month: each payment, its amount in centimes, its day, and whether it repeats. */
+const PAYMENTS: readonly (readonly [
+    id: string,
+    title: Message,
+    category: Category,
+    amount: number,
+    day: number,
+    repeats?: "monthly",
+])[] = [
+    ["groceries", t.context("title")`Groceries`, "food", 84_60, -1],
+    ["server", t.context("title")`Server`, "work", 24_00, -2, "monthly"],
+    ["lunch", t.context("title")`Lunch with Mia`, "food", 38_50, -3],
+    ["groceries-3", t.context("title")`Groceries`, "food", 57_20, -5],
+    ["books", t.context("title")`A new book`, "fun", 32_90, -6],
+    ["domain", t.context("title")`Domain of the website`, "work", 12_00, -7],
+    ["train", t.context("title")`Train tickets`, "travel", 51_00, -9],
+    ["groceries-2", t.context("title")`Groceries`, "food", 91_35, -12],
+    ["bike", t.context("title")`Bike repair`, "travel", 45_00, -14],
+    ["concert", t.context("title")`Concert tickets`, "fun", 96_00, -16],
+    ["groceries-1", t.context("title")`Groceries`, "food", 73_80, -19],
+    ["power", t.context("title")`Electricity`, "home", 62_00, -20, "monthly"],
+    ["gym", t.context("title")`Gym`, "fun", 79_00, -26, "monthly"],
+    ["rent", t.context("title")`Rent`, "home", 1650_00, -27, "monthly"],
+];
+
+/** An example of what you spent in each of the five months before, the oldest first. */
+export const MONTHS_SPENT = [2590_00, 2730_00, 2555_00, 2480_00, 2610_00] as const;
+
+/** An example budget for a month, by category. */
+export const BUDGETS: Readonly<Record<Category, number>> = {
+    home: 1750_00,
+    food: 450_00,
+    travel: 150_00,
+    fun: 200_00,
+    work: 50_00,
+};
+
+/** The ingredients, by name. */
+const INGREDIENTS = {
+    apple: t.context("label")`Apples`,
+    basil: t.context("label")`Basil leaves`,
+    bread: t.context("label")`Bread`,
+    broth: t.context("label")`Vegetable broth`,
+    butter: t.context("label")`Butter`,
+    cheese: t.context("label")`Cheese`,
+    chickpeas: t.context("label")`Chickpeas`,
+    coconut: t.context("label")`Coconut milk`,
+    cream: t.context("label")`Cream`,
+    cucumber: t.context("label")`Cucumbers`,
+    egg: t.context("label")`Eggs`,
+    flour: t.context("label")`Flour`,
+    milk: t.context("label")`Milk`,
+    mushroom: t.context("label")`Mushrooms`,
+    onion: t.context("label")`Onions`,
+    rice: t.context("label")`Rice`,
+    tomato: t.context("label")`Tomatoes`,
+    wine: t.context("label")`White wine`,
+} as const;
+
+/** An example cookbook: the time, the day planned, what each person needs, and the steps. */
+const RECIPES: readonly {
+    /** The picture, which also identifies it. */
+    readonly dish: Dish;
+    /** The title. */
+    readonly title: Message;
+    /** The hue behind the picture. */
+    readonly hue: Hue;
+    /** The minutes it takes. */
+    readonly minutes: number;
+    /** The stars you gave it. */
+    readonly rating: number;
+    /** The day you cooked it last. */
+    readonly cooked: number;
+    /** The day planned, null for none. */
+    readonly day: number | null;
+    /** What each person needs. */
+    readonly needs: readonly (readonly [name: Message, amount: number, unit: Ingredient["unit"]])[];
+    /** The steps. */
+    readonly steps: readonly Message[];
+}[] = [
+    {
+        dish: "soup",
+        title: t.context("title")`Tomato soup`,
+        hue: "yellow",
+        minutes: 35,
+        rating: 4,
+        cooked: -12,
+        day: 0,
+        needs: [
+            [INGREDIENTS.tomato, 300, "gram"],
+            [INGREDIENTS.onion, 0.5, null],
+            [INGREDIENTS.broth, 150, "milliliter"],
+            [INGREDIENTS.cream, 30, "milliliter"],
+            [INGREDIENTS.basil, 4, null],
+            [INGREDIENTS.bread, 80, "gram"],
+        ],
+        steps: [
+            t`Roast the tomatoes and the onions for 20 minutes.`,
+            t`Add the broth, cook for 10 minutes, then blend.`,
+            t`Serve with cream, basil and toasted bread.`,
+        ],
+    },
+    {
+        dish: "curry",
+        title: t.context("title")`Chickpea curry`,
+        hue: "green",
+        minutes: 30,
+        rating: 5,
+        cooked: -9,
+        day: 1,
+        needs: [
+            [INGREDIENTS.chickpeas, 120, "gram"],
+            [INGREDIENTS.coconut, 100, "milliliter"],
+            [INGREDIENTS.tomato, 100, "gram"],
+            [INGREDIENTS.onion, 0.5, null],
+            [INGREDIENTS.rice, 75, "gram"],
+        ],
+        steps: [
+            t`Fry the onions with the spices.`,
+            t`Add everything else, cook for 20 minutes and serve with rice.`,
+        ],
+    },
+    {
+        dish: "fondue",
+        title: t.context("title")`Cheese fondue`,
+        hue: "red",
+        minutes: 25,
+        rating: 5,
+        cooked: -27,
+        day: 3,
+        needs: [
+            [INGREDIENTS.cheese, 200, "gram"],
+            [INGREDIENTS.wine, 90, "milliliter"],
+            [INGREDIENTS.bread, 200, "gram"],
+        ],
+        steps: [
+            t`Warm the wine, then melt the cheese in it.`,
+            t`Stir until smooth, and keep stirring as you eat.`,
+        ],
+    },
+    {
+        dish: "pizza",
+        title: t.context("title")`Pizza Margherita`,
+        hue: "blue",
+        minutes: 90,
+        rating: 5,
+        cooked: -5,
+        day: null,
+        needs: [
+            [INGREDIENTS.flour, 150, "gram"],
+            [INGREDIENTS.tomato, 80, "gram"],
+            [INGREDIENTS.cheese, 100, "gram"],
+            [INGREDIENTS.basil, 5, null],
+        ],
+        steps: [
+            t`Let the dough rise for an hour.`,
+            t`Bake as hot as your oven goes, about 8 minutes.`,
+        ],
+    },
+    {
+        dish: "risotto",
+        title: t.context("title")`Mushroom risotto`,
+        hue: "purple",
+        minutes: 40,
+        rating: 4,
+        cooked: -16,
+        day: null,
+        needs: [
+            [INGREDIENTS.rice, 80, "gram"],
+            [INGREDIENTS.mushroom, 120, "gram"],
+            [INGREDIENTS.broth, 300, "milliliter"],
+            [INGREDIENTS.butter, 20, "gram"],
+            [INGREDIENTS.cheese, 25, "gram"],
+        ],
+        steps: [
+            t`Fry the mushrooms and set them aside.`,
+            t`Add the broth to the rice a ladle at a time, then the rest.`,
+        ],
+    },
+    {
+        dish: "salad",
+        title: t.context("title")`Greek salad`,
+        hue: "orange",
+        minutes: 15,
+        rating: 3,
+        cooked: -20,
+        day: null,
+        needs: [
+            [INGREDIENTS.tomato, 150, "gram"],
+            [INGREDIENTS.cucumber, 0.5, null],
+            [INGREDIENTS.onion, 0.25, null],
+            [INGREDIENTS.cheese, 60, "gram"],
+        ],
+        steps: [t`Cut everything into large pieces, the cheese last.`],
+    },
+    {
+        dish: "pancakes",
+        title: t.context("title")`Pancakes`,
+        hue: "cyan",
+        minutes: 20,
+        rating: 5,
+        cooked: -8,
+        day: null,
+        needs: [
+            [INGREDIENTS.flour, 60, "gram"],
+            [INGREDIENTS.milk, 120, "milliliter"],
+            [INGREDIENTS.egg, 1, null],
+            [INGREDIENTS.butter, 10, "gram"],
+        ],
+        steps: [t`Let the batter rest for 10 minutes, then bake them in butter.`],
+    },
+    {
+        dish: "pie",
+        title: t.context("title")`Apple pie`,
+        hue: "pink",
+        minutes: 75,
+        rating: 4,
+        cooked: -23,
+        day: null,
+        needs: [
+            [INGREDIENTS.apple, 1.5, null],
+            [INGREDIENTS.flour, 50, "gram"],
+            [INGREDIENTS.butter, 25, "gram"],
+            [INGREDIENTS.egg, 0.25, null],
+        ],
+        steps: [t`Fill the dough with the apples and bake for 45 minutes.`],
+    },
+];
+
+/** The people a recipe serves at first. */
+const PEOPLE = 2;
+
+/** How many ingredients of tonight's recipe are on your counter. */
+const READY = 2;
+
 /** The objects linked at first. */
 const LINKS: SpaceContents["links"] = [
     ["TASK-6", "essay"],
@@ -530,6 +780,11 @@ const LINKS: SpaceContents["links"] = [
     ["github", "mail-2026.12.206"],
     ["workout-lower-0", "workout-upper-0"],
     ["book-1", "drawing"],
+    ["payment-books", "mail-receipt"],
+    ["payment-books", "book-3"],
+    ["payment-groceries", "recipe-soup"],
+    ["payment-domain", "website"],
+    ["recipe-fondue", "eve"],
 ];
 
 /** The activity at first: when, what with any reactions, and the task's state before, or "new". */
@@ -542,6 +797,7 @@ const CHANGES: readonly (readonly [
     reactions: Readonly<Record<string, number>> | null,
     before?: TaskState | "new",
 ])[] = [
+    ["payment-books", "claude", -6, 12.1, t`added this from the receipt`, null],
     ["TASK-9", "claude", -5, 11, t.context("label")`finished this`, null, "started"],
     ["drawing", "florian", -5, 15, t.context("label")`wrote this`, null, "new"],
     ["TASK-1", "claude", -5, 16.25, t.context("label")`finished this`, null, "started"],
@@ -558,6 +814,8 @@ const CHANGES: readonly (readonly [
     ["workout-lower-0", "florian", -1, 17.1, t`Squats at 97.5 kg next week.`, { "👍": 1 }],
     ["book-1", "claude", -1, 20, t`linked How we draw icons`, null],
     ["book-1", "florian", -1, 20.5, t`The part about doors is great.`, { "👀": 1 }],
+    ["recipe-soup", "claude", -1, 18.75, t`planned this for Monday`, null],
+    ["recipe-soup", "florian", -1, 19, t`More basil this time.`, { "👍": 1 }],
     ["essay", "florian", -1, 21.25, t.context("label")`wrote this`, null, "new"],
     ["TASK-6", "florian", 0, 8.25, t.context("label")`created this`, null, "new"],
     ["TASK-6", "claude", 0, 8.3, t`linked Introducing Destack`, null],
@@ -755,6 +1013,39 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
                 advisor: advisor ?? null,
             }),
         ),
+        payments: PAYMENTS.map(([id, title, category, amount, day, repeats]): Payment => ({
+            type: "payment",
+            body: bufferOf(""),
+            id: `payment-${id}`,
+            title: render(title),
+            category,
+            amount,
+            day: story.date(day),
+            isMonthly: repeats === "monthly",
+        })),
+        recipes: RECIPES.map(
+            ({ dish, title, hue, minutes, rating, cooked, day, needs, steps }): Recipe => ({
+                type: "recipe",
+                body: bufferOf(
+                    steps.map((step, index) => `${String(index + 1)}. ${render(step)}`).join("\n"),
+                ),
+                id: `recipe-${dish}`,
+                title: render(title),
+                dish,
+                hue,
+                minutes,
+                people: PEOPLE,
+                rating,
+                cooked: story.date(cooked),
+                ingredients: needs.map(([name, amount, unit], index) => ({
+                    name: render(name),
+                    amount,
+                    unit,
+                    isReady: day === 0 && index < READY,
+                })),
+                day: day === null ? null : story.date(day),
+            }),
+        ),
         canvases: [
             {
                 type: "canvas",
@@ -794,6 +1085,8 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
         ...lists.entries,
         ...lists.workouts,
         ...lists.books,
+        ...lists.payments,
+        ...lists.recipes,
         ...lists.canvases,
     ];
 
@@ -867,6 +1160,8 @@ export function backupsOf(story: Story, contents: SpaceContents): readonly Backu
                 entries: [],
                 workouts: [],
                 books: [],
+                payments: [],
+                recipes: [],
             },
         },
     ];
@@ -1116,7 +1411,7 @@ const EMBLEM_SIDE = 112;
 const EMBLEM_STEP = 156;
 
 /** How many emblems stand in a row. */
-const EMBLEM_COLUMNS = 5;
+const EMBLEM_COLUMNS = 4;
 
 /** Read the app whose emblem a shape embeds, undefined for none. */
 export function emblemOf(id: string): App | undefined {
@@ -1125,6 +1420,10 @@ export function emblemOf(id: string): App | undefined {
 
 /** Draw the emblem of every app over its name, the task about them below. */
 function emblemShapesOf(render: Render): readonly CanvasShape[] {
+    // count the rows
+    const all = [...apps, ...ownApps];
+    const rows = Math.ceil(all.length / EMBLEM_COLUMNS);
+
     return [
         shape(
             "emblems",
@@ -1135,7 +1434,7 @@ function emblemShapesOf(render: Render): readonly CanvasShape[] {
             { kind: "text", width: 420 },
             { text: "large", align: "start", verticalAlign: "top" },
         ),
-        ...[...apps, ...ownApps].flatMap(({ name, title }, index) => {
+        ...all.flatMap(({ name, title }, index) => {
             // stand in rows
             const x = (index % EMBLEM_COLUMNS) * EMBLEM_STEP;
             const y = Math.floor(index / EMBLEM_COLUMNS) * (EMBLEM_STEP + 20);
@@ -1164,7 +1463,7 @@ function emblemShapesOf(render: Render): readonly CanvasShape[] {
             "emblems",
             "task",
             0,
-            2 * (EMBLEM_STEP + 20),
+            rows * (EMBLEM_STEP + 20),
             "",
             embed(ObjectMention.reference("task", "TASK-3"), 220, 88),
         ),

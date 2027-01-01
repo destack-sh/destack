@@ -54,6 +54,7 @@ const SOURCES: readonly {
     { key: "holidays", title: t.context("title")`Holidays`, color: "gray" },
     { key: "tasks", title: t.context("title")`Tasks`, color: "green" },
     { key: "workouts", title: t.context("title")`Workouts`, color: "pink" },
+    { key: "dinners", title: t.context("title")`Dinners`, color: "pink" },
     { key: "time", title: t.context("title")`Time Tracker`, color: "cyan" },
 ];
 
@@ -103,6 +104,23 @@ export function Schedule() {
                 source: "workouts",
             })),
         ...demo()
+            .space.recipes.all()
+            .flatMap(({ id, title, day }) =>
+                day === null
+                    ? []
+                    : [
+                          {
+                              key: id,
+                              title,
+                              start: day,
+                              end: day,
+                              color: "pink" as const,
+                              icon: "cooking-pot" as const,
+                              source: "dinners",
+                          },
+                      ],
+            ),
+        ...demo()
             .space.entries.all()
             .map((entry) => ({
                 key: entry.id,
@@ -126,6 +144,7 @@ export function Schedule() {
             store.events.update(changed.key, { span: { start, end } });
             store.tasks.update(changed.key, { due: end });
             store.workouts.update(changed.key, { day: end });
+            store.recipes.update(changed.key, { day: end });
         }
 
         // log the move

@@ -80,7 +80,24 @@ export const ownApps: readonly App[] = [
         color: "yellow",
         path: "/books",
     },
+    {
+        name: "Finance",
+        title: t.context("title")`Finance`,
+        icon: "piggy-bank",
+        color: "brown",
+        path: "/finance",
+    },
+    {
+        name: "Cookbook",
+        title: t.context("title")`Cookbook`,
+        icon: "cooking-pot",
+        color: "pink",
+        path: "/cookbook",
+    },
 ];
+
+/** The app of your own that adding one shows, with the notes on building. */
+export const SAMPLE = "Time";
 
 /** Your space's Home, which the mark on the rail opens. */
 export const home: App = {

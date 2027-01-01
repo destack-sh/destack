@@ -209,11 +209,72 @@ export type Book = ObjectFields<"book"> & {
     readonly advisor: Author | null;
 };
 
+/** What a payment is for. */
+export type Category = "home" | "food" | "travel" | "fun" | "work";
+
+/** A payment of your household, who or what it went to as its title. */
+export type Payment = ObjectFields<"payment"> & {
+    /** What it is for. */
+    readonly category: Category;
+    /** The amount in centimes. */
+    readonly amount: number;
+    /** The day. */
+    readonly day: PlainDate;
+    /** Whether you pay it every month. */
+    readonly isMonthly: boolean;
+};
+
+/** What the picture of a recipe shows. */
+export type Dish = "soup" | "pizza" | "fondue" | "risotto" | "curry" | "salad" | "pancakes" | "pie";
+
+/** What a recipe needs for each person. */
+export type Ingredient = {
+    /** Its name. */
+    readonly name: string;
+    /** The amount. */
+    readonly amount: number;
+    /** The unit of the amount, null for pieces. */
+    readonly unit: "gram" | "milliliter" | null;
+    /** Whether it is on your counter. */
+    readonly isReady: boolean;
+};
+
+/** A recipe of your cookbook, its steps as its text. */
+export type Recipe = ObjectFields<"recipe"> & {
+    /** The picture. */
+    readonly dish: Dish;
+    /** The hue behind the picture. */
+    readonly hue: Hue;
+    /** The minutes it takes. */
+    readonly minutes: number;
+    /** How many people it serves. */
+    readonly people: number;
+    /** What it needs for each of them. */
+    readonly ingredients: readonly Ingredient[];
+    /** Your rating in stars, from one to five, or zero for none. */
+    readonly rating: number;
+    /** The day you cooked it last, null for never. */
+    readonly cooked: PlainDate | null;
+    /** The day you plan to cook it, null for none. */
+    readonly day: PlainDate | null;
+};
+
 /** A canvas, whose shapes carry its identifier in theirs. */
 export type Drawing = ObjectFields<"canvas">;
 
 /** Any object of the space. */
-export type SpaceObject = Page | Task | Email | Event | Drawing | Contact | Entry | Workout | Book;
+export type SpaceObject =
+    | Page
+    | Task
+    | Email
+    | Event
+    | Drawing
+    | Contact
+    | Entry
+    | Workout
+    | Book
+    | Payment
+    | Recipe;
 
 /** The type of an object. */
 export type ObjectType = SpaceObject["type"];
@@ -273,6 +334,18 @@ export const TYPES: Readonly<
         label: t.context("label")`Workout`,
     },
     book: { icon: "book-open", hue: "yellow", app: "Books", label: t.context("label")`Book` },
+    payment: {
+        icon: "receipt",
+        hue: "brown",
+        app: "Finance",
+        label: t.context("label")`Payment`,
+    },
+    recipe: {
+        icon: "cooking-pot",
+        hue: "pink",
+        app: "Cookbook",
+        label: t.context("label")`Recipe`,
+    },
 };
 
 /** Each task state with its name, icon and hue, in the order the lists group them. */
@@ -330,6 +403,29 @@ export const SHELVES = {
     next: t.context("option")`Want to read`,
     finished: t.context("option")`Finished`,
 } as const satisfies Record<Shelf, Message>;
+
+/** The currency of the payments, that of Switzerland. */
+export const CURRENCY = "CHF";
+
+/** Each category with its name, icon and hue. */
+export const CATEGORIES: Readonly<
+    Record<Category, { readonly label: Message; readonly icon: IconName; readonly hue: Hue }>
+> = {
+    home: { label: t.context("option")`Home`, icon: "house", hue: "orange" },
+    food: { label: t.context("option")`Food`, icon: "shopping-basket", hue: "green" },
+    travel: { label: t.context("option")`Travel`, icon: "train-front", hue: "blue" },
+    fun: { label: t.context("option")`Fun`, icon: "ticket", hue: "pink" },
+    work: { label: t.context("option")`Work`, icon: "server", hue: "purple" },
+};
+
+/** The categories in the order the budgets show. */
+export const CATEGORY_ORDER = [
+    "home",
+    "food",
+    "travel",
+    "fun",
+    "work",
+] as const satisfies Category[];
 
 /** The shelves in the order the books show. */
 export const SHELF_ORDER = ["reading", "next", "finished"] as const satisfies Shelf[];

@@ -13,12 +13,17 @@ import {
 } from "@destack/ui/dropdown-menu";
 import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
 import { Icon } from "@destack/ui/icon";
+import { NumberField } from "@destack/ui/number-field";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
 import { ObjectEditor } from "./editor";
 import { ObjectShare } from "./share";
 import { Stars } from "./stars";
 import {
+    CATEGORIES,
+    type Category,
+    CATEGORY_ORDER,
+    type Payment,
     PRIORITIES,
     type Priority,
     PRIORITY_ORDER,
@@ -29,6 +34,8 @@ import {
     TOPICS,
 } from "./object";
 import {
+    Amount,
+    CategoryIcon,
     ContactFace,
     Face,
     iconOf,
@@ -40,6 +47,9 @@ import {
     TopicIcon,
     TopicTag,
 } from "./part";
+
+/** The centimes of a franc. */
+const CENTIMES = 100;
 
 /** The milliseconds of an hour. */
 const HOUR = 3_600_000;
@@ -218,6 +228,58 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
                               ] as const,
                           ]),
                 ];
+            case "payment":
+                return [
+                    [t.context("label")`Amount`, <AmountField payment={object} />],
+                    [t.context("label")`Category`, <CategoryMenu id={object.id} />],
+                    [
+                        t.context("label")`Day`,
+                        locale().plainDate(object.day, { month: "short", day: "numeric" }),
+                    ],
+                ];
+            case "recipe":
+                return [
+                    [
+                        t.context("label")`Time`,
+                        locale().number(object.minutes, {
+                            style: "unit",
+                            unit: "minute",
+                            unitDisplay: "short",
+                        }),
+                    ],
+                    [t.context("label")`People`, locale().number(object.people)],
+                    [t.context("label")`Rating`, <RecipeRating id={object.id} />],
+                    ...(object.cooked === null
+                        ? []
+                        : [
+                              [
+                                  t.context("label")`Last cooked`,
+                                  locale().plainDate(object.cooked, {
+                                      month: "short",
+                                      day: "numeric",
+                                  }),
+                              ] as const,
+                          ]),
+                    ...(object.day === null
+                        ? []
+                        : [
+                              [
+                                  t.context("label")`Planned`,
+                                  locale().plainDate(object.day, {
+                                      weekday: "short",
+                                      month: "short",
+                                      day: "numeric",
+                                  }),
+                              ] as const,
+                          ]),
+                    ...object.ingredients.map(
+                        (ingredient) =>
+                            [
+                                ingredient.name,
+                                <Amount ingredient={ingredient} people={object.people} />,
+                            ] as const,
+                    ),
+                ];
             case "email":
                 return [
                     [t.context("label")`From`, object.sender],
@@ -258,6 +320,39 @@ function BookRating(properties: { readonly id: string }) {
     };
 
     return <Stars rating={demo().space.books.find(properties.id)?.rating ?? 0} onRate={rate} />;
+}
+
+/** Draw the stars of a recipe, which rate it. */
+function RecipeRating(properties: { readonly id: string }) {
+    // rate the recipe, and log it
+    const demo = useDemo();
+    const locale = useLocale();
+    const rate = (rating: number) => {
+        demo().space.recipes.update(properties.id, { rating });
+        demo().space.log(properties.id, "florian", locale().render(t.context("label")`rated this`));
+    };
+
+    return <Stars rating={demo().space.recipes.find(properties.id)?.rating ?? 0} onRate={rate} />;
+}
+
+/** Draw the amount of a payment as a field that changes it. */
+function AmountField(properties: { readonly payment: Payment }) {
+    const demo = useDemo();
+    const locale = useLocale();
+
+    return (
+        <NumberField
+            aria-label={locale().render(t.context("label")`Amount`)}
+            value={properties.payment.amount / CENTIMES}
+            min={0}
+            format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+            onValueChange={(amount) =>
+                demo().space.payments.update(properties.payment.id, {
+                    amount: Math.round((amount ?? 0) * CENTIMES),
+                })
+            }
+        />
+    );
 }
 
 /** Draw a task's state as a menu of the others. */
@@ -351,6 +446,52 @@ function PriorityMenu(properties: { readonly id: string }) {
                                 <DropdownMenuItem onSelect={() => choose(each)}>
                                     <PriorityIcon priority={each} />
                                     {locale().render(PRIORITIES[each].label)}
+                                </DropdownMenuItem>
+                            )}
+                        </For>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </Show>
+    );
+}
+
+/** Draw a payment's category as a menu of the others. */
+function CategoryMenu(properties: { readonly id: string }) {
+    // change the category, and log the change
+    const demo = useDemo();
+    const locale = useLocale();
+    const payment = () => demo().space.payments.find(properties.id);
+    const choose = (category: Category) => {
+        const name = locale().render(CATEGORIES[category].label);
+        demo().space.payments.update(properties.id, { category });
+        demo().space.log(properties.id, "florian", locale().render(t`moved this to ${name}`));
+    };
+
+    return (
+        <Show when={payment()}>
+            {(shown) => (
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...attributes}
+                                data-note="category"
+                                size="sm"
+                                variant="ghost"
+                                xstyle={styles.pick}
+                            />
+                        )}
+                    >
+                        <CategoryIcon category={shown().category} />
+                        {locale().render(CATEGORIES[shown().category].label)}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <For each={CATEGORY_ORDER}>
+                            {(each) => (
+                                <DropdownMenuItem onSelect={() => choose(each)}>
+                                    <CategoryIcon category={each} />
+                                    {locale().render(CATEGORIES[each].label)}
                                 </DropdownMenuItem>
                             )}
                         </For>

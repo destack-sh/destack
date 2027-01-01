@@ -27,7 +27,7 @@ import { browserStyles } from "../home/figure/browser";
 import { Cast } from "../home/figure/cast";
 import { Portrait } from "../home/figure/portrait";
 import { TrafficLights } from "../layout/window";
-import { type App, appOf, apps, ownApps, home, settings } from "./app";
+import { type App, appOf, apps, ownApps, home, SAMPLE, settings } from "./app";
 import { Schedule } from "./calendar";
 import { Canvases } from "./canvas";
 import { Contacts } from "./contacts";
@@ -37,6 +37,8 @@ import { Home } from "./home";
 import { NOTICE_COUNT } from "./inbox";
 import { Mail } from "./mail";
 import { Books } from "./books";
+import { Cookbook } from "./cookbook";
+import { Finance } from "./finance";
 import { TimeTracker } from "./time";
 import { Workouts } from "./workouts";
 import { Pages } from "./pages";
@@ -59,6 +61,8 @@ const VIEWS: Readonly<Record<string, () => JSX.Element>> = {
     Time: TimeTracker,
     Workouts,
     Books,
+    Finance,
+    Cookbook,
     Mail,
     Calendar: Schedule,
     Canvas: Canvases,
@@ -233,6 +237,7 @@ export function Space() {
                         ownApps={ownApps}
                         settings={settings}
                         onOpen={(app) => demo().show(app.name)}
+                        onAdd={() => demo().show(SAMPLE)}
                     />
                 </Show>
 
