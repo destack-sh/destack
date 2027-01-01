@@ -3,7 +3,7 @@ import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type JSX, Show, useActionContext, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { ObjectAvatar, ObjectTitle, ReferenceIcon } from "../avatar/index.ts";
 
 /** The properties of a group's icon or title. */
 export interface ObjectGroupProperties {
@@ -15,7 +15,7 @@ export interface ObjectGroupProperties {
     readonly group: ObjectGroup;
 }
 
-/** Render the icon of a group's value: its object's avatar, or the value's icon. */
+/** Render the icon of a group's value: its person's avatar, its object's icon or its own. */
 export function ObjectGroupIcon(properties: ObjectGroupProperties): JSX.Element {
     // read the value as the layout shows it
     const locale = useLocale();
@@ -23,9 +23,23 @@ export function ObjectGroupIcon(properties: ObjectGroupProperties): JSX.Element 
     const choice = () =>
         Choice.group(properties.object, properties.layout, properties.group, context(), locale());
 
+    // show a principal by its avatar
+    const isPerson = () => {
+        const { field: name } = properties.group;
+
+        return (
+            name !== null &&
+            properties.object.grouping(properties.layout, name).field.valueType.kind === "person"
+        );
+    };
+
     return (
         <Show when={referenceOf(properties)} fallback={<ChoiceIcon choice={choice()} />}>
-            {(reference) => <ObjectAvatar reference={reference()} size="xs" />}
+            {(reference) => (
+                <Show when={isPerson()} fallback={<ReferenceIcon reference={reference()} />}>
+                    <ObjectAvatar reference={reference()} size="xs" />
+                </Show>
+            )}
         </Show>
     );
 }
