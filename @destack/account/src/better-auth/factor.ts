@@ -21,6 +21,7 @@ import {
 } from "../authentication/factor.ts";
 import {
     CALLBACK_PATH,
+    CLIENT_SIGN_IN_PATH,
     CODE_SIGN_IN_PATH,
     FACTOR_ENROLLMENT_PATH,
     FACTOR_PATH,
@@ -43,6 +44,12 @@ import { Session } from "../object/session.ts";
 import { betterAuthModel } from "./adapter.ts";
 import { EmailCode } from "./code.ts";
 import { refusing } from "./refusal.ts";
+
+/** The paths whose sessions follow a complete sign-in, which asks no second step. */
+const COMPLETE_PATHS: ReadonlySet<string> = new Set([
+    FACTOR_VERIFICATION_PATH,
+    CLIENT_SIGN_IN_PATH,
+]);
 
 /** The cookie with the token of a sign-in's second step. */
 const CHALLENGE_COOKIE = "challenge";
@@ -262,7 +269,7 @@ export function betterAuthFactor(options: FactorPluginOptions): BetterAuthPlugin
         hooks: {
             after: [
                 {
-                    matcher: (context) => context.path !== FACTOR_VERIFICATION_PATH,
+                    matcher: ({ path }) => path === undefined || !COMPLETE_PATHS.has(path),
                     handler: createAuthMiddleware(async (context) => {
                         // leave a response without a new session, such as a refresh of the request's own
                         const created = context.context.newSession;

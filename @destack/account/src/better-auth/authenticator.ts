@@ -13,6 +13,7 @@ import { RelyingParty } from "../authentication/passkey.ts";
 import { betterAuthFactor } from "./factor.ts";
 import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
+import { betterAuthClient } from "./client.ts";
 import { HomeLocator } from "./home.ts";
 import { betterAuthSignOut } from "./sign-out.ts";
 import { BetterAuthRefusal, refusing } from "./refusal.ts";
@@ -123,6 +124,7 @@ const MODELS = {
         additionalFields: {
             authenticatedAt: { type: "number", input: false, required: false },
             authenticationMethod: { type: "string", input: false, required: false },
+            clientId: { type: "string", input: false, required: false },
         },
     },
     // leave lapsed challenges to the verification table's controller, not to each lookup
@@ -636,6 +638,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
         EmailCode.plugin(options.database, options.objects.environment.clock),
         SignUp.plugin(options.database, options.objects.environment),
         HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
+        betterAuthClient(options.universe.issuer, options.database, options.objects),
         betterAuthFactor({
             challengeUri: pages.secondFactor.href,
             database: options.database,
