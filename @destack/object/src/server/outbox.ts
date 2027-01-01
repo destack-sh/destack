@@ -11,6 +11,7 @@ import * as dataflow from "@destack/sync/dataflow";
 import { Branch, BranchType } from "../branch/index.ts";
 import { CallError } from "../error/call.ts";
 import { Replay } from "../audit/replay.ts";
+import type { StoredStep } from "../method/step.ts";
 import { ObjectType } from "../object/object.ts";
 import { PUSH_MUTATIONS, type PushResult } from "../replica/replica.ts";
 import { Signer } from "../replica/remote.ts";
@@ -122,6 +123,8 @@ export class Outbox {
     readonly #parties = new Map<string, Party>();
     /** The results the home answered each executed mutation, until its waiters read them. */
     readonly #results = new Map<string, JsonValue>();
+    /** The steps of the requests each queued undo reverses, by the undo's mutation. */
+    readonly undos = new Map<string, ReadonlyMap<string, readonly StoredStep[]>>();
     /** The mutations waiting for their homes. */
     readonly #unsent = new Set<string>();
     /** How many mutations wait for their homes, followed while the outbox pushes. */
@@ -861,10 +864,15 @@ export class Outbox {
         try {
             let changes: readonly RowChange[] = [];
             await transaction.transaction(async (savepoint) => {
+                // read the mutation's home as the principal with its groups there
                 const home = this.#home(nth(pending.calls, 0));
                 const caller = await this.#store.callerContext(home, savepoint);
+
+                // replay an undo with the steps of the requests the undo reverses
+                const requests = this.undos.get(pending.id);
                 ({ changes } = await this.#store.predict(savepoint, pending, caller, {
                     position: 0,
+                    ...(requests === undefined ? {} : { requests }),
                 }));
             });
 
