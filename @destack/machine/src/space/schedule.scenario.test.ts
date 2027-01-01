@@ -1,5 +1,7 @@
 import { Account } from "@destack/account/object";
 import { eq, DatabaseState, sql, TABLE } from "@destack/db";
+import { DatabaseHandle } from "@destack/db/database";
+import { revision } from "@destack/object";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { backupSchedule } from "@destack/installation/setting";
@@ -241,6 +243,75 @@ test("back a space up after a backup of another format", async () => {
     const [, next] = await rowsOf();
     const { contents, changes } = present(next, "the next backup");
     expect({ contents, changes }).toEqual({ contents: former?.contents, changes: null });
+});
+
+test("watch the tables of an app that fails to start", async () => {
+    // open a space and install journal so its tables are applied in the main database
+    const { fixture } = await openSpace();
+    const { simulation } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    await simulation.idle();
+
+    // expire journal's build and restart the space so journal really fails to start
+    const installations = await fixture.database.select().from(object.installation.table);
+    const journalInstall = present(
+        installations.find((row) => row.packageId === journal.id),
+        "the journal installation",
+    );
+    const currentRevisionId = present(journalInstall.currentId, "the journal revision");
+    const [journalRevision] = await fixture.database
+        .select()
+        .from(object.installationRevision.table)
+        .where(eq(object.installationRevision.table.id, currentRevisionId));
+    const journalBuildId = present(journalRevision, "the journal revision row").buildId;
+    await fixture.stop();
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .update(object.build.table)
+            .set({ expiredAt: simulation.clock.now() })
+            .where(eq(object.build.table.id, journalBuildId));
+        await transaction.run(sql`DELETE FROM __destack_log_checkpoint WHERE name = 'backup'`);
+    });
+    await fixture.start({});
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await simulation.idle();
+
+    // verify journal is not served by the store, yet the backup cursor still watches its tables
+    const space = await fixture.space;
+    const store = await space.store();
+    const noteTable = journal.objects.note.table[TABLE].sqlName;
+    const [checkpoint] = await fixture.database.execute(
+        sql`SELECT tables FROM __destack_log_checkpoint WHERE name = 'backup'`,
+        schema.object({ tables: schema.string() }),
+    );
+    const watched = schema
+        .array(schema.string())
+        .parse(JSON.parse(present(checkpoint, "the backup checkpoint").tables))
+        .toSorted();
+    const legacy = new Map(
+        [
+            ...(await DatabaseHandle.applied(space.database)),
+            ...store.objects.map(({ table }) => table),
+        ].map((table) => [table[TABLE].sqlName, table]),
+    );
+    const expected = [...legacy.values()]
+        .filter(
+            ({ [TABLE]: { restore, sqlName } }) =>
+                ["all", "missing"].includes(restore) && sqlName !== revision.table[TABLE].sqlName,
+        )
+        .map((table) => table[TABLE].sqlName)
+        .toSorted();
+    expect({
+        isJournalServed: store.objects.some((entry) => entry.table[TABLE].sqlName === noteTable),
+        hasJournalNote: watched.includes(noteTable),
+        watched,
+        refusals: fixture.takeRefusals().map(([, reason]) => reason),
+    }).toEqual({
+        isJournalServed: false,
+        hasJournalNote: true,
+        watched: expected,
+        refusals: ["BUILD_NOT_FOUND", "BUILD_NOT_FOUND"],
+    });
 });
 
 /** Report whether a column or index exists without the sequence. */
