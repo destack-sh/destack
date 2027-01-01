@@ -167,9 +167,9 @@ import {
     type CanvasSnap,
     type CanvasTool,
     useCanvas,
-    EMBED_CARD,
 } from "./state.ts";
 import {
+    EMBED_CARD,
     type CanvasBox,
     type CanvasForm,
     type CanvasEnd,

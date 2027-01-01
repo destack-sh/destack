@@ -1,5 +1,6 @@
 import {
-    type CanvasBox,
+    CanvasBox,
+    EMBED_CARD,
     CanvasStyle,
     CanvasEnd,
     CanvasOutline,
@@ -92,9 +93,6 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
-
-/** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
-export const EMBED_CARD = { width: 240, height: 56 };
 
 /** The least zoom, a tenth, where a wall of diagrams fits one screen. */
 const LEAST_ZOOM = 0.1;
@@ -206,9 +204,6 @@ const NUDGES = { small: 1, large: 10 } as const;
 
 /** The canvas pixels a copy lands from its original, a third of the grid's step. */
 const COPY_OFFSET = 8;
-
-/** The canvas pixels between embeds placed together, one step of the grid. */
-const EMBED_GAP = 24;
 
 /** The screen pixels within which a moved edge or middle snaps to another shape's. */
 const SNAP_DISTANCE = 8;
@@ -3056,20 +3051,12 @@ export class CanvasState {
         }
     }
 
-    /** Embed objects in a row from a point on the canvas, selecting them. */
+    /** Embed objects in rows around a point on the canvas, selecting them. */
     embed(embeds: readonly CanvasEmbed[], at: CanvasPoint): readonly string[] {
-        // center the row on the point, each embed a gap after the one before
-        const width = embeds.reduce((sum, each) => sum + each.width + EMBED_GAP, -EMBED_GAP);
-        let left = at.x - width / 2;
-        const added = embeds.map((each) => {
-            // put each in the frame its middle lands in
-            const box = {
-                x: Math.round(left),
-                y: Math.round(at.y - each.height / 2),
-                width: each.width,
-                height: each.height,
-            };
-            left += each.width + EMBED_GAP;
+        // put each in the frame its middle lands in
+        const boxes = CanvasBox.rows(embeds, at);
+        const added = embeds.map((each, index) => {
+            const box = present(boxes[index], "the box of an embed");
             const draft = untrack(() => this.draft("box", box));
 
             return {

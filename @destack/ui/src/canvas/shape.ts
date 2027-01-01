@@ -9,6 +9,15 @@ export const CANVAS_MEDIA_TYPE = "application/vnd.destack.canvas+json";
 /** The corner radius of a new embed in canvas pixels, as a card's. */
 export const EMBED_RADIUS = 8;
 
+/** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
+export const EMBED_CARD = { width: 240, height: 56 };
+
+/** The canvas pixels between embeds placed together, one step of the grid. */
+const EMBED_GAP = 24;
+
+/** The most embeds placed together in one row, as three cards fit a laptop's view at full size. */
+const EMBED_ROW = 3;
+
 /** The look of new shapes until a person picks another. */
 export const FIRST_STYLE: CanvasStyle = {
     color: "foreground",
@@ -42,6 +51,52 @@ export interface CanvasBox extends CanvasPoint {
     /** The height. */
     readonly height: number;
 }
+
+/** Boxes in canvas or screen pixels. */
+export const CanvasBox = {
+    /** Lay boxes out around a point, a few in one row and more in a near square. */
+    rows(
+        sizes: readonly Pick<CanvasBox, "width" | "height">[],
+        at: CanvasPoint,
+    ): readonly CanvasBox[] {
+        // split the boxes into rows
+        const { length } = sizes;
+        const columns = length <= EMBED_ROW ? EMBED_ROW : Math.ceil(Math.sqrt(length));
+        const rows = Array.from({ length: Math.ceil(length / columns) }, (_, index) => {
+            const row = sizes.slice(index * columns, (index + 1) * columns);
+
+            return {
+                row,
+                width: row.reduce((sum, each) => sum + each.width + EMBED_GAP, -EMBED_GAP),
+                height: Math.max(...row.map((each) => each.height)),
+            };
+        });
+
+        // center the rows on the point, each box a gap after the one before
+        const width = Math.max(...rows.map((each) => each.width));
+        const height = rows.reduce((sum, each) => sum + each.height + EMBED_GAP, -EMBED_GAP);
+        let top = at.y - height / 2;
+
+        return rows.flatMap(({ row, height: tallest }) => {
+            // place the row below the one before
+            let left = at.x - width / 2;
+            const middle = top + tallest / 2;
+            top += tallest + EMBED_GAP;
+
+            return row.map((each) => {
+                const x = Math.round(left);
+                left += each.width + EMBED_GAP;
+
+                return {
+                    x,
+                    y: Math.round(middle - each.height / 2),
+                    width: each.width,
+                    height: each.height,
+                };
+            });
+        });
+    },
+};
 
 /** How a shape is drawn, the same across its kinds. */
 export const CanvasStyle = schema

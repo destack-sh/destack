@@ -371,6 +371,34 @@ test("duplicate an embed with the whole reference of its object", () => {
     expect(drafts.map(({ form }) => form)).toEqual([embed]);
 });
 
+test("embed a few objects in a row, and more in rows", () => {
+    // embed three cards around a point, then four
+    const card = { object: fileOf("2"), width: 240, height: 56 };
+    const placed = [3, 4].map((count) => {
+        const { canvas, drafts } = canvasOf([]);
+        canvas.embed(
+            Array.from({ length: count }, () => card),
+            { x: 0, y: 0 },
+        );
+
+        return drafts.map(({ x, y }) => ({ x, y }));
+    });
+
+    expect(placed).toEqual([
+        [
+            { x: -384, y: -28 },
+            { x: -120, y: -28 },
+            { x: 144, y: -28 },
+        ],
+        [
+            { x: -252, y: -68 },
+            { x: 12, y: -68 },
+            { x: -252, y: 12 },
+            { x: 12, y: 12 },
+        ],
+    ]);
+});
+
 test("size a picture by its ratio and its pixels", () => {
     // embed a picture that shows its right half, at a height rounded to a pixel, beside a card
     const object = fileOf("2");
