@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { argument, t } from "@destack/locale";
 import type { ObjectRow } from "@destack/object";
 import * as style from "@destack/style";
@@ -41,16 +42,25 @@ export function ObjectEdited(properties: ObjectEditedProperties): JSX.Element {
     // show the time alone where its editor fails to load
     const time = () => <RelativeTime value={properties.row.updatedAt}>{edited}</RelativeTime>;
 
+    // skip a change by an app itself, such as from a provider
+    const isShown = () => {
+        const { updatedBy } = properties.row;
+
+        return updatedBy === null || !principal.installation.is(updatedBy);
+    };
+
     return (
-        <span {...style.attrs(text.sm, styles.edited)}>
-            <Show when={properties.row.updatedBy} fallback={time()}>
-                {(editor) => (
-                    <Boundary ungranted="show" fallback={time}>
-                        <ObjectEditedBy editor={editor()} at={properties.row.updatedAt} />
-                    </Boundary>
-                )}
-            </Show>
-        </span>
+        <Show when={isShown()}>
+            <span {...style.attrs(text.sm, styles.edited)}>
+                <Show when={properties.row.updatedBy} fallback={time()}>
+                    {(editor) => (
+                        <Boundary ungranted="show" fallback={time}>
+                            <ObjectEditedBy editor={editor()} at={properties.row.updatedAt} />
+                        </Boundary>
+                    )}
+                </Show>
+            </span>
+        </Show>
     );
 }
 
