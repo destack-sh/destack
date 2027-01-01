@@ -15,6 +15,7 @@ import { APIError, isAPIError } from "better-auth/api";
 import { BetterAuthAudit } from "./audit.ts";
 import { betterAuthClient } from "./client.ts";
 import { HomeLocator } from "./home.ts";
+import { betterAuthReplacement, sessionToken } from "./replacement.ts";
 import { betterAuthSignOut } from "./sign-out.ts";
 import { BetterAuthRefusal, refusing } from "./refusal.ts";
 import { MailError } from "@destack/email/error";
@@ -65,9 +66,6 @@ const SESSION_SECRET_LABEL = { label: "@destack/account/session-secret", context
 
 /** The prefix of a mailed sign-in code's verification identifier, Better Auth's email OTP's. */
 const SIGN_IN_CODE = "sign-in-otp-";
-
-/** The random bytes of a session token: 192 bits, as many as Better Auth's 32 alphanumerics. */
-const SESSION_TOKEN_BYTES = 24;
 
 /** The digits of a mailed code, Better Auth's email OTP default. */
 const CODE_DIGITS = 6;
@@ -593,12 +591,11 @@ function settings(
                             });
                         }
 
-                        // draw the token from the environment's randomness, replacing Better Auth's ambient one
-                        const token = options.objects.environment.random
-                            .bytes(SESSION_TOKEN_BYTES)
-                            .toBase64({ alphabet: "base64url", omitPadding: true });
+                        // take the token and the time from the environment, replacing Better Auth's ambient ones
+                        const { clock, random } = options.objects.environment;
+                        const createdAt = new Date(clock.now());
 
-                        return { data: { ...session, token } };
+                        return { data: { ...session, token: sessionToken(random), createdAt } };
                     },
                 },
             },
@@ -678,6 +675,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
             },
         }),
         betterAuthSessionPolicy(options.database, options.objects.environment.clock),
+        betterAuthReplacement(options.objects.environment),
         betterAuthSignOut(options.database),
         audit.plugin(),
     ];

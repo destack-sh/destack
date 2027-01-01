@@ -367,18 +367,29 @@ test("end a browser's client with its session", async () => {
     };
     await accounts.client.subscribe({ scope: person.id, id, push });
 
-    // sign out on the browser
+    // read the browsers that receive the notifications
     const browsers = async () =>
         (await fixture.as(person.home).client(accountPackage).user.recipient({ id: person.id }))
             .browsers;
     const before = await browsers();
+
+    // sign in again, then sign out
+    await browser.signIn("ada@example.com", () => fixture.code());
+    const again = await browsers();
     const signedOut = await browser.fetch(SIGN_OUT_PATH, {});
     expect({
         before,
+        again,
         signedOut: signedOut.status,
         after: await browsers(),
         ended: (await accounts.client.get({ scope: person.id, id })).revokedAt !== null,
-    }).toEqual({ before: [{ id, ...push }], signedOut: 200, after: [], ended: true });
+    }).toEqual({
+        before: [{ id, ...push }],
+        again: [{ id, ...push }],
+        signedOut: 200,
+        after: [],
+        ended: true,
+    });
 });
 
 test("list browsers until their session expires", async () => {

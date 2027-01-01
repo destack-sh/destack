@@ -978,6 +978,9 @@ export class AuthorizationEndpoint {
                         digest: code.digest,
                         consent: oauthConsent.reference(consent.scope, consent.id),
                         session: Session.reference(active),
+                        isSessionEnding:
+                            stored.redirectUri === this.#options.universe.mobileRedirect &&
+                            active.createdAt >= stored.createdAt,
                         redirectUri: stored.redirectUri,
                         scopes: stored.scopes,
                         nonce: stored.nonce,
@@ -1278,8 +1281,8 @@ export function codeGrant(
               : { ...authentication, credential: { ...credential, scope: bound.id } };
 
         return async (transaction) => {
-            // end the session of a phone's sign-in
-            if (isMobile) {
+            // end a session that opened for the phone's sign-in alone
+            if (row.isSessionEnding) {
                 const person = principal.user.reference(Scope.universe.id, consent.scope);
                 const signedIn = { scope: consent.scope, id: consented.id, user: person };
                 await Session.revoke(objects, [signedIn], environment.clock.now(), transaction);

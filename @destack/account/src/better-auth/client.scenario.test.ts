@@ -323,6 +323,75 @@ test("keep the session a browser had before a mobile sign-in", async () => {
     expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
 });
 
+test("end the session of another person at a mobile sign-in", async () => {
+    // sign a phone in through a browser another person is signed in on
+    await using fixture = await TestAccount.open();
+    const { person: grace, browser } = await fixture.signInBrowser("grace@example.com", "grace");
+    const { person: ada } = await fixture.signInBrowser("ada@example.com", "ada");
+    const sessions = async (person: typeof ada) => {
+        const where = { revokedAt: { isNull: true } } as const;
+        const rows = await person
+            .client(accountPackage)
+            .session.findMany({ scope: person.id, where });
+
+        return rows.map(({ id }) => id);
+    };
+    const [adas, graces] = [await sessions(ada), await sessions(grace)];
+    await fixture.simulation.jump(fixture.clock.now() + 1000);
+    const { tokens } = await signInPhone(fixture, "ada@example.com", browser);
+
+    // expect the phone signed in, and the browser signed out of its one session
+    const view = await signInView(fixture, fixture.browser(), tokens.access_token);
+    const asked = await browser.navigate(HOME_LOCATION_PATH);
+    expect({
+        view,
+        asked: TestBrowser.location(asked),
+        grace: [graces.length, (await sessions(grace)).length],
+        ada: (await sessions(ada)).filter((id) => adas.includes(id)),
+    }).toEqual({
+        view: [200, { status: true }],
+        asked: UNIVERSE.page("signIn").href,
+        grace: [2, 1],
+        ada: adas,
+    });
+});
+
+test("keep a computer signed in after its browser changes", async () => {
+    // sign a computer in through a browser, as the command line does
+    await using fixture = await TestAccount.open();
+    const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
+    await fixture.signInBrowser("grace@example.com", "grace");
+    const { clientId, tokens } = await signInDevice(fixture, browser, LOOPBACK);
+    const renew = async (token: string | undefined) => {
+        const renewed = await fixture.browser().fetch(
+            TOKEN_PATH,
+            new URLSearchParams({
+                grant_type: "refresh_token",
+                client_id: clientId,
+                refresh_token: present(token, "the refresh token"),
+            }),
+        );
+
+        return [renewed.status, schema.looseObject({}).parse(await renewed.json())] as const;
+    };
+
+    // sign the same person in again, then another
+    const statuses: number[] = [];
+    let token = tokens.refresh_token;
+    for (const email of ["ada@example.com", "grace@example.com"]) {
+        await browser.signIn(email, () => fixture.code());
+        const [status, body] = await renew(token);
+        statuses.push(status);
+        token = TokenResponse.partial().parse(body).refresh_token ?? token;
+    }
+
+    // expect the computer signed in after both
+    const found = await person
+        .client(accountPackage)
+        .client.get(client.reference(person.id, clientId));
+    expect([statuses, found.revokedAt]).toEqual([[200, 200], null]);
+});
+
 test("sign a phone out by revoking its token", async () => {
     // sign a phone and its web view in
     await using fixture = await TestAccount.open();

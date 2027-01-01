@@ -31,6 +31,8 @@ export const authorizationCode = defineObject(
             consent: field.reference(oauthConsent, { delete: "cascade" }).local(),
             /** The browser session that consented, which describes the person in the tokens. */
             session: field.reference(session, { delete: "null" }).local().optional(),
+            /** Whether the session opened for the code alone, and ends with its redemption. */
+            isSessionEnding: field.boolean().default(false),
             /** The redirect the code returned to, which its redemption repeats. */
             redirectUri: field.string(schema.url()),
             /** The granted OAuth scopes. */
@@ -62,6 +64,7 @@ export const authorizationCode = defineObject(
                 "digest",
                 "consent",
                 "session",
+                "isSessionEnding",
                 "redirectUri",
                 "scopes",
                 "nonce",

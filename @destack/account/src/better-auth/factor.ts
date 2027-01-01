@@ -287,8 +287,16 @@ export function betterAuthFactor(options: FactorPluginOptions): BetterAuthPlugin
                         }
 
                         // replace the first factor's session with a challenge for the second
+                        const { internalAdapter, session: earlier } = context.context;
                         deleteSessionCookie(context, true);
-                        await context.context.internalAdapter.deleteSession(created.session.token);
+                        await internalAdapter.deleteSession(created.session.token);
+
+                        // end the browser's earlier session, whose cookie went too
+                        if (earlier !== null) {
+                            await internalAdapter.deleteSession(earlier.session.token);
+                        }
+
+                        // ask the browser for the second factor
                         context.context.setNewSession(null);
                         const issued = await Challenge.issue(environment);
                         await context.context.adapter.create({
