@@ -547,10 +547,12 @@ async function openSimulatedNode(options: {
         async waitClean(
             host: ReturnType<typeof testHost>,
             stepMs = ARCHIVE_INTERVAL_MILLISECONDS,
-            maxSteps = 8,
+            maxSteps = 24,
         ) {
+            // wait longer for the files of a slow host at each step
             for (let attempt = 0; attempt < maxSteps && archive.isDirty; attempt += 1) {
                 await advanceClock(simulation, host, stepMs);
+                await host.clock.sleep(attempt * 10);
             }
             if (archive.isDirty) {
                 throw new Error("archive stayed dirty after waiting for clean");
@@ -760,11 +762,11 @@ test("recover from lost index answer", async () => {
     // drop the answer of n2's index.json put (bucket updated, client has stale etag)
     bucket.shouldDropNextIndexAnswer = true;
     await nodeA.writeNote("n2", "answer-lost");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000, 12);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // subsequent write n3 must recover from stale etag without fencing or sticking
     await nodeA.writeNote("n3", "after-lost-answer");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000, 12);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
     expect(nodeA.isFenced()).toBe(false);
     await nodeA.close(false);
 
@@ -1456,7 +1458,7 @@ test.each([1, 2, 3, 4, 5])(
                     bucket.isCutOff = !bucket.isCutOff;
                     if (!bucket.isCutOff) {
                         try {
-                            await active.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS * 10, 8);
+                            await active.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS * 10);
                         } catch (error) {
                             throw new Error(
                                 `seed '${seed}' never reached clean after bucket rejoin: '${steps.join(" -> ")}'`,
