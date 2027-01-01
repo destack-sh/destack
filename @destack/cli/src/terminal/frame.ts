@@ -992,7 +992,7 @@ export class Frame {
                 ? FeedPage.records(this, rows, layout, type)
                 : display.kind === "timeline"
                   ? TimelinePage.records(this, rows, type)
-                  : display.kind === "board" || display.kind === "list"
+                  : display.kind === "board" || display.kind === "list" || display.kind === "chart"
                     ? BoardPage.records(this, rows, layout, type)
                     : display.kind === "calendar"
                       ? CalendarPage.records(this, rows, display, type, window)
@@ -1008,9 +1008,10 @@ export class Frame {
         switch (display.kind) {
             case "table":
                 return TablePage.of(this, rows, display, type, layout.fields);
-            // draw a list, and a board's page, as group headings over lines
+            // draw a list, a board's page and a chart's objects as group headings over lines
             case "list":
             case "board":
+            case "chart":
                 return ListPage.of(this, rows, layout, type);
             case "calendar":
                 return CalendarPage.of(this, rows, display, type, window);

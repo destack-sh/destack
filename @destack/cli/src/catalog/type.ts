@@ -117,7 +117,7 @@ const SAVED_LAYOUT = schema.looseObject({
     /** The layout's title. */
     title: Message.or(schema.string()),
     /** What the layout shows and how. */
-    layout: Layout.stored,
+    layout: Layout.content,
 });
 
 /** The most objects a title lookup reads, enough to name the matches of an ambiguous title. */
@@ -329,8 +329,8 @@ export class DiscoveryType {
         if (saved !== undefined) {
             const id = present(saved["id"], "a saved layout's id");
             const change = MergePatch.diff(
-                Layout.stored,
-                Layout.stored.parse(saved["layout"]),
+                Layout.content,
+                Layout.content.parse(saved["layout"]),
                 stored,
             );
             await remote.run(layout, "update", { id, title, layout: change });
