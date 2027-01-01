@@ -18,13 +18,19 @@ import { DependentDescription } from "../dependent/description.ts";
 import { dialectSQL, inline, placed, sql } from "../sql/index.ts";
 import { boundedName, qualify, relation } from "../table/namespace.ts";
 import { DATABASE_FORMAT, STAMP, STATE } from "../log/format.ts";
-import { describeLog, LOG, LOG_EPOCH, loggedKey, REPLICA_COLUMN } from "../log/schema.ts";
+import {
+    describeLog,
+    LOG,
+    LOG_EPOCH,
+    loggedKey,
+    logTriggerKey,
+    REPLICA_COLUMN,
+} from "../log/schema.ts";
 import { integer } from "../table/column.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { DatabaseError } from "../error/error.ts";
 import { LogColumn } from "../log/position.ts";
 import { FULL_TEXT_CACHE_KEY } from "../search/fulltext.ts";
-import { logTriggerKey } from "../log/trigger.ts";
 
 import { MultikeyIndexDescription } from "../multikey/description.ts";
 import { expandMultikeyIndexes } from "../multikey/multikey.ts";
