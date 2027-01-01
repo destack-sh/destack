@@ -89,7 +89,7 @@ const card = defineObject(
         fields: {
             owner: field.reference(principal.user).caller(),
             name: field.string(),
-            status: field.enum(["todo", "done"]),
+            status: field.enum(["todo", "done"]).default("todo"),
         },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -253,6 +253,26 @@ test("append and move under parents", async () => {
             "place of item is invalid: takes either after or position",
         ],
     ]);
+});
+
+test("create several at once in their order", async () => {
+    // run in a world of its own
+    const store = await serve(testSimulation().environment("test"));
+    const context = userContext(users.frank, spaceId, { environment: store.environment });
+
+    // create eight cards in one mutation, in the column cards start in
+    const names = Array.from({ length: CARD_COUNT }, (_, index) => `Card ${String(index)}`);
+    await store.mutate(context.access(), {
+        id: RequestId.create(store.environment),
+        calls: names.map((name) => card.call("create", { spaceId, name })),
+    });
+
+    // read them by position
+    const { items } = await store.query(
+        context.access(),
+        card.call("list", { spaceId, orderBy: { position: "asc" } }),
+    );
+    expect(items.map((row) => row.name)).toEqual(names);
 });
 
 test("create first, after a sibling, or last", async () => {

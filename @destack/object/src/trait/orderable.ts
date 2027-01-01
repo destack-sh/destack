@@ -1,4 +1,12 @@
-import { type Column, index, type OpenCondition, TABLE, type TableConstraint } from "@destack/db";
+import {
+    type Column,
+    index,
+    type OpenCondition,
+    type Row,
+    TABLE,
+    Table,
+    type TableConstraint,
+} from "@destack/db";
 import { type Message, t } from "@destack/locale";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
@@ -122,7 +130,7 @@ export const Orderable = {
     /** Place an object where an input says: at its position, after a sibling, first or last. */
     async at(
         object: ObjectType,
-        values: Readonly<Record<string, unknown>>,
+        values: Row,
         input: JsonObject,
         context: MethodCall,
     ): Promise<string> {
@@ -147,14 +155,14 @@ export const Orderable = {
     /** Place an object with some values among its siblings there. */
     async place(
         object: ObjectType,
-        values: Readonly<Record<string, unknown>>,
+        values: Row,
         placement: Placement,
         context: MethodCall,
     ): Promise<string> {
-        // read the siblings in the object's scope by the stored columns they share, leaving out the object
+        // read the siblings in the object's scope by the columns they share, leaving out the object
         const ordering = present(object.ordering, `the ordering of ${object.name}`);
         const definition = object.table[TABLE];
-        const stored = definition.row<unknown>(values);
+        const stored = definition.defaults(Table.values(object.table, values));
         const shared = ordering.within.map((column) => {
             const value = stored[column];
 
