@@ -2,6 +2,7 @@ import { SYNCED_CONDITION } from "@destack/bridge/object";
 import { DEPLOYED_CONDITION } from "@destack/installation/object";
 import { SYNCED } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { present } from "@destack/schema";
 import { type JSX, onCleanup, Outlet } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionButton } from "../action/index.ts";
@@ -232,10 +233,14 @@ function ReaderWithoutWindow(): JSX.Element {
     const open = window.open.bind(window);
     window.open = () => null;
 
-    // undo it with the frame
+    // restore the browser's own window and parent
+    const parent = present(
+        Object.getOwnPropertyDescriptor(window, "parent"),
+        "the parent of the window",
+    );
     onCleanup(() => {
         window.open = open;
-        Reflect.deleteProperty(window, "parent");
+        Object.defineProperty(window, "parent", parent);
     });
 
     return (
