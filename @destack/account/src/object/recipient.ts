@@ -1,6 +1,7 @@
 import { present, schema, TimeZone } from "@destack/schema";
 import { LocaleTag } from "@destack/locale";
 import type { Client } from "./client.ts";
+import type { Session } from "./session.ts";
 import type { User } from "./user.ts";
 
 /** The longest push service URL a browser hands out. */
@@ -42,17 +43,19 @@ const RecipientSchema = schema.object({
 });
 /** Where a person receives notifications beyond an inbox, and in which language. */
 export const Recipient = Object.assign(RecipientSchema, {
-    /** Read where a person receives notifications from their profile and unrevoked clients. */
+    /** Read where a person receives notifications from their profile, clients and live sessions. */
     of(
         person: Pick<User, "email" | "emailVerified" | "timeZone" | "locale">,
         clients: readonly Pick<Client, "id" | "kind" | "push" | "revokedAt">[],
+        sessions: readonly Pick<Session, "client">[],
     ): Recipient {
         const live = clients.filter((client) => client.revokedAt === null);
+        const clientIds = new Set(sessions.map(({ client }) => client?.id));
 
         return {
             desktops: live.filter((client) => client.kind === "native").map((client) => client.id),
             browsers: live.flatMap((client) =>
-                client.kind === "browser" && client.push !== null
+                client.kind === "browser" && client.push !== null && clientIds.has(client.id)
                     ? [{ id: client.id, ...client.push }]
                     : [],
             ),

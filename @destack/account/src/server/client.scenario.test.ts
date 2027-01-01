@@ -1,9 +1,11 @@
 import { creation } from "../test/fixture.ts";
 import type { Environment } from "@destack/environment";
 import { eq } from "@destack/db";
-import { Identifier } from "@destack/schema";
+import { Identifier, present } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { session } from "../object/session.ts";
+import { SpaceSession, spaceSession } from "../object/space-session.ts";
+import { SIGN_OUT_PATH } from "../authentication/path.ts";
 import { KeyPair, Proof, type ProofRequest, PublicKey } from "@destack/identity";
 import { client } from "../object/client.ts";
 import { key } from "../object/key.ts";
@@ -309,4 +311,101 @@ test("register a browser once", async () => {
         "OBJECT_NOT_FOUND",
         "client not found",
     ]);
+});
+
+test("end a browser's client with its session", async () => {
+    // sign in on a browser, and open its session at the person's home
+    await using fixture = await TestAccount.open();
+    const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
+    const { database, environment, store } = fixture;
+    const { spaceId, machine } = await fixture.personalHome(person);
+    await fixture.startIdentity(spaceId, machine);
+    const own = present(
+        await database
+            .snapshot()
+            .read(session.table)
+            .findFirst({ where: { scope: person.id, client: { isNull: true } } }),
+        "the browser's session",
+    );
+    await SpaceSession.open(store, database.snapshot(), {
+        user: person.id,
+        space: person.home,
+        credential: own.id,
+    });
+    const opened = present(
+        await database
+            .snapshot()
+            .read(spaceSession.table)
+            .findFirst({ where: { session: { id: own.id } } }),
+        "the session at the home",
+    );
+
+    // register the browser with its key, and subscribe it
+    const accounts = person.client(accountPackage);
+    const { id } = await accounts.client.create({
+        scope: person.id,
+        name: "Firefox",
+        kind: "browser",
+    });
+    const { pair } = await KeyPair.generate(environment.crypto);
+    const sign = () => prove(pair, id, environment.clock.now(), environment);
+    await accounts.key.create({
+        scope: person.id,
+        parent: { ...client.typeReference, id },
+        publicKey: pair.publicKey,
+        proof: await sign(),
+    });
+    await accounts.client.prove({
+        scope: person.id,
+        id,
+        proof: await sign(),
+        spaceSession: opened.id,
+    });
+    const push = {
+        url: "https://push.example.com/subscription",
+        keys: { p256dh: RFC_8291_KEY, auth: RFC_8291_AUTH },
+    };
+    await accounts.client.subscribe({ scope: person.id, id, push });
+
+    // sign out on the browser
+    const browsers = async () =>
+        (await fixture.as(person.home).client(accountPackage).user.recipient({ id: person.id }))
+            .browsers;
+    const before = await browsers();
+    const signedOut = await browser.fetch(SIGN_OUT_PATH, {});
+    expect({
+        before,
+        signedOut: signedOut.status,
+        after: await browsers(),
+        ended: (await accounts.client.get({ scope: person.id, id })).revokedAt !== null,
+    }).toEqual({ before: [{ id, ...push }], signedOut: 200, after: [], ended: true });
+});
+
+test("list browsers until their session expires", async () => {
+    // subscribe a browser of a person
+    await using fixture = await TestAccount.open();
+    const person = await fixture.signIn("ada@example.com");
+    const { spaceId, machine } = await fixture.personalHome(person);
+    await fixture.startIdentity(spaceId, machine);
+    const push = {
+        url: "https://push.example.com/subscription",
+        keys: { p256dh: RFC_8291_KEY, auth: RFC_8291_AUTH },
+    };
+    const id = await person.subscribe(push);
+
+    // read the browsers, and once more as the session expires
+    const browsers = async () =>
+        (await fixture.as(person.home).client(accountPackage).user.recipient({ id: person.id }))
+            .browsers;
+    const before = await browsers();
+    const sessions = await fixture.database
+        .snapshot()
+        .read(session.table)
+        .findMany({ where: { scope: person.id } });
+    const linked = present(
+        sessions.find((each) => each.client?.id === id),
+        "the browser's session",
+    );
+    await fixture.simulation.sleep(linked.expiresAt - fixture.clock.now());
+    expect({ before, after: await browsers() }).toEqual({ before: [{ id, ...push }], after: [] });
 });

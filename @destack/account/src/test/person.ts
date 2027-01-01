@@ -2,7 +2,7 @@ import type { Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { principal } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
-import { Jwt } from "@destack/identity";
+import { Jwt, KeyPair, Proof } from "@destack/identity";
 import { type Fetch, PackageMount, type Package } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import {
@@ -21,8 +21,8 @@ import {
     type TokenBinding,
     TokenSet,
 } from "../client/index.ts";
-import { account, Account, Region } from "../object/index.ts";
-import type { RegionCode } from "../object/index.ts";
+import { account, Account, client, Region } from "../object/index.ts";
+import type { PushSubscription, RegionCode } from "../object/index.ts";
 import type { LocalTransport } from "@destack/email/local";
 import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/subject.ts";
 import accountPackage from "../package.ts";
@@ -118,6 +118,33 @@ export class TestPerson implements Credential {
         this.handle = person.handle;
         this.clientId = person.clientId;
         this.#client = Promise.resolve(person.tokens);
+    }
+
+    /** Sign the person in on a new browser, and subscribe the browser to pushes. */
+    async subscribe(push: PushSubscription): Promise<Identifier<"client">> {
+        // register the browser with its key
+        const { environment } = this.#signIn;
+        const accounts = this.client(accountPackage);
+        const scope = this.id;
+        const { id } = await accounts.client.create({ scope, name: "Firefox", kind: "browser" });
+        const { pair } = await KeyPair.generate(environment.crypto);
+        const prove = () =>
+            Proof.sign(pair.privateKey, pair.publicKey, id, environment.clock.now(), environment);
+        const parent = { ...client.typeReference, id };
+        await accounts.key.create({
+            scope,
+            parent,
+            publicKey: pair.publicKey,
+            proof: await prove(),
+        });
+
+        // link a new session to the browser, and end the client the session started on
+        const signedIn = await TestPerson.signIn(this.#signIn, this.email);
+        await signedIn.client(accountPackage).client.link({ scope, id, proof: await prove() });
+        await accounts.client.revoke({ scope, id: signedIn.clientId });
+        await accounts.client.subscribe({ scope, id, push });
+
+        return id;
     }
 
     /** Sign a person up or in with a mailed code, as a native client does, on a new client. */

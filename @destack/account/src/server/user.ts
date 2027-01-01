@@ -14,6 +14,7 @@ import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { COLLABORATOR, space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 import { Client, client } from "../object/client.ts";
+import { session } from "../object/session.ts";
 import { SpaceSession } from "../object/space-session.ts";
 import { Recipient } from "../object/recipient.ts";
 import { contactControllers } from "./contact.ts";
@@ -33,12 +34,15 @@ export const userServer: ObjectServer<typeof user> = {
         invitations,
         accept,
         recipient: async (call) => {
-            // read the person's guarded profile and unrevoked clients, which only account reveals
+            // read the person's guarded profile, clients and live sessions, which only account reveals
             const { id } = call.target;
             const person = await call.reveal(user).findFirst({ where: { id } });
             const clients = await call.reveal(client).findMany({ where: { scope: id } });
+            const sessions = await call.reveal(session).findMany({
+                where: { scope: id, revokedAt: { isNull: true }, expiresAt: { gt: call.now } },
+            });
 
-            return Recipient.of(present(person, `the profile of ${id}`), clients);
+            return Recipient.of(present(person, `the profile of ${id}`), clients, sessions);
         },
         membership,
         // sign the person out on their computers and at spaces before they are suspended or deleted

@@ -496,23 +496,12 @@ export class TestNotification implements AsyncDisposable {
         readonly url: string;
         readonly browser: Browser;
     }> {
-        // create the person's browser client at their account, and store its subscription
-        const signedIn = this.people[person];
-        const clients = signedIn.client(accountPackage).client;
+        // sign the person in on a browser with a subscription
         const browser = await subscribeBrowser(this.environment);
-        const created = await clients.create({
-            scope: signedIn.id,
-            name: "Browser",
-            kind: "browser",
-        });
         const url = `${PUSH_ORIGIN}${path}`;
-        await clients.subscribe({
-            scope: signedIn.id,
-            id: created.id,
-            push: { url, keys: browser.keys },
-        });
+        const id = await this.people[person].subscribe({ url, keys: browser.keys });
 
-        return { id: created.id, url, browser };
+        return { id, url, browser };
     }
 
     /** Revoke one of a person's clients at their account, as they sign it out. */

@@ -1,7 +1,6 @@
 import type { Crypto, Environment } from "@destack/environment";
 import type { PermissionReference } from "@destack/access";
 import { space } from "@destack/account/object";
-import accountPackage from "@destack/account/package";
 import type { TestPerson } from "@destack/account/test";
 import { eq } from "@destack/db";
 import type { Simulation, SimulatedClock } from "@destack/environment/simulation";
@@ -367,19 +366,15 @@ export class TestMessage {
         readonly to: Extract<Destination, { readonly channel: "push" }>;
         readonly browser: Browser;
     }> {
-        // create the owner's browser client at their account, and store its subscription
+        // sign the owner in on a browser with a subscription
         const browser = await subscribeBrowser(this.environment);
         const { owner } = this.space;
-        const clients = owner.client(accountPackage).client;
-        const created = await clients.create({
-            scope: owner.id,
-            name: "Firefox",
-            kind: "browser",
+        const client = await owner.subscribe({
+            url: `${PUSH_ORIGIN}${path}`,
+            keys: browser.keys,
         });
-        const push = { url: `${PUSH_ORIGIN}${path}`, keys: browser.keys };
-        await clients.subscribe({ scope: owner.id, id: created.id, push });
 
-        return { to: { channel: "push", client: created.id, user: owner.id }, browser };
+        return { to: { channel: "push", client, user: owner.id }, browser };
     }
 
     /** Store a text as a secret of the application's vault, as the space's owner writes it. */
