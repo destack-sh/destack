@@ -108,6 +108,7 @@ import {
 import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import { ObjectCover } from "../object-cover/index.ts";
+import { ObjectChart } from "../object-chart/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
 import {
     ObjectList,
@@ -214,6 +215,22 @@ const COLUMN_ALIGNMENTS: Partial<Record<ValueType["kind"], ObjectListColumn["ali
 
 /** The styles of a layout's displays. */
 const styles = style.create({
+    // inset a chart as rows are
+    chart: {
+        flexShrink: 0,
+        display: "flex",
+        flexDirection: "column",
+        boxSizing: "border-box",
+        inlineSize: "100%",
+        paddingInline: bar.inset,
+        paddingBlock: bar.inset,
+    },
+    // leave a ring four steps of height
+    chartRing: { blockSize: `calc(${space[8]} * 4)` },
+    // give periods the height to compare
+    chartTime: {
+        blockSize: `calc(${space[8]} * 7)`,
+    },
     // center the days of its first and last columns under a panel's icons and buttons
     small: {
         marginInline: `calc(${space.rowInset} + ${icon.base} / 2 - ${size.row} / 2)`,
@@ -442,6 +459,7 @@ const PARTS: Readonly<Record<ObjectDisplay["kind"], () => JSX.Element>> = {
     timeline: () => <ObjectLayoutTimeline />,
     gallery: () => <ObjectLayoutGallery />,
     feed: () => <ObjectLayoutFeed />,
+    chart: () => <ObjectLayoutChart />,
 };
 
 /** Whether a part is the default one. */
@@ -2269,6 +2287,39 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
                 )}
             </For>
         </div>
+    );
+}
+
+/** Render a chart, then the objects in the same groups. */
+export function ObjectLayoutChart(): JSX.Element {
+    // follow the display while it shows a chart
+    const display = useDisplay();
+    useShows("chart");
+    const chart = () => {
+        const shown = display.query.layout().display;
+
+        return shown.kind === "chart" ? shown : undefined;
+    };
+
+    return (
+        <Show when={chart()}>
+            {(shown) => (
+                <>
+                    <div
+                        {...style.attrs(
+                            styles.chart,
+                            shown().form === "donut" && styles.chartRing,
+                            Layout.period(display.query.layout()) !== undefined && styles.chartTime,
+                        )}
+                    >
+                        <ObjectChart query={display.query} display={shown()} />
+                    </div>
+
+                    {/* The objects, in the groups that the chart measures */}
+                    <ObjectLayoutRows />
+                </>
+            )}
+        </Show>
     );
 }
 

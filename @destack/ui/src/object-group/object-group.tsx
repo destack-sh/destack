@@ -1,9 +1,9 @@
 import { Choice, type ObjectGroup, type ObjectType, type Layout } from "@destack/object";
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type JSX, Show, useActionContext, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { ObjectAvatar, ObjectTitle, ReferenceIcon } from "../avatar/index.ts";
 
 /** The properties of a group's icon or title. */
 export interface ObjectGroupProperties {
@@ -12,10 +12,10 @@ export interface ObjectGroupProperties {
     /** The layout. */
     readonly layout: Layout;
     /** The group. */
-    readonly group: ObjectGroup;
+    readonly group: ObjectGroup<JsonObject>;
 }
 
-/** Render the icon of a group's value: its object's avatar, or the value's icon. */
+/** Render the icon of a group's value: a person's avatar, an object's icon or a choice's icon. */
 export function ObjectGroupIcon(properties: ObjectGroupProperties): JSX.Element {
     // read the value as the layout shows it
     const locale = useLocale();
@@ -23,9 +23,23 @@ export function ObjectGroupIcon(properties: ObjectGroupProperties): JSX.Element 
     const choice = () =>
         Choice.group(properties.object, properties.layout, properties.group, context(), locale());
 
+    // show the avatar of a principal
+    const isPerson = () => {
+        const { field: name } = properties.group;
+
+        return (
+            name !== null &&
+            properties.object.grouping(properties.layout, name).field.valueType.kind === "person"
+        );
+    };
+
     return (
         <Show when={referenceOf(properties)} fallback={<ChoiceIcon choice={choice()} />}>
-            {(reference) => <ObjectAvatar reference={reference()} size="xs" />}
+            {(reference) => (
+                <Show when={isPerson()} fallback={<ReferenceIcon reference={reference()} />}>
+                    <ObjectAvatar reference={reference()} size="xs" />
+                </Show>
+            )}
         </Show>
     );
 }
