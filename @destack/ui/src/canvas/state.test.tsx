@@ -1093,6 +1093,32 @@ test("bind an arrow's end on a shape and just beside it", () => {
     ]);
 });
 
+test("embed dropped objects side by side where they land", () => {
+    // drop the links of two pages at a point
+    const pages = ["page-1", "page-2"].map((id) =>
+        ObjectReference.parse({
+            packageId: "package-01900000-0000-7000-8000-000000000001",
+            type: "page",
+            scope: "space-1",
+            id,
+        }),
+    );
+    const addresses = pages.map((page) => `https://ada.space.test${ObjectPath.of(page)}`);
+    const { canvas, drafts } = canvasOf([]);
+    canvas.paste(
+        { getData: (type) => (type === "text/plain" ? addresses.join("\n") : "") },
+        { x: 400, y: 100 },
+    );
+
+    // center the two cards on the point
+    expect(
+        drafts.map(({ x, y, form }) => ({ x, y, object: "object" in form && form.object })),
+    ).toEqual([
+        { x: 148, y: 72, object: pages[0] },
+        { x: 412, y: 72, object: pages[1] },
+    ]);
+});
+
 test("copy shapes to a clipboard and paste them a step on, or text in the middle", () => {
     // copy a box and an arrow from it to a shape left behind
     const arrow: CanvasForm = {

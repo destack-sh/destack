@@ -180,7 +180,7 @@ import {
     type CanvasShape,
     type CanvasStyle,
 } from "./shape.ts";
-import { FILES_TYPE } from "../drag/item.ts";
+import { FILES_TYPE, TEXT_TYPE } from "../drag/item.ts";
 import { surface } from "@destack/theme/surface";
 import { surfaces } from "@destack/theme/surface.stylex";
 
@@ -1156,22 +1156,36 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         properties.onFiles !== undefined &&
         canvas.isEditable() &&
         (event.dataTransfer?.types.includes(FILES_TYPE) ?? false);
+    const isTextDrag = (event: DragEvent) =>
+        canvas.isEditable() &&
+        !isEditable(event.target) &&
+        event.dataTransfer?.types.includes(FILES_TYPE) === false &&
+        event.dataTransfer.types.includes(TEXT_TYPE);
     const dragOver = (event: DragEvent): void => {
-        if (isFileDrag(event) && event.dataTransfer !== null) {
+        if ((isFileDrag(event) || isTextDrag(event)) && event.dataTransfer !== null) {
             event.preventDefault();
             event.dataTransfer.dropEffect = "copy";
         }
     };
     const drop = (event: DragEvent): void => {
-        // embed the files where they drop
+        // find where they drop
         const { onFiles } = properties;
-        if (!isFileDrag(event) || onFiles === undefined || event.dataTransfer === null) {
+        const isText = isTextDrag(event);
+        if ((!isFileDrag(event) && !isText) || event.dataTransfer === null) {
             return;
         }
         event.preventDefault();
         const view = present(element, "a mounted canvas viewport");
         const at = canvas.toCanvas(pointOf(event, view));
-        onFiles([...event.dataTransfer.files], (embeds) => canvas.embed(embeds, at));
+
+        // draw objects and text
+        if (isText) {
+            canvas.paste(event.dataTransfer, at);
+        }
+        // embed files
+        else {
+            onFiles?.([...event.dataTransfer.files], (embeds) => canvas.embed(embeds, at));
+        }
     };
 
     // focus the canvas for a crop that starts in an inspector

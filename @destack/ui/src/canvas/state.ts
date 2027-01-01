@@ -2948,8 +2948,8 @@ export class CanvasState {
         return this.toCanvas({ x: view.width / 2, y: view.height / 2 });
     }
 
-    /** Draw copied shapes, linked objects or text, answering whether it drew any. */
-    paste(transfer: Pick<DataTransfer, "getData">): boolean {
+    /** Draw copied shapes, or linked objects or text at a point, answering whether it drew any. */
+    paste(transfer: Pick<DataTransfer, "getData">, at = this.middle()): boolean {
         // place copied shapes or pasted JSON
         const text = transfer.getData("text/plain").trim();
         const html = new DOMParser().parseFromString(transfer.getData("text/html"), "text/html");
@@ -2965,15 +2965,14 @@ export class CanvasState {
         if (objects.length > 0) {
             this.embed(
                 objects.map(({ object }) => ({ object, ...EMBED_CARD })),
-                this.middle(),
+                at,
             );
 
             return true;
         }
-        // write text in a text shape in the middle of the view
+        // write text in a text shape
         else if (text !== "") {
-            const middle = this.middle();
-            const draft = untrack(() => this.draft("text", middle));
+            const draft = untrack(() => this.draft("text", at));
             const id = this.options.newId();
             const added = [CanvasState.#settled({ ...draft, id, label: text })];
             this.#write(CanvasChange.of({ added }));
