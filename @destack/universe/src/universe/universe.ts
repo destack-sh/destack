@@ -854,7 +854,7 @@ export class Universe implements AsyncDisposable {
                     headers: {
                         "access-control-allow-origin": origin,
                         "access-control-allow-credentials": "true",
-                        "access-control-allow-methods": "GET, POST, OPTIONS",
+                        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
                         "access-control-allow-headers":
                             UniverseOrigin.corsRequestHeaders.join(", "),
                         "access-control-max-age": String(CORS_MAX_AGE_SECONDS),

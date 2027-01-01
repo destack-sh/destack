@@ -171,16 +171,28 @@ test("revoke a grant from a universe page", async () => {
     const ada = await started.signIn("ada@example.test");
     await started.machine();
     await started.simulation.idle();
-    const { origin } = TEST_UNIVERSE;
+    const { origin, pages } = TEST_UNIVERSE;
     const { sent, signedIn, cookie } = await browserSignIn(started, ada.email);
 
-    // call the object package with the page cookie
-    const fetch = (request: Request) => {
+    // call the object package with the page cookie, once the preflight allows the method
+    const fetch = async (request: Request) => {
+        const preflight = await started.universe.fetch(
+            new Request(request.url, {
+                method: "OPTIONS",
+                headers: { origin: pages, "access-control-request-method": request.method },
+            }),
+        );
+        const allowed = preflight.headers.get("access-control-allow-methods")?.split(", ");
+        if (allowed?.includes(request.method) !== true) {
+            throw new TypeError(
+                `method '${request.method}' is forbidden: '${allowed?.join(", ")}'`,
+            );
+        }
         const headers = new Headers(request.headers);
         headers.set("cookie", cookie);
-        headers.set("origin", origin);
+        headers.set("origin", pages);
 
-        return started.universe.fetch(new Request(request, { headers }));
+        return await started.universe.fetch(new Request(request, { headers }));
     };
     const objects = ObjectCollection.http(
         objectPackage,
