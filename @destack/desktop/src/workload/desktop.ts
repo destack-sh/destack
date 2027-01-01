@@ -68,14 +68,14 @@ export class Desktop implements AsyncDisposable {
     readonly environment: DesktopHost;
     /** The desktop's own log on standard error, which takes failures before a sign-in. */
     readonly local: TelemetryScope;
-    /** Aborts once the desktop stops. */
-    readonly #stopping: AbortController;
-    /** The clients the desktop opened, closed once it stops. */
-    readonly #opened: AsyncDisposableStack;
+    /** The controller of the desktop, which aborts at its stop. */
+    readonly #controller: AbortController;
+    /** The clients of the desktop, which close at its stop. */
+    readonly #stack: AsyncDisposableStack;
     /** The workbench of the person signed in, absent while nobody is. */
     #workbench: Workbench | undefined;
-    /** The browser sign-in running and what stops it, absent while none runs. */
-    #signingIn: { readonly done: Promise<void>; readonly stopping: AbortController } | undefined;
+    /** The sign-in in the browser with its controller, absent without one. */
+    #signIn: { readonly promise: Promise<void>; readonly controller: AbortController } | undefined;
 
     /** Run over the device, the shell, the windows, the clients and the links. */
     private constructor(
@@ -87,9 +87,9 @@ export class Desktop implements AsyncDisposable {
         links: Link,
         environment: DesktopHost,
     ) {
-        // stop nothing yet
-        this.#stopping = new AbortController();
-        this.#opened = new AsyncDisposableStack();
+        // create the controller and the stack
+        this.#controller = new AbortController();
+        this.#stack = new AsyncDisposableStack();
 
         // set the device, the shell, the windows and the links
         this.device = device;
@@ -146,10 +146,10 @@ export class Desktop implements AsyncDisposable {
         environment: DesktopHost,
     ): Promise<Desktop> {
         // open the windows as the device, and follow the machine's distribution and record
-        await using opened = new AsyncDisposableStack();
+        await using stack = new AsyncDisposableStack();
         const objects = await device.objects(DESKTOP_OBJECTS);
-        const distributions = await device.follow({ distribution }, opened);
-        const computers = await device.follow({ computer }, opened);
+        const distributions = await device.follow({ distribution }, stack);
+        const computers = await device.follow({ computer }, stack);
 
         // close the clients with the desktop
         const desktop = new Desktop(
@@ -161,7 +161,7 @@ export class Desktop implements AsyncDisposable {
             links,
             environment,
         );
-        desktop.#opened.use(opened.move());
+        desktop.#stack.use(stack.move());
 
         return desktop;
     }
@@ -226,8 +226,8 @@ export class Desktop implements AsyncDisposable {
         });
 
         // follow the person signed in, the update commands and the autostart toggle
-        const { signal } = this.#stopping;
-        const following = Promise.all([
+        const { signal } = this.#controller;
+        const follows = Promise.all([
             this.#followLogin(link, signal).catch((error: unknown) =>
                 this.report("login.failed", error),
             ),
@@ -248,8 +248,8 @@ export class Desktop implements AsyncDisposable {
                 );
             }
         } finally {
-            this.#stopping.abort();
-            await Promise.all([this.#signingIn?.done, following]);
+            this.#controller.abort();
+            await Promise.all([this.#signIn?.promise, follows]);
         }
     }
 
@@ -257,15 +257,15 @@ export class Desktop implements AsyncDisposable {
     async signIn(): Promise<void> {
         // leave a person signed in here or by another program, and a sign-in that runs
         const { device, shell } = this;
-        if (this.#signingIn !== undefined || (await device.login()) !== undefined) {
+        if (this.#signIn !== undefined || (await device.login()) !== undefined) {
             return;
         }
 
         // sign in through the default browser until a person shows or the desktop stops (RFC 8252)
         await this.menu.set("account", Desktop.accountEntries({ status: "signingIn" }, this));
-        const stopping = new AbortController();
-        const signal = AbortSignal.any([this.#stopping.signal, stopping.signal]);
-        const signedIn = device.signIn(
+        const controller = new AbortController();
+        const signal = AbortSignal.any([this.#controller.signal, controller.signal]);
+        const login = device.signIn(
             { kind: "browser" },
             async (state) => {
                 // open the issuer's sign-in in the browser, which returns to this computer's loopback
@@ -277,14 +277,14 @@ export class Desktop implements AsyncDisposable {
         );
 
         // report a failure, then offer signing in again unless the desktop stopped
-        const done = signedIn
+        const promise = login
             .then(
                 () => undefined,
                 async (error: unknown) => {
                     if (!signal.aborted) {
                         this.report("sign-in.failed", error);
                     }
-                    if (!this.#stopping.signal.aborted) {
+                    if (!this.#controller.signal.aborted) {
                         await this.menu.set(
                             "account",
                             Desktop.accountEntries({ status: "signedOut" }, this),
@@ -293,15 +293,15 @@ export class Desktop implements AsyncDisposable {
                 },
             )
             .finally(() => {
-                this.#signingIn = undefined;
+                this.#signIn = undefined;
             });
-        this.#signingIn = { done, stopping };
+        this.#signIn = { promise, controller };
     }
 
     /** Cancel the sign-in running in the browser, which then offers signing in again. */
     async cancelSignIn(): Promise<void> {
-        this.#signingIn?.stopping.abort();
-        await this.#signingIn?.done;
+        this.#signIn?.controller.abort();
+        await this.#signIn?.promise;
     }
 
     /** Sign the person out on this computer. */
@@ -450,22 +450,22 @@ export class Desktop implements AsyncDisposable {
     /** Stop the person's renders and flush their telemetry, leaving the windows to restore. */
     async [Symbol.asyncDispose](): Promise<void> {
         // stop the sign-in and the person's renders
-        this.#stopping.abort();
-        await this.#signingIn?.done;
+        this.#controller.abort();
+        await this.#signIn?.promise;
         await this.#workbench?.stop();
 
         // close the distribution's and the record's clients
-        await this.#opened.disposeAsync();
+        await this.#stack.disposeAsync();
     }
 
     /** Show whoever any program signs in on this computer, at every change until aborted. */
     async #followLogin(link: string | undefined, signal: AbortSignal): Promise<void> {
         // follow the signed-in people, the setting choosing among them and the machine's enrollment
         const local = await this.device.local();
-        const followed = Subscription.latest(
+        const changes = Subscription.latest(
             {
-                signedIn: local.login.findMany({}),
-                chosen: local.deviceSetting.findMany({ where: currentLogin.reference }),
+                logins: local.login.findMany({}),
+                choice: local.deviceSetting.findMany({ where: currentLogin.reference }),
                 computers: this.computers.computer.findMany({}),
             },
             signal,
@@ -473,11 +473,11 @@ export class Desktop implements AsyncDisposable {
 
         // show the person chosen at each change, reporting a failure and following on
         let pending = link;
-        for await (const { signedIn, chosen, computers } of followed) {
+        for await (const { logins, choice, computers } of changes) {
             try {
                 // open the launch link for the first person shown, or the start link without windows
                 const [record] = computers;
-                const row = this.device.choose(signedIn, chosen);
+                const row = this.device.choose(logins, choice);
                 const active = row?.status === "authenticated" ? row : undefined;
                 const isShown = await this.#replace(active, record);
                 const windows = await this.objects.window.findMany();
@@ -509,7 +509,7 @@ export class Desktop implements AsyncDisposable {
         // wait until the machine's check ends, or a try of it fails
         const checks = this.#distributions.distribution
             .findFirst({ where: { id: schema.identifier("distribution").parse(id) } })
-            .watch(this.#stopping.signal);
+            .watch(this.#controller.signal);
         let checked: DistributionRow | undefined;
         for await (const current of checks) {
             checked = current;
@@ -581,13 +581,13 @@ export class Desktop implements AsyncDisposable {
         }
         // stop a browser sign-in made stale by another program's, then show the login's person
         else {
-            this.#signingIn?.stopping.abort();
+            this.#signIn?.controller.abort();
             const session = await this.device.session(login.id);
-            const signedIn = await this.device.signedIn(login.id);
+            const person = await this.device.signedIn(login.id);
             this.#workbench = await Workbench.open(
                 this,
                 session,
-                signedIn,
+                person,
                 record.machine.id,
                 enrollment.accountId,
             );

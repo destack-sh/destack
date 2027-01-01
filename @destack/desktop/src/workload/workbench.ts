@@ -119,14 +119,14 @@ export class Workbench {
     readonly #client: Identifier<"client">;
     /** What the system's banners offer here. */
     readonly #capabilities: BannerCapabilities;
-    /** Aborts once the person signs out or the desktop stops. */
-    readonly #stopping: AbortController;
+    /** The controller of the workbench, which aborts at its stop. */
+    readonly #controller: AbortController;
     /** The window last in focus, absent before any. */
-    #focused: string | undefined;
-    /** The clients and the telemetry the person opened, closed once they stop. */
-    readonly #opened: AsyncDisposableStack;
-    /** The follows of the badge, tray, shortcut, windows and banners, running until stopped. */
-    #running: Promise<unknown>;
+    #front: string | undefined;
+    /** The clients and the telemetry, which close at the stop. */
+    readonly #stack: AsyncDisposableStack;
+    /** The follows of the badge, tray, shortcut, windows and banners. */
+    #follows: Promise<unknown>;
 
     /** Show a person on a desktop from their session, clients and telemetry. */
     constructor(
@@ -173,9 +173,9 @@ export class Workbench {
         };
         this.#client = schema.identifier("client").parse(fields.login.row.client.id);
         this.#capabilities = fields.capabilities;
-        this.#stopping = new AbortController();
-        this.#opened = new AsyncDisposableStack();
-        this.#running = Promise.resolve();
+        this.#controller = new AbortController();
+        this.#stack = new AsyncDisposableStack();
+        this.#follows = Promise.resolve();
     }
 
     /** Read a space's address: its account's handle and its name. */
@@ -217,7 +217,7 @@ export class Workbench {
         accountId: Identifier<"account">,
     ): Promise<Workbench> {
         // close what opened before a failure
-        await using opened = new AsyncDisposableStack();
+        await using stack = new AsyncDisposableStack();
         const home = {
             space: Account.home((await session.personal(session.credential.userId)).id),
         };
@@ -243,26 +243,26 @@ export class Workbench {
             }),
             desktop.environment,
         );
-        opened.defer(() => telemetry.shutdown());
+        stack.defer(() => telemetry.shutdown());
 
         // replicate the person's inbox, the account's spaces and their settings
         const inbox = await desktop.device.open(
             session,
             home,
             { notification, notice, message, receipt },
-            opened,
+            stack,
         );
         const account = await desktop.device.open(
             session,
             { scope: accountId },
             { machine, placement, space },
-            opened,
+            stack,
         );
         const settings = await desktop.device.open(
             session,
             { scope: session.credential.subject.id },
             { setting },
-            opened,
+            stack,
         );
 
         // show the person, who closes what opened once they leave
@@ -278,7 +278,7 @@ export class Workbench {
         });
         await person.closePalettes();
         await person.#start();
-        person.#opened.use(opened.move());
+        person.#stack.use(stack.move());
 
         return person;
     }
@@ -308,7 +308,7 @@ export class Workbench {
         }
         // remember the window in focus while it shows
         else if (event.action === "window.focused") {
-            this.#focused = this.#shown(event.id) === undefined ? this.#focused : event.id;
+            this.#front = this.#shown(event.id) === undefined ? this.#front : event.id;
         }
         // answer a banner's action as the person
         else if (event.action === "banner.acted") {
@@ -383,7 +383,7 @@ export class Workbench {
 
     /** Read the window last in focus while it shows. */
     inFocus(): Window | undefined {
-        return this.#focused === undefined ? undefined : this.#shown(this.#focused);
+        return this.#front === undefined ? undefined : this.#shown(this.#front);
     }
 
     /** Read the window the person returns to: the one last in focus, else the first shown. */
@@ -457,16 +457,16 @@ export class Workbench {
     /** Stop the follows and the windows' places, then close the clients and flush. */
     async stop(): Promise<void> {
         // stop the follows and every place waiting out a drag
-        this.#stopping.abort();
+        this.#controller.abort();
         for (const state of this.#windows.values()) {
             if (state.kind === "shown") {
                 state.window.stop();
             }
         }
-        await this.#running;
+        await this.#follows;
 
         // close the clients, then flush the telemetry
-        await this.#opened.disposeAsync();
+        await this.#stack.disposeAsync();
     }
 
     /** Remove what the person sees: windows, banners, badge, tray, shortcut and menus. */
@@ -512,10 +512,10 @@ export class Workbench {
         ]);
 
         // follow each until stopped
-        const { signal } = this.#stopping;
+        const { signal } = this.#controller;
         const { inbox } = this;
         const isStop = (error: unknown) => error === signal.reason;
-        this.#running = Promise.all([
+        this.#follows = Promise.all([
             this.#followWindows(objects, signal).catch(async (error: unknown) => {
                 if (!isStop(error)) {
                     report("windows.failed", error);
