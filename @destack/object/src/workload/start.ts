@@ -5,8 +5,8 @@ import { Format, schema } from "@destack/schema";
 
 /** The format of the workload protocol a host and a runner speak, offered in the start. */
 export const WORKLOAD_FORMAT = new Format("@destack/object", "workload", {
-    current: 10,
-    oldest: 10,
+    current: 11,
+    oldest: 11,
 });
 
 /** The header a machine marks a request it routed by hostname with, naming the route. */
