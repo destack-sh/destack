@@ -300,6 +300,11 @@ export class PaletteState {
         await running;
     }
 
+    /** Close the palette. */
+    close(): void {
+        this.#close();
+    }
+
     /** Rank the shown page's entries for the search: the recent first on an empty root search. */
     results(): PaletteResults {
         // rank each group's matching entries, lifting the frecent ones

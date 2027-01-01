@@ -25,6 +25,7 @@ import {
     useAppearance,
     useContext,
 } from "@destack/view";
+import { useObjectDraggable } from "../drag/index.ts";
 import {
     ANCHOR_SCROLLER,
     AnchorContext,
@@ -394,6 +395,7 @@ export function ObjectTableRow(properties: ObjectTableRowProperties): JSX.Elemen
     return (
         <TableRow
             ref={[setElement, starting]}
+            {...useObjectDraggable()}
             data-index={drawn?.index()}
             aria-rowindex={drawn === null ? undefined : drawn.index() + 2}
             data-anchor={properties.row.id}

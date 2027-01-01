@@ -183,22 +183,21 @@ function drawNotes(children: "tree" | "flat") {
     // drag a note down or up by its cell, to an offset from the list's top
     const drag = (id: string, from: number, to: number) => {
         const cell = container.querySelector<HTMLElement>(`[data-item="${id}"]`);
+        const dataTransfer = new DataTransfer();
         for (const [type, y] of [
-            ["pointerdown", from],
-            ["pointermove", to],
-            ["pointerup", to],
+            ["dragstart", from],
+            ["dragover", to],
+            ["drop", to],
+            ["dragend", to],
         ] as const) {
-            cell?.dispatchEvent(
-                new PointerEvent(type, {
-                    clientX: 10,
-                    clientY: y,
-                    button: 0,
-                    pointerId: 1,
-                    pointerType: "mouse",
-                    bubbles: true,
-                    cancelable: true,
-                }),
-            );
+            // place the event, as the document's own drag events have no position
+            const event = new MouseEvent(type, {
+                clientX: 10,
+                clientY: y,
+                bubbles: true,
+                cancelable: true,
+            });
+            cell?.dispatchEvent(Object.assign(event, { dataTransfer }));
             flush();
         }
     };

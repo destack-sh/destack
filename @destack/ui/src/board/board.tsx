@@ -69,7 +69,7 @@ import {
     VirtualListItems,
     type VirtualWindow,
 } from "../virtual-list/index.ts";
-import type { DragItem } from "../drag/index.ts";
+import { type DragItem, useObjectDraggable } from "../drag/index.ts";
 import { bleed } from "../page/bleed.stylex.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
 import {
@@ -2448,6 +2448,7 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
         shouldCancelOnMove: true,
     });
     const isSelected = (): boolean => board.selection.isSelected(key);
+    const draggable = useObjectDraggable();
     const card = {
         role: "option" as const,
         get tabindex() {
@@ -2466,6 +2467,9 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
         },
         get "data-selected"() {
             return isSelected() ? "" : undefined;
+        },
+        get draggable() {
+            return board.properties.reference === undefined ? undefined : draggable.draggable;
         },
         onFocus: () => board.focus.enter(key),
         ref: (created: HTMLDivElement) => (element = created),

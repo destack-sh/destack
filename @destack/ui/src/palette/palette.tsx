@@ -23,11 +23,13 @@ import {
     PageMenu,
     palette,
     place,
+    placeAt,
     Show,
     submit,
     untrack,
     useContext,
     useActions,
+    useEnvironment,
     useLocale,
     useObjects,
 } from "@destack/view";
@@ -57,6 +59,7 @@ import {
     CommandItemIcon,
     drawIcon,
 } from "../command/index.ts";
+import { useObjectDrag, useObjectDraggable } from "../drag/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { Highlight, SearchContext } from "../highlight/index.ts";
 import { DisclosureCaret } from "../disclosure/index.ts";
@@ -262,6 +265,7 @@ export interface PaletteProperties {
 /** Render a palette's parts with their shared state. */
 export function Palette(properties: PaletteProperties): JSX.Element {
     // fill the command's search and pages with the palette's entries
+    useObjectDrag();
     const actions = useActions();
     const command = useCommand();
     const list = useListBox();
@@ -662,11 +666,24 @@ function PaletteEntry(properties: {
     /** The palette, which runs it. */
     readonly state: PaletteState;
 }): JSX.Element {
+    // let a mouse drag the entry's object
     const value = untrack(() => properties.item.id);
+    const draggable = useObjectDraggable();
+    const { clock } = useEnvironment();
 
     return (
         <CommandItem
             value={value}
+            ref={placeAt(() =>
+                properties.item.object === undefined
+                    ? new Place()
+                    : Place.current(properties.item.object),
+            )}
+            draggable={properties.item.object === undefined ? undefined : draggable.draggable}
+            onDragStart={() => {
+                // uncover the page once the browser drags the entry
+                clock.setTimeout(() => properties.state.close(), 0);
+            }}
             onSelect={() => {
                 // open the entry's page when it has no action, else run its first action
                 const { item } = properties;

@@ -22,6 +22,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
+import { useObjectDraggable } from "../drag/index.ts";
 import { openItem, placeItems } from "../action/index.ts";
 import { ListState } from "../focus/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -297,6 +298,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
     const more = (): string =>
         item.more() > 0 ? locale().number(item.more(), { signDisplay: "always" }) : "";
     const key = createUniqueId();
+    const draggable = useObjectDraggable();
     let control: HTMLElement | undefined;
     item.list.add({
         key,
@@ -312,15 +314,19 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
         tabindex: item.list.focus.isActive(key) ? 0 : -1,
         ref: [
             (element: HTMLElement) => (control = element),
-            placeItems({ targets: () => [key], reference: () => properties.reference }),
             handle(openItem, { run: () => control?.click() }),
         ],
         onFocus: () => item.list.focus.enter(key),
+        draggable: "false" as const,
         ...style.attrs(state.focus, state.hoverFill, styles.open),
     });
 
     return renderElement("div", "gallery-item", rest, () => [styles.item, item.place()], {
         role: "listitem",
+        ref: placeItems({ targets: () => [key], reference: () => properties.reference }),
+        get draggable() {
+            return properties.reference === undefined ? undefined : draggable.draggable;
+        },
         get children() {
             return (
                 <>

@@ -9,6 +9,7 @@ import {
     type Accessor,
     createMemo,
     type JSX,
+    place,
     placeAt,
     Show,
     useLink,
@@ -18,6 +19,7 @@ import {
 } from "@destack/view";
 import { useInstallation } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
+import { useObjectDraggable } from "../drag/index.ts";
 import { ObjectRowIcon, ObjectTitle } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { PageTitleContext } from "../page/index.ts";
@@ -62,6 +64,11 @@ const styles = style.create({
     },
     title: {
         minWidth: 0,
+    },
+    // let a press drag the step until the person edits the title
+    editable: {
+        cursor: "text",
+        pointerEvents: { default: "none", ":focus-within": "auto" },
     },
     // fade the icon and the title out, but not for screen readers
     fading: {
@@ -147,9 +154,15 @@ function ObjectTrailSteps<State extends schema.Object>(
                 />
             </Show>
 
-            {/* The object */}
+            {/* The object, whose title a click edits */}
             <BreadcrumbItem>
-                <BreadcrumbPage data-title={placement()} xstyle={styles.page}>
+                <BreadcrumbPage
+                    onClick={editTitle}
+                    data-title={placement()}
+                    ref={place(() => Place.current(properties.reference))}
+                    {...useObjectDraggable()}
+                    xstyle={styles.page}
+                >
                     {/* Icon */}
                     <Show when={found()}>
                         {(object) => (
@@ -174,6 +187,7 @@ function ObjectTrailSteps<State extends schema.Object>(
                     <span
                         {...style.attrs(
                             styles.title,
+                            styles.editable,
                             styles.fading,
                             placement() === "below" && styles.faded,
                         )}
@@ -191,6 +205,23 @@ function ObjectTrailSteps<State extends schema.Object>(
             </BreadcrumbItem>
         </>
     );
+}
+
+/** Edit the title of a clicked step, from the letter under the pointer. */
+function editTitle({ clientX, clientY, currentTarget }: MouseEvent): void {
+    // leave a read-only title, and one being edited to the browser
+    const step = currentTarget instanceof HTMLElement ? currentTarget : null;
+    const title = step?.querySelector<HTMLElement>("[contenteditable]") ?? null;
+    if (title === null || title === document.activeElement) {
+        return;
+    }
+
+    // focus the title, which lets the pointer reach the letters
+    title.focus();
+    const caret = document.caretPositionFromPoint(clientX, clientY);
+    if (caret !== null && title.contains(caret.offsetNode)) {
+        document.getSelection()?.collapse(caret.offsetNode, caret.offset);
+    }
 }
 
 /** Render the steps before an object: its readable parents, else the app and its type's list. */

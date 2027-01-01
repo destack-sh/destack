@@ -30,9 +30,6 @@ import { makeEventListener } from "@destack/view/primitives/event-listener";
 import { isEditableTarget } from "@destack/view/primitives/keyboard";
 import { DragItem, FILES_TYPE, LINK_TYPE } from "../drag/item.ts";
 
-/** A row a mouse drags out of a list. */
-const DRAGGABLE_ROW = "[draggable=true][data-item]";
-
 /** What shows one object in each layout, such as a list's row or a calendar's event. */
 const ITEM = [
     "[data-item]",
@@ -213,28 +210,11 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
         }
     };
 
-    // drag a row out of the list, with the others selected beside it
+    // tell a drag of these rows from others
     let isOwn = false;
-    const drag = (event: DragEvent): void => {
-        // find the row under the pointer
-        const isRow =
-            event.target instanceof Element && event.target.closest(DRAGGABLE_ROW) !== null;
-        const row = isRow ? rowAt(event.target) : undefined;
-        if (shell === null || event.dataTransfer === null || row === undefined) {
-            return;
-        }
-
-        // write the objects as links, with their addresses as the platform lists links
-        isOwn = true;
-        const { id } = row;
-        const ids = untrack(selected);
-        const transfer = untrack(() => transferOf(ids.includes(id) ? ids : [id]));
-        Transfer.write(transfer, event.dataTransfer, (each) => shell.address(each));
-        const addresses = transfer.objects.map((each) => shell.address(each.object));
-        event.dataTransfer.setData(LINK_TYPE, addresses.join("\r\n"));
-        event.dataTransfer.effectAllowed = "copyLink";
-    };
-    makeEventListener(document, "dragstart", drag);
+    makeEventListener(document, "dragstart", ({ target }: DragEvent) => {
+        isOwn = rowAt(target) !== undefined;
+    });
     makeEventListener(document, "dragend", () => void (isOwn = false));
 
     // link the objects to a row's object, and attach each file to the object

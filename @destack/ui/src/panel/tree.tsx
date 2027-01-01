@@ -41,7 +41,7 @@ import {
 } from "../object-header/index.ts";
 import { INDENT, indentAt } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
-import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
+import { DragAnnouncer, Draggable, useDragManager, useObjectDraggable } from "../drag/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import {
@@ -501,6 +501,7 @@ export function ObjectTree(properties: {
                                     type.reference(row().scope, row().id),
                                 ),
                             }}
+                            {...useObjectDraggable()}
                             ref={(created: HTMLElement) => void elements.set(identifier, created)}
                             xstyle={[state.hoverText, shown() === row().id && styles.shown]}
                         >

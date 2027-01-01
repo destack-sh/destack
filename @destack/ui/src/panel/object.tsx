@@ -9,6 +9,7 @@ import {
     usePresences,
 } from "@destack/view";
 import { useShell } from "@destack/view/frame";
+import { useObjectDraggable } from "../drag/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { useFrame } from "../frame/context.ts";
@@ -32,7 +33,11 @@ export function PanelMenuObject(properties: {
 
     return (
         <PanelMenuItem ref={place(() => Place.current(properties.reference))}>
-            <PanelMenuButton active={isActive()} {...link(properties.reference)}>
+            <PanelMenuButton
+                active={isActive()}
+                {...link(properties.reference)}
+                {...useObjectDraggable()}
+            >
                 <ObjectIcon reference={properties.reference} appearance={appearance()} />
                 <ObjectTitle reference={properties.reference} />
                 <PanelMenuEnd

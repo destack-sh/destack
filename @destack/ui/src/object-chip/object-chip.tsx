@@ -21,7 +21,9 @@ import {
     useLocale,
     useObjectAppearance,
 } from "@destack/view";
+import { ObjectPath } from "@destack/view/declare";
 import type { FrameLocation, FramePlacement } from "@destack/view/frame";
+import { useObjectDraggable } from "../drag/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
@@ -230,6 +232,8 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
         <HoverCardTrigger
             data-variant={properties.variant ?? "tint"}
             {...navigation?.link(chip.reference)}
+            {...{ [ObjectPath.attribute]: ObjectPath.of(chip.reference) }}
+            {...useObjectDraggable()}
             {...rest}
             xstyle={[styles.trigger, look(), properties.xstyle]}
         />

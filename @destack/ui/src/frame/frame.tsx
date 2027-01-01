@@ -46,6 +46,7 @@ import { present } from "@destack/schema";
 import { ViewError } from "@destack/view/error";
 import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
+import { useObjectDrag } from "../drag/index.ts";
 import {
     ActionDialog,
     ActionMenu,
@@ -181,6 +182,9 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
         }),
     );
     useFavoriteToggle(untrack(() => properties.view));
+
+    // let a mouse drag the objects out
+    useObjectDrag();
 
     // close what is open, then move through the app's history, which its shell keeps in a frame
     const { navigation: entries } = useEnvironment();
