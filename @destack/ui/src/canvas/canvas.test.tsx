@@ -221,13 +221,16 @@ test("open at the start view", () => {
 });
 
 test("show a shape written again over its removal while the owner settles both", async () => {
-    // hold each write's answer until the test gives it, the owner keeping its box at 0
+    // answer each write as the test says, the owner's box staying at 0
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([boxAt(0)]);
     const answers: (() => void)[] = [];
     const writes: CanvasChange[] = [];
     let canvas: CanvasState | undefined;
     const { container } = render(() => {
         canvas = new CanvasState({
-            shapes: [boxAt(0)],
+            get shapes() {
+                return shapes();
+            },
             name: "Plan",
             newId: () => "box",
             onShapesChange: (change) => {
@@ -262,11 +265,14 @@ test("show a shape written again over its removal while the owner settles both",
     present(answers[1], "the write's answer")();
     await settle();
     shown.push(container.textContent);
+    setShapes([boxAt(0)]);
+    await settle();
+    shown.push(container.textContent);
 
-    // hide the box, show the written box until it settles, then the owner's
+    // hide the box, show the written box until the owner's shapes arrive
     expect([shown, writes.map(({ added, removed }) => [added.map(({ x }) => x), removed])]).toEqual(
         [
-            ["box 0", "", "box 10", "box 10", "box 0"],
+            ["box 0", "", "box 10", "box 10", "box 10", "box 0"],
             [
                 [[], ["box"]],
                 [[10], []],
@@ -365,6 +371,43 @@ test("write a new note on while its owner's shapes catch up", async () => {
         [1, 0],
         [0, 1],
     ]);
+});
+
+test("write on in a new text before the owner has it", async () => {
+    // draw a text whose first write is still on the way
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    const pending = new Promise<void>(() => {});
+    const { container } = render(() => (
+        <Canvas
+            shapes={[]}
+            name="Plan"
+            newId={() => "text"}
+            onShapesChange={() => new Submission(pending, pending)}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+            </CanvasViewport>
+            <Reader />
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+    state.create({ ...boxAt(0), id: "text", label: "", form: { kind: "text", width: 40 } });
+    await settle();
+
+    // type two letters into the same editor
+    const editor = present(container.querySelector("textarea"), "the text's editor");
+    for (const label of ["a", "ab"]) {
+        editor.value = label;
+        editor.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        await settle();
+    }
+
+    expect([editor.isConnected, state.shapes().map(({ label }) => label)]).toEqual([true, ["ab"]]);
 });
 
 test("write a label while the person types it", async () => {

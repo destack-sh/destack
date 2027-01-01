@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { ImageAdjustment, ImageCrop, Preset } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
-import { expect, test, vi } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "@destack/view/declare";
 import { createRoot, createSignal, flush } from "@destack/view";
@@ -54,6 +54,17 @@ function rounded(value: number): number {
 /** Round a point to the precision the tests compare. */
 function pointOf({ x, y }: { readonly x: number; readonly y: number }): number[] {
     return [rounded(x), rounded(y)];
+}
+
+/** The microtask turns in which a settled write reaches the canvas. */
+const TURNS = 20;
+
+/** Let the promises at hand settle. */
+async function settle(): Promise<void> {
+    for (let turn = 0; turn < TURNS; turn += 1) {
+        await Promise.resolve();
+        flush();
+    }
 }
 
 /** The box form the tests draw. */
@@ -214,37 +225,9 @@ test("select a shape only while it is there", () => {
     expect(told).toEqual([["one", "two"], ["one"]]);
 });
 
-test("report a new shape's selection once the owner can read the shape", async () => {
-    // draw a box the owner takes a moment to store
+test("leave the selection to an owner that selects", () => {
+    // draw a box under an owner that selects, whose home has yet to answer
     const reported: (readonly string[])[] = [];
-    const stored = Promise.withResolvers<void>();
-    const canvas = createRoot(
-        () =>
-            new CanvasState({
-                shapes: [],
-                name: "Plan",
-                newId: () => "new",
-                onShapesChange: () => new Submission(stored.promise, new Promise(() => {})),
-                onShapeSelect: (selected) => void reported.push(selected),
-            }),
-    );
-    flush();
-    canvas.create({ ...canvas.draft("box", { x: 0, y: 0 }), id: "new" });
-    flush();
-    const before = { selection: canvas.selection(), reported: [...reported] };
-    stored.resolve();
-    await vi.waitFor(() => expect(reported).toEqual([["new"]]));
-
-    expect({ before, reported }).toEqual({
-        before: { selection: ["new"], reported: [] },
-        reported: [["new"]],
-    });
-});
-
-test("select a new shape while the owner repeats its selection", async () => {
-    // draw a stroke the owner takes a moment to store
-    const reported: (readonly string[])[] = [];
-    const stored = Promise.withResolvers<void>();
     const [selected, setSelected] = createSignal<readonly string[]>([], { ownedWrite: true });
     const canvas = createRoot(
         () =>
@@ -252,7 +235,7 @@ test("select a new shape while the owner repeats its selection", async () => {
                 shapes: [],
                 name: "Plan",
                 newId: () => "new",
-                onShapesChange: () => new Submission(stored.promise, new Promise(() => {})),
+                onShapesChange: () => new Submission(new Promise(() => {}), new Promise(() => {})),
                 get selected() {
                     return selected();
                 },
@@ -263,24 +246,87 @@ test("select a new shape while the owner repeats its selection", async () => {
             }),
     );
     flush();
-    canvas.use("highlighter");
-    canvas.create(shapeOf("new", null, BOX));
+    canvas.create({ ...canvas.draft("box", { x: 0, y: 0 }), id: "new" });
     flush();
+    const drawn = canvas.selection();
 
-    // select the stroke, then repeat the owner's empty selection
-    canvas.use("select");
-    canvas.select(["new"]);
-    flush();
+    // clear the selection from the owner
     setSelected([]);
     flush();
-    const repeated = canvas.selection();
-    stored.resolve();
-    await vi.waitFor(() => expect(reported).toEqual([["new"]]));
-    flush();
 
-    expect({ repeated, selection: canvas.selection() }).toEqual({
-        repeated: ["new"],
-        selection: ["new"],
+    expect({ drawn, cleared: canvas.selection(), reported }).toEqual({
+        drawn: ["new"],
+        cleared: [],
+        reported: [["new"]],
+    });
+});
+
+test("show a new shape until the owner has it", async () => {
+    // draw a text that the owner stores and its home confirms before the owner's shapes change
+    const text: CanvasForm = { kind: "text", width: 200 };
+    const drawn = { ...shapeOf("new", null, text), label: "" };
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([], { ownedWrite: true });
+    const canvas = createRoot(
+        () =>
+            new CanvasState({
+                get shapes() {
+                    return shapes();
+                },
+                name: "Plan",
+                newId: () => "new",
+                onShapesChange: () => new Submission(Promise.resolve(), Promise.resolve()),
+            }),
+    );
+    flush();
+    canvas.create(drawn);
+    await settle();
+    const confirmed = canvas.shapes();
+    setShapes([drawn]);
+    flush();
+    await settle();
+
+    // expect the text in both, and still under edit
+    expect({ confirmed, stored: canvas.shapes(), editing: canvas.editing() }).toEqual({
+        confirmed: [drawn],
+        stored: [drawn],
+        editing: "new",
+    });
+});
+
+test("show a new shape while the owner stores an earlier one", async () => {
+    // draw two texts that the home confirms before the owner has the first
+    const text: CanvasForm = { kind: "text", width: 200 };
+    const first = { ...shapeOf("first", null, text), label: "a" };
+    const second = { ...shapeOf("second", null, text), label: "b" };
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([], { ownedWrite: true });
+    const canvas = createRoot(
+        () =>
+            new CanvasState({
+                get shapes() {
+                    return shapes();
+                },
+                name: "Plan",
+                newId: () => "new",
+                onShapesChange: () => new Submission(Promise.resolve(), Promise.resolve()),
+            }),
+    );
+    flush();
+    canvas.create(first);
+    canvas.create(second);
+    await settle();
+
+    // store the first, then both
+    setShapes([first]);
+    await settle();
+    const partial = canvas.shapes();
+    setShapes([first, second]);
+    await settle();
+
+    // expect both throughout, with the second under edit
+    expect({ partial, stored: canvas.shapes(), editing: canvas.editing() }).toEqual({
+        partial: [first, second],
+        stored: [first, second],
+        editing: "second",
     });
 });
 

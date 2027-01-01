@@ -81,11 +81,9 @@ import {
 import { CanvasPoint } from "./shape.ts";
 import {
     type Accessor,
-    action,
     createContext,
     createEffect,
     createMemo,
-    createOptimistic,
     createSignal,
     flush,
     handle,
@@ -537,7 +535,7 @@ export interface CanvasOptions {
     readonly onShapesChange?: ((change: CanvasChange) => Submission<unknown>) | undefined;
     /** Tell the owner the shapes a person selects, as they change. */
     readonly onShapeSelect?: (identifiers: readonly string[]) => void;
-    /** The shapes the owner selects, such as by an outline beside the canvas, none for its own. */
+    /** The shapes its owner selects, the canvas selecting on its own without them. */
     readonly selected?: readonly string[] | undefined;
     /** The images among the embedded objects by shape, each once it loaded. */
     readonly images?: ReadonlyMap<string, ImageSize & { readonly source: string }> | undefined;
@@ -713,12 +711,15 @@ export class CanvasState {
             new Map(),
             owned,
         );
-        const [writes, setWrites] = createOptimistic<ReadonlyMap<string, CanvasWrite>>(new Map());
+        const [writes, setWrites] = createSignal<ReadonlyMap<string, CanvasWrite>>(
+            new Map(),
+            owned,
+        );
         const [camera, setCamera] = createSignal<CanvasCamera>({ x: 0, y: 0, zoom: 1 }, owned);
         const [tool, setTool] = createSignal<CanvasTool>("select", owned);
         const [outline, setOutline] = createSignal<CanvasOutline>("rectangle", owned);
         const [frameSize, setFrameSize] = createSignal<string | undefined>(undefined, owned);
-        const [selection, setSelection] = createSignal<readonly string[]>([], owned);
+        const [own, setOwn] = createSignal<readonly string[]>([], owned);
         const [editing, setEditing] = createSignal<string | undefined>(undefined, owned);
         const [isDragging, setDragging] = createSignal(false, owned);
         const [isWhole, setWhole] = createSignal(false, owned);
@@ -742,8 +743,6 @@ export class CanvasState {
         const [isGridOn, setGridOn] = createSignal(false, owned);
         const [trail, setTrail] = createSignal<readonly LaserPoint[]>([], owned);
         const [following, setFollowing] = createSignal<string | null>(null, owned);
-        const told: (readonly string[])[] = [];
-        const adding = new Map<string, Promise<unknown> | undefined>();
         this.options = options;
         this.following = following;
         this.#setFollowing = (next) => void setFollowing(next);
@@ -780,63 +779,81 @@ export class CanvasState {
         this.guides = guides;
         this.erasing = erasing;
         this.#showPreviews = (next) => void showPreviews(next);
-        this.#notify = action(function* (change: CanvasChange) {
-            // show each shape written over the ones before
-            const { added, updated, removed } = change;
-            setWrites((before) => {
-                // draw the added shapes
-                const next = new Map(before);
-                for (const shape of added) {
-                    next.set(shape.id, { kind: "add", shape });
+        const isRemoved = (id: string) => writes().get(id)?.kind === "remove";
+        const arrival = async (
+            change: CanvasChange,
+            submission: Submission<unknown> | undefined,
+        ): Promise<void> => {
+            // wait until the owner's shapes have the change, or its home answers
+            const { added, removed } = change;
+            const answered = new AbortController();
+            const { signal } = answered;
+            const answer = Promise.resolve(submission).then(
+                () => true,
+                () => false,
+            );
+            answer.then(() => answered.abort(), reportError);
+            const isStored = () => CanvasChange.isIn(change, options.shapes);
+            await until(isStored, { signal }).catch((error: unknown) => {
+                if (!signal.aborted) {
+                    throw error;
                 }
-
-                // add each edit to the write before it, then mark the removed shapes
-                for (const edit of updated) {
-                    const write = next.get(edit.id);
-                    next.set(
-                        edit.id,
-                        write?.kind === "add"
-                            ? { kind: "add", shape: { ...write.shape, ...edit } }
-                            : {
-                                  kind: "update",
-                                  edit:
-                                      write?.kind === "update" ? { ...write.edit, ...edit } : edit,
-                              },
-                    );
-                }
-                for (const id of removed) {
-                    next.set(id, { kind: "remove" });
-                }
-
-                return next;
             });
+
+            // wait for the owner's next shapes after a confirmation, which add and remove as the last writes
+            const before = untrack(() => options.shapes);
+            const isArrived = (): boolean => {
+                const ids = new Set(options.shapes.map(({ id }) => id));
+
+                return (
+                    options.shapes !== before &&
+                    added.every(({ id }) => ids.has(id) || isRemoved(id)) &&
+                    removed.every((id) => !ids.has(id) || !isRemoved(id))
+                );
+            };
+            if (!CanvasChange.isIn(change, before) && (await answer)) {
+                await until(() => isStored() || isArrived());
+            }
+        };
+        this.#notify = async (change) => {
+            // draw the added shapes over the writes before
+            const { added, updated, removed } = change;
+            const next = new Map(untrack(writes));
+            for (const shape of added) {
+                next.set(shape.id, { kind: "add", shape });
+            }
+
+            // add each edit to the write before it, then mark the removed shapes
+            for (const edit of updated) {
+                const write = next.get(edit.id);
+                next.set(
+                    edit.id,
+                    write?.kind === "add"
+                        ? { kind: "add", shape: { ...write.shape, ...edit } }
+                        : {
+                              kind: "update",
+                              edit: write?.kind === "update" ? { ...write.edit, ...edit } : edit,
+                          },
+                );
+            }
+            for (const id of removed) {
+                next.set(id, { kind: "remove" });
+            }
+            setWrites(next);
+            const ids = new Set([...added, ...updated].map(({ id }) => id).concat(removed));
+            const isDone = (id: string, write: CanvasWrite) =>
+                ids.has(id) && next.get(id) === write;
             const submission = options.onShapesChange?.(change);
 
-            // wait until the owner can read the shapes
-            for (const { id } of added) {
-                adding.set(id, submission?.predicted);
-            }
+            // wait until the owner can read the shapes, then until the owner's shapes have the change
             try {
-                yield submission?.predicted;
+                await submission?.predicted;
+                await arrival(change, submission);
             } finally {
-                for (const { id } of added) {
-                    adding.delete(id);
-                }
+                // show the owner's shapes again, except under later writes
+                setWrites((now) => new Map([...now].filter(([id, write]) => !isDone(id, write))));
             }
-
-            // keep them until the owner's shapes have the change, or its home answered
-            const answered = new AbortController();
-            const settle = () => answered.abort();
-            submission?.then(settle, settle);
-            const { signal } = answered;
-            yield until(() => CanvasChange.isIn(change, options.shapes), { signal }).catch(
-                (error: unknown) => {
-                    if (!signal.aborted) {
-                        throw error;
-                    }
-                },
-            );
-        });
+        };
         this.#setCamera = (next) => {
             if (options.isFixed !== true) {
                 setCamera(next);
@@ -844,35 +861,18 @@ export class CanvasState {
         };
         this.#setTool = (next) => void setTool(next);
         this.#setOutline = (next) => void setOutline(next);
+        const chosen = createMemo(() => options.selected ?? own(), { equals: isSameList });
         this.#setSelection = (next) => {
             // skip the same selection
-            if (isSameList(next, untrack(this.selection))) {
+            if (isSameList(next, untrack(chosen))) {
                 return;
             }
-            setSelection(next);
 
-            // report the selection, new shapes once the owner can read them
-            const report = () => {
-                if (untrack(() => options.selected) !== undefined) {
-                    told.push(next);
-                }
-                options.onShapeSelect?.(next);
-            };
-            const added = next.flatMap((id) => adding.get(id) ?? []);
-            if (added.length === 0) {
-                report();
+            // select here only without an owner that does
+            if (untrack(() => options.selected) === undefined) {
+                setOwn(next);
             }
-            // leave a refused shape to the write, which reports it
-            else {
-                Promise.all(added).then(
-                    () => {
-                        if (isSameList(next, untrack(this.selection))) {
-                            report();
-                        }
-                    },
-                    () => undefined,
-                );
-            }
+            options.onShapeSelect?.(next);
         };
         this.#setEditing = (next) => void setEditing(next);
         this.#setMarquee = (next) => void setMarquee(next);
@@ -929,40 +929,19 @@ export class CanvasState {
             { equals: isSameList },
         );
         this.byId = createMemo(() => new Map(this.shapes().map((shape) => [shape.id, shape])));
-        const kept = createMemo<{
-            readonly chosen: readonly string[];
-            readonly left: readonly string[];
-        }>((before) => {
-            // leave out shapes that are gone, also once they come back
-            const chosen = selection();
-            const last = before?.chosen === chosen ? before : { chosen, left: chosen };
-            const left = last.left.filter((id) => this.byId().has(id));
+        this.selection = createMemo(() => chosen().filter((id) => this.byId().has(id)), {
+            equals: isSameList,
+        });
 
-            return left.length === last.left.length ? last : { chosen, left };
-        });
-        this.selection = createMemo(() => kept().left, { equals: isSameList });
-
-        // follow the owner's selection, skipping an equal list
-        const selected = createMemo(() => options.selected, {
-            equals: (one, other) =>
-                one === other ||
-                (one !== undefined && other !== undefined && isSameList(one, other)),
-        });
-        createEffect(selected, (next) => {
-            // skip the owner's echo of a selection the canvas told it
-            const echo = told.findIndex((each) => isSameList(each, next ?? []));
-            if (echo !== -1) {
-                told.splice(0, echo + 1);
-            } else if (next !== undefined && !isSameList(next, untrack(this.selection))) {
-                setSelection(next);
-            }
-        });
-        createEffect(kept, ({ chosen, left }) => {
-            // tell the owner once selected shapes are gone
-            if (left !== chosen) {
-                untrack(() => options.onShapeSelect?.(left));
-            }
-        });
+        // leave out selected shapes that are gone, once every shape is here
+        createEffect(
+            () => (this.isLoading() || options.status === "pending" ? undefined : this.selection()),
+            (left) => {
+                if (left !== undefined) {
+                    untrack(() => this.#setSelection(left));
+                }
+            },
+        );
         this.children = createMemo(() => {
             const grouped = new Map<string | null, CanvasShape[]>();
             for (const shape of this.shapes()) {
