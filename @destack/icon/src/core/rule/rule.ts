@@ -190,7 +190,14 @@ const TURNS: readonly (readonly [name: string, readonly [base: string, transform
 ];
 
 /** The icons crossed out by a rising slash, since a falling slash runs along their own diagonal. */
-const OFF_RISING: readonly string[] = ["phone", "refresh-cw", "sticky-note"];
+const OFF_RISING: readonly string[] = [
+    "phone",
+    "refresh-cw",
+    "sticky-note",
+    "paint-roller",
+    "spray-can",
+    "palette",
+];
 
 /** The icons crossed out by a falling slash, as `<base>-off`. */
 const OFF: readonly string[] = [
@@ -255,6 +262,16 @@ const OFF: readonly string[] = [
     "nut",
     "pen",
     "pencil",
+    "highlighter",
+    "brush",
+    "paintbrush",
+    "eraser",
+    "pipette",
+    "ruler",
+    "wand",
+    "feather",
+    "stamp",
+    "lasso",
     "pin",
     "play",
     "power",
@@ -705,6 +722,35 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["archive-minus", ["archive", "minus"]],
     ["archive-check", ["archive", "check"]],
     ["archive-x", ["archive", "x"]],
+    ["pen-plus", ["pen", "plus"]],
+    ["pen-minus", ["pen", "minus"]],
+    ["pen-check", ["pen", "check"]],
+    ["pen-x", ["pen", "x"]],
+    ["pencil-plus", ["pencil", "plus"]],
+    ["pencil-minus", ["pencil", "minus"]],
+    ["pencil-check", ["pencil", "check"]],
+    ["pencil-x", ["pencil", "x"]],
+    ["highlighter-plus", ["highlighter", "plus"]],
+    ["highlighter-minus", ["highlighter", "minus"]],
+    ["highlighter-check", ["highlighter", "check"]],
+    ["highlighter-x", ["highlighter", "x"]],
+    ["brush-plus", ["brush", "plus"]],
+    ["brush-minus", ["brush", "minus"]],
+    ["brush-check", ["brush", "check"]],
+    ["brush-x", ["brush", "x"]],
+    ["eraser-plus", ["eraser", "plus"]],
+    ["eraser-minus", ["eraser", "minus"]],
+    ["eraser-check", ["eraser", "check"]],
+    ["eraser-x", ["eraser", "x"]],
+    ["signature-plus", ["signature", "plus"]],
+    ["signature-minus", ["signature", "minus"]],
+    ["signature-check", ["signature", "check"]],
+    ["signature-x", ["signature", "x"]],
+    ["pen-sparkles", ["pen", "sparkle"]],
+    ["highlighter-sparkles", ["highlighter", "sparkle"]],
+    ["brush-sparkles", ["brush", "sparkle"]],
+    ["paintbrush-sparkles", ["paintbrush", "sparkle"]],
+    ["eraser-sparkles", ["eraser", "sparkle"]],
 ];
 
 /** The icons with a mark inside their container. */

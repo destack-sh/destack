@@ -8,6 +8,7 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     diary: ["journal", "lock", "private", "secret"],
     easel: ["art", "canvas", "painting"],
     glue: ["adhesive", "stick"],
+    "highlighter-off": ["highlight", "marker", "remove"],
     "ink-bottle": ["ink", "inkwell", "write"],
     "paint-tube": ["art", "color", "paint"],
     "pencil-cup": ["desk", "pens", "stationery"],
