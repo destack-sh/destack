@@ -7,6 +7,12 @@
             "locations": ["src/error/detail.ts"],
             "translation": "Inserisci {$p0} o più"
         },
+        "10cho1n0occza": {
+            "source": "delete {$things} for good",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "eliminare definitivamente {$things}"
+        },
         "10flypmtpbhs": {
             "source": "deleted",
             "context": "label",
@@ -241,6 +247,12 @@
             "context": "title",
             "locations": ["src/presentation/layout.ts"],
             "translation": "Oggi"
+        },
+        "1b3ry4ydk0zkj": {
+            "source": "restore {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "ripristinare {$things}"
         },
         "1bbca6nh6btgr": {
             "source": "Unverify",
@@ -558,6 +570,12 @@
             "locations": ["src/trait/timed.ts"],
             "translation": "Modifica ripetizione"
         },
+        "1mttrqjjngfp9": {
+            "source": "act as {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "agire come {$things}"
+        },
         "1n02jj4vv989y": {
             "source": "Enter an email address",
             "locations": ["src/error/detail.ts"],
@@ -588,6 +606,12 @@
             "source": "kept {$field} {$after} over {$before}",
             "locations": ["src/history/line.ts"],
             "translation": "ha mantenuto {$field} {$after} al posto di {$before}"
+        },
+        "1olp0ij87kx1d": {
+            "source": "issue tokens for {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "emettere token per {$things}"
         },
         "1oreajdz19wjo": {
             "source": "Could not merge the changes of {$objects}",
@@ -651,6 +675,12 @@
             "context": "label",
             "locations": ["src/presentation/step.ts"],
             "translation": "i tuoi dispositivi di realtà virtuale e aumentata"
+        },
+        "1qlu25osbgmaw": {
+            "source": "replace keys",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "sostituire le chiavi"
         },
         "1qr9ovu80hrmm": {
             "source": "The change is too large. Make it smaller.",
@@ -846,6 +876,12 @@
             "source": "Could not delete {$objects} forever",
             "locations": ["src/method/message.ts"],
             "translation": "Impossibile eliminare {$objects} definitivamente"
+        },
+        "1xgchizargrk6": {
+            "source": "restore",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "ripristinare"
         },
         "1xkvnsnjbapvz": {
             "source": "Timeline",
@@ -1103,6 +1139,12 @@
             "locations": ["src/presentation/access.ts"],
             "translation": "Chiede prima di modificare"
         },
+        "29eektomqd5gq": {
+            "source": "export",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "esportare"
+        },
         "29uik54dnvtcr": {
             "source": "no",
             "context": "option",
@@ -1142,6 +1184,12 @@
             "source": "{$objects} verified",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Verificato: {$objects}"
+        },
+        "2aq7reiqghga6": {
+            "source": "delegate {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "delegare {$things}"
         },
         "2args2dasnsos": {
             "source": "{$objects} moved",
@@ -1190,6 +1238,12 @@
             "locations": ["src/trait/snoozable.ts"],
             "translation": "Posticipo modificato: {$objects}"
         },
+        "2e7bd1l2tvwmp": {
+            "source": "reveal",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "rivelare"
+        },
         "2eb1ai2c3hiox": {
             "source": [
                 ".input {$count :number}",
@@ -1199,6 +1253,12 @@
             ],
             "locations": ["src/presence/availability.ts"],
             "translation": ".input {$count :number} .match $count one {{stato}} * {{stati}}"
+        },
+        "2ehha7gys39uq": {
+            "source": "administer",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "amministrare"
         },
         "2eld37waqf0ll": {
             "source": "Edit",
@@ -1457,6 +1517,12 @@
             "locations": ["src/presentation/step.ts"],
             "translation": "le tue porte seriali"
         },
+        "2oxb7myy8k9xj": {
+            "source": "replace the keys of {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "sostituire le chiavi di {$things}"
+        },
         "2oy8fyg3032ec": {
             "source": "name",
             "context": "label",
@@ -1678,6 +1744,12 @@
             "locations": ["src/template/template.ts"],
             "translation": ".input {$count :number} .match $count one {{modello}} * {{modelli}}"
         },
+        "30ja2vr7fiavv": {
+            "source": "issue tokens",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "emettere token"
+        },
         "30nh89djzvmdu": {
             "source": "connect",
             "context": "option",
@@ -1864,6 +1936,12 @@
             "locations": ["src/presentation/access.ts"],
             "translation": "gestire {$things}"
         },
+        "37xlyfde449un": {
+            "source": "export {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "esportare {$things}"
+        },
         "3846ab10hcxrb": {
             "source": "merged a duplicate into {$objects}",
             "locations": ["src/trait/mergeable.ts"],
@@ -2028,6 +2106,12 @@
             "locations": ["src/device/replica.ts"],
             "translation": "Impossibile salvare una modifica"
         },
+        "3fqzad60b72g7": {
+            "source": "administer {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "amministrare {$things}"
+        },
         "3fs2lgtpf6m0a": {
             "source": "Date and time",
             "context": "option",
@@ -2093,6 +2177,12 @@
             "locations": ["src/trait/templated.ts"],
             "translation": "Modello creato: {$objects}"
         },
+        "3i5vuxulxppqz": {
+            "source": "act as others",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "agire come altri"
+        },
         "3iatwq7s2e8gz": {
             "source": "starts with",
             "context": "option",
@@ -2108,6 +2198,12 @@
             "source": "left as {$role}",
             "locations": ["src/history/line.ts"],
             "translation": "è uscito come {$role}"
+        },
+        "3ikyn3tpfz0d8": {
+            "source": "reveal {$things}",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "rivelare {$things}"
         },
         "3iseoa0scosqq": {
             "source": "Properties",
@@ -2514,6 +2610,12 @@
             "locations": ["src/presentation/access.ts"],
             "translation": "usare"
         },
+        "6y2gomarilfp": {
+            "source": "delete for good",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "eliminare definitivamente"
+        },
         "6zdsbmnscalu": {
             "source": [
                 ".input {$count :number}",
@@ -2738,6 +2840,12 @@
             "source": "{$action}: done",
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: fatto"
+        },
+        "fl31fsy545hn": {
+            "source": "delegate",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "delegare"
         },
         "fmycvrblelvs": {
             "source": "Could not repeat {$objects}",
