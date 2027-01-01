@@ -71,10 +71,10 @@ test("hydrate an island alone", async () => {
         html: [
             "<main><h1>Static</h1><!--$-->",
             '<div data-island="/src/islands/counter.tsx" data-island-id="/src/islands/counter.tsx#0" data-island-properties="{&quot;start&quot;:3}" style="display:contents">',
-            "<button _hk=/src/islands/counter.tsx#0000000100100>Count: <!--$-->3<!--/--></button>",
+            "<button _hk=/src/islands/counter.tsx#0000000100000>Count: <!--$-->3<!--/--></button>",
             "</div><!--/-->",
             '<!--$--><div data-island="/src/islands/disclosure.tsx" data-island-id="/src/islands/disclosure.tsx#1" data-island-properties="{&quot;label&quot;:&quot;More&quot;}" data-island-children="" style="display:contents">',
-            "<section _hk=/src/islands/disclosure.tsx#1000000100100><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button>",
+            "<section _hk=/src/islands/disclosure.tsx#1000000100000><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button>",
             '<!--$--><div data-island-slot style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
             "</div><!--/--></main>",
         ].join(""),
@@ -127,7 +127,7 @@ test("hydrate around server children", async () => {
     expect({ closed, section, warnings }).toEqual({
         closed: "More: closed",
         section:
-            '<section _hk="/src/islands/disclosure.tsx#1000000100100"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
+            '<section _hk="/src/islands/disclosure.tsx#1000000100000"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
         warnings: [],
     });
 });
