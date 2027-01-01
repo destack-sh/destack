@@ -1529,6 +1529,13 @@ const FAILURES = {
         requests: [1000, 2000, 4000],
         logs: [["destack.replica.refused", "MESSAGE_INVALID"]],
     },
+    "source that is down": {
+        failures: [0, 1, 2, 3, 4, 5, 6].map(() =>
+            Failure.error(Failure.http("SERVICE_UNAVAILABLE", "space 'inbox' is unavailable")),
+        ),
+        requests: [1000, 1227, 2410, 4438, 7846, 18_278, 32_517, 34_786],
+        logs: [["destack.replica.lost", "space 'inbox' is unavailable"]],
+    },
     "lost, closed and syncing": {
         failures: [
             SyncError.of(

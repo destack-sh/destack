@@ -105,6 +105,13 @@ const LAPSE_RETRY = RetryPolicy.of({ maximumAttempts: 5 });
 /** How a follow waits out its issuer refusing the follower: from 1 s, at most 100 s apart. */
 const REFUSAL_RETRY = RetryPolicy.of();
 
+/**
+ * How a follow waits out a source that answers as down without a return: at most 30 s apart.
+ *
+ * A proxy answers so during a deploy, after which an open page follows again within the 30 s.
+ */
+const DOWN_RETRY = RetryPolicy.of({ maximumInterval: 30_000, jitter: "full" });
+
 /** How long a stream stays open to restore its follow: the longest wait of `OUTAGE_RETRY`. */
 const RESTORE_MILLISECONDS = OUTAGE_RETRY.maximumInterval;
 
@@ -1338,6 +1345,9 @@ export class Replica {
         const losses = new Backoff(OUTAGE_RETRY, clock, options.network, (failures) =>
             RetryPolicy.draw(`${this.name} ${this.scope} lost ${failures}`),
         );
+        const downs = new Backoff(DOWN_RETRY, clock, options.network, (failures) =>
+            RetryPolicy.draw(`${this.name} ${this.scope} down ${failures}`),
+        );
         let changes = 0;
         const tables: Record<string, number> = {};
         let replicas: readonly ReplicaTables[] = [];
@@ -1484,7 +1494,7 @@ export class Replica {
                 }
                 // resume a restored follow at once, logging it
                 else if (isReceived && clock.now() - start >= RESTORE_MILLISECONDS) {
-                    if (refusals.failures > 0 || losses.failures > 0) {
+                    if (refusals.failures + losses.failures + downs.failures > 0) {
                         this.#scope(database).log.info("destack.replica.restored", {
                             "destack.replica.name": this.name,
                             "destack.replica.scope": this.scope,
@@ -1495,6 +1505,7 @@ export class Replica {
                     lapses.reset();
                     refusals.reset();
                     losses.reset();
+                    downs.reset();
                 }
                 // refuse an empty ended or stopped stream
                 else if (
@@ -1523,8 +1534,10 @@ export class Replica {
                 }
                 // back off any other brief stream, logging its first loss
                 else if (!signal.aborted) {
-                    losses.fail();
-                    if (losses.failures === 1) {
+                    const isDown = end.kind === "lost" && Replica.#isDown(end.failure);
+                    const waits = isDown ? downs : losses;
+                    waits.fail();
+                    if (losses.failures + downs.failures === 1) {
                         const isStated =
                             end.kind !== "lost" || end.failure.retryAfter !== undefined;
                         const level = isStated ? "info" : "warn";
@@ -1537,7 +1550,7 @@ export class Replica {
                                     : "the source ended the stream early",
                         });
                     }
-                    await losses.wait(signal);
+                    await waits.wait(signal);
                 }
             }
         } catch (error) {
@@ -1795,6 +1808,14 @@ export class Replica {
         await this.#publish(transaction, page, run, record, relayed);
 
         return relayed;
+    }
+
+    /** Report whether a source answered that it is down, without saying when it returns. */
+    static #isDown(failure: Failure): boolean {
+        const isAnswered = failure.reason !== "CONNECTION_UNAVAILABLE";
+        const isUnavailable = Failure.condition(failure) === "UNAVAILABLE";
+
+        return isAnswered && isUnavailable && failure.retryAfter === undefined;
     }
 
     /** Report whether a query of the replica closed. */
