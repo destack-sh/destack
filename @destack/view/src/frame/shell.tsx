@@ -56,6 +56,7 @@ import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
+import { connectTransfer } from "./transfer.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import { type PageWindow, usePageWindow } from "../page/window.ts";
 import type {
@@ -1137,10 +1138,13 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
                     title: (await shell.title(object)) ?? shell.address(object),
                 })),
             );
-            await shell.send({ objects, content: {} }, element);
+            await shell.send({ objects, content: {}, name: null }, element);
         },
     });
     signal.addEventListener("abort", stopSending, { once: true });
+
+    // take what other apps send
+    connectTransfer(shell, signal);
 
     // tell a framing shell about focus and height
     if (host.kind === "frame") {

@@ -43,6 +43,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Le barre laterali si aprono alla dimensione che hai scelto."
         },
+        "152cc6l2jsdqe": {
+            "source": "Attachment",
+            "context": "title",
+            "locations": ["src/frame/transfer.ts"],
+            "translation": "Allegato"
+        },
         "18sz0n3ogbc40": {
             "source": "Regular",
             "context": "option",
@@ -75,6 +81,12 @@
             "source": "This device takes no pictures of the screen.",
             "locations": ["src/error/error.ts"],
             "translation": "Questo dispositivo non acquisisce immagini dello schermo."
+        },
+        "1gcyzof0rvja6": {
+            "source": "Link to…",
+            "context": "action",
+            "locations": ["src/frame/transfer.ts"],
+            "translation": "Collega a…"
         },
         "1h24uokidmy25": {
             "source": "Extra small",
@@ -179,7 +191,7 @@
         "281tq0zsf8l1z": {
             "source": "Edit",
             "context": "title",
-            "locations": ["src/declare/action.ts", "src/frame/shell.tsx"],
+            "locations": ["src/declare/action.ts", "src/frame/shell.tsx", "src/frame/transfer.ts"],
             "translation": "Modifica"
         },
         "293lybkajylwf": {
@@ -470,6 +482,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Aspetto"
         },
+        "b38mjp5kx8yp": {
+            "source": "New from…",
+            "context": "action",
+            "locations": ["src/frame/transfer.ts"],
+            "translation": "Nuovo da…"
+        },
         "dculu1llebrk": {
             "source": "Dark",
             "context": "option",
@@ -504,6 +522,12 @@
             "context": "action",
             "locations": ["src/declare/action.ts", "src/static/failure.ts"],
             "translation": "Ricarica"
+        },
+        "htdmews8vhxf": {
+            "source": "Attach to…",
+            "context": "action",
+            "locations": ["src/frame/transfer.ts"],
+            "translation": "Allega a…"
         },
         "i1z95uz37vvm": {
             "source": "No access",
