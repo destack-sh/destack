@@ -287,6 +287,11 @@
             "locations": ["src/input-group/input-group.tsx"],
             "translation": "Regeleinde"
         },
+        "13hx14cfomsnm": {
+            "source": "No changes waiting",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Geen wijzigingen in de wacht"
+        },
         "13i7gl63xc6y5": {
             "source": "Thickness",
             "context": "action",
@@ -5277,6 +5282,11 @@
             "context": "option",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Krimpen"
+        },
+        "2t1y8p6q3qhs9": {
+            "source": "Saved on this device",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Opgeslagen op dit apparaat"
         },
         "2t3qpz0y7d5vc": {
             "source": "Move earlier",

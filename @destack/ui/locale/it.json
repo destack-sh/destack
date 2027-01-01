@@ -287,6 +287,11 @@
             "locations": ["src/input-group/input-group.tsx"],
             "translation": "Fine riga"
         },
+        "13hx14cfomsnm": {
+            "source": "No changes waiting",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Nessuna modifica in attesa"
+        },
         "13i7gl63xc6y5": {
             "source": "Thickness",
             "context": "action",
@@ -5277,6 +5282,11 @@
             "context": "option",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Restringi"
+        },
+        "2t1y8p6q3qhs9": {
+            "source": "Saved on this device",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Salvato su questo dispositivo"
         },
         "2t3qpz0y7d5vc": {
             "source": "Move earlier",

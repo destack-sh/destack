@@ -184,6 +184,13 @@ export function SyncStatus(): JSX.Element {
             { isDiscardable: !Failure.isTransient(change.error) },
         );
 
+    // say whether changes wait for a connection
+    const waitingRow = (count: number): StatusRow => ({
+        text: locale().render(count === 0 ? t`No changes waiting` : t`Saved on this device`),
+        icon: "check",
+        tone: "success",
+    });
+
     // describe what asks for the person, and nothing of a calm sync
     const describe = (): StatusContent | undefined => {
         // read the refusals, waiting changes and connection
@@ -265,6 +272,7 @@ export function SyncStatus(): JSX.Element {
                 ),
                 icon: "plug",
                 tone: "warning",
+                rows: [waitingRow(count)],
             };
         }
         // starting, which ends by itself
@@ -276,6 +284,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(ViewState.describe("starting").title),
                 icon: "satellite-dish",
                 progress: "indeterminate",
+                rows: [waitingRow(count)],
             };
         }
         // offline
@@ -284,6 +293,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(t.context("label")`Offline`),
                 icon: "plug",
                 tone: "warning",
+                rows: [waitingRow(count)],
             };
         }
         // out of date, with the cause
@@ -312,6 +322,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(t.context("label")`Connecting`),
                 icon: "satellite-dish",
                 progress: "indeterminate",
+                rows: [waitingRow(count)],
             };
         }
         // syncing or synced
