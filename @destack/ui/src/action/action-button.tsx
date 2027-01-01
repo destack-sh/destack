@@ -42,6 +42,8 @@ export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInpu
     readonly element?: Element | null;
     /** The icon, beside the title, or alone where it shows only its icon. */
     readonly icon?: IconName | undefined;
+    /** Whether the started work goes on after the run, false by default. */
+    readonly loading?: boolean;
     /** Whether it shows only its icon, square, its title in its tooltip. */
     readonly isIconOnly?: boolean;
     /** The address a press follows as a link, doing what the action does. */
@@ -68,6 +70,7 @@ export function ActionButton<Inputs extends ActionInputs>(
         "variant",
         "children",
         "isIconOnly",
+        "loading",
     );
     const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
@@ -145,6 +148,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                 keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
             }
             aria-disabled={isDisabled() ? "true" : undefined}
+            loading={own.isRunning() || properties.loading === true}
             hidden={isPermitted() === false}
             xstyle={[
                 isPermitted() === undefined && styles.unknown,
