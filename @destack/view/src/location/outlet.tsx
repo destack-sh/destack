@@ -34,7 +34,7 @@ import { useLocale } from "../page/locale.ts";
 import { useObject, useObjects, useUnlocked } from "../scope/lookup.ts";
 import { LayoutCatalog } from "../scope/catalog.ts";
 import { useActionContext } from "../scope/query.ts";
-import { followRoute } from "../scope/presence.ts";
+import { useRoutePresence } from "../scope/presence.ts";
 import { markRead } from "../scope/unread.ts";
 import { type Navigate, useLocation, type ViewLocation } from "./location.ts";
 import { useLocationState } from "./state.ts";
@@ -176,7 +176,7 @@ function RouteOutlet<State extends schema.Object>(
 
             return hosted().filter((object) => ids.has(object.id));
         };
-        onBrowser(() => followRoute(found, () => root));
+        onBrowser(() => useRoutePresence(found, () => root));
     }
 
     // mark the route's objects as read, those of types that say how

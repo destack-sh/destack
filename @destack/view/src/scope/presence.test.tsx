@@ -8,11 +8,11 @@ import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { ObjectConnectionState } from "@destack/object";
 import { Observable, type ObjectRemote, type Push } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, type JsonObject } from "@destack/schema";
+import { Digest, type JsonObject, present } from "@destack/schema";
 import { waitAborted } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, type ActionResult, createSignal, ViewMount } from "@destack/view";
+import { ActionRegistry, type ActionResult, ViewMount } from "@destack/view";
 import { ViewContext } from "@destack/view/declare";
 import { renderView, testWorld } from "@destack/view/test";
 import { openOfflineReplica } from "@destack/object/test";
@@ -20,7 +20,7 @@ import { settingReplica } from "@destack/setting/test";
 import type { ObjectReplica } from "@destack/object/client";
 import { CallError, presence } from "@destack/object";
 import { Failure } from "@destack/error";
-import { followPresence, type PresenceState } from "./presence.ts";
+import { useRoutePresence } from "./presence.ts";
 
 /** The space the article lives in. */
 const SPACE = "space-01996ab0-0000-7000-8000-000000000005";
@@ -134,16 +134,25 @@ test("show and leave a presence, telling the person of no refusal", async () => 
     const settings = await openOfflineReplica(USER, { ...settingReplica, objects: {} }, tab);
 
     // be on the article while viewing it
-    const [state, setState] = createSignal<PresenceState>({ status: "viewing", place: {} });
     const told: ActionResult[] = [];
     const actions = new ActionRegistry();
     actions.report((result) => void told.push(result));
+    const tracking = new AbortController();
+    actions.track(tracking.signal);
     const element = document.createElement("main");
+    document.body.append(element);
+    onTestFinished(() => {
+        tracking.abort();
+        element.remove();
+    });
     const stop = renderView(
         () => {
-            followPresence(ARTICLE, state);
+            useRoutePresence(
+                () => [ARTICLE],
+                () => element,
+            );
 
-            return <p />;
+            return <input />;
         },
         element,
         {
@@ -193,8 +202,9 @@ test("show and leave a presence, telling the person of no refusal", async () => 
     await expect.poll(() => calls.length).toBe(1);
 
     // edit, then type, within one interval, sending only the latest after it
-    setState({ status: "editing", place: {} });
-    setState({ status: "typing", place: {} });
+    const field = present(element.querySelector("input"), "the field");
+    field.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
     await simulation.jump(tab.clock.now() + 50);
     const early = calls.length;
     await simulation.jump(tab.clock.now() + 500);
