@@ -19,6 +19,7 @@ import {
     useContext,
 } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
+import { onFlush } from "../solid/reactive.ts";
 import type { Route, View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
@@ -194,6 +195,42 @@ function RouteOutlet<State extends schema.Object>(
                 entry.changeOnFlush({ objects: addressed });
             }
         });
+    });
+
+    // replace an older address of the route's objects once the page has them, as a title changed
+    const loaded = useObjects(objects).loaded;
+    const replaceAddress = () => {
+        // write the texts of the objects as the page has them now
+        const shown = location();
+        const rows = new Map(loaded().map((each) => [each.row.id, each.row]));
+        const values = Object.entries(shown.route.objects(parameters())).flatMap(
+            ([name, { id }]) => {
+                const row = rows.get(id);
+
+                return row === undefined ? [] : [[name, row] as const];
+            },
+        );
+        const texts = shown.route.texts(Object.fromEntries(values));
+
+        // replace the address if it differs
+        if (Object.entries(texts).some(([name, text]) => shown.texts[name] !== text)) {
+            navigate({ parameters: Object.fromEntries(values) }, { history: "replace" });
+        }
+    };
+    onBrowser(() => {
+        createEffect(
+            () => {
+                const keys = objects().map((object) => ObjectReference.key(object));
+                const isLoaded = keys.length > 0 && loaded().length === keys.length;
+
+                return isLoaded ? [entry.key(), ...keys].join(" ") : undefined;
+            },
+            (opened) => {
+                if (opened !== undefined) {
+                    onFlush(() => untrack(replaceAddress));
+                }
+            },
+        );
     });
 
     // ask the homes of the route's objects why the page misses one, for its tab too
