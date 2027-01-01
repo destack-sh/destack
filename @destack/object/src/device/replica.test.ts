@@ -86,6 +86,8 @@ import { ChannelReplica } from "../client/browser.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { BrowserDevice } from "./browser.ts";
+import { DeviceCache } from "./cache.ts";
+import { DeviceDescriptions } from "./description.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
 import { broadcastChannel } from "@destack/db/channel";
@@ -1817,6 +1819,126 @@ test("describe the declared types a party lacks", async () => {
         reference: ["note", "notebook"],
         sibling: ["notebook", "space"],
         requested: [],
+    });
+});
+
+test("describe a store and every type in an outage", async () => {
+    // serve notes to the devices of two people in one browser
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const outage = ObjectError.of("SERVER_UNAVAILABLE", "server 'notes' is unavailable: it is off");
+    const openDevice = async (name: string) => {
+        // open the device of a person over a remote that can fail
+        const id = Identifier.create("user", world);
+        const remote = connection(id).at(spaceId);
+        const channel = `destack:${name}`;
+        const database = await deviceDatabase({ draft }, environment);
+        await DeviceReplica.migrate(database, id, { draft });
+        const opened = await BrowserDevice.open({
+            database,
+            channel: broadcastChannel(channel, environment),
+            objects: { draft },
+            scope: id,
+            caller: principal.user.reference("universe", id),
+            remote,
+            publisher: (home) => connection(id).at(home),
+            deliver: async () => {},
+            environment,
+        });
+        onTestFinished(() => opened.close());
+        const party = new ObjectChannel(
+            broadcastChannel(channel, environment),
+            RequestId.create(environment),
+            environment,
+        );
+        onTestFinished(() => party.close());
+
+        return {
+            party,
+            fail: (error: Error) => {
+                vi.spyOn(remote, "describe").mockRejectedValue(error);
+                vi.spyOn(remote, "types").mockRejectedValue(error);
+            },
+        };
+    };
+    const first = await openDevice("first");
+    const second = await openDevice("second");
+
+    // describe the store and every type, then again in an outage
+    const describe = async ({ party }: typeof first) => {
+        const types = await party.types(spaceId);
+
+        return {
+            store: await party.describe(spaceId),
+            types: new Map(types.map((each) => [ObjectDescription.key(each), each])),
+        };
+    };
+    const described = await describe(first);
+    await first.party.reconnect();
+    first.fail(outage);
+    second.fail(outage);
+    const offline = await describe(first);
+
+    // describe a type beside the known ones, then one the store does not have
+    const noteKey = ObjectTypeReference.key(note.typeReference);
+    const known = [...described.types.keys()].filter((key) => key !== noteKey);
+    const listed = await first.party.types(spaceId, { types: [note.typeReference], known });
+    const unavailable = [
+        "SERVICE_UNAVAILABLE",
+        "SERVER_UNAVAILABLE",
+        "server 'notes' is unavailable: it is off",
+    ];
+    const refusals = async ({ party }: typeof first) => [
+        await refusal(party.describe(spaceId)),
+        await refusal(party.types(spaceId)),
+    ];
+    const other = await refusal(first.party.types(spaceId, { types: [draft.typeReference] }));
+    const unread = await refusals(second);
+
+    // refuse what the server refuses
+    first.fail(ObjectError.of("FIELD_REQUIRED", "the scope is required"));
+    const refused = ["BAD_REQUEST", "FIELD_REQUIRED", "the scope is required"];
+    expect({
+        offline,
+        listed: listed.map((each) => ObjectDescription.key(each)),
+        other,
+        second: unread,
+        refused: await refusals(first),
+    }).toEqual({
+        offline: described,
+        listed: [noteKey],
+        other: unavailable,
+        second: [unavailable, unavailable],
+        refused: [refused, refused],
+    });
+});
+
+test("describe a store with a full disk", async () => {
+    // refuse every write of the browser cache
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const full = new Error("quota exceeded");
+    vi.spyOn(DeviceCache.prototype, "put").mockRejectedValue(full);
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    onTestFinished(() => void vi.restoreAllMocks());
+
+    // read from a server that answers
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const descriptions = new DeviceDescriptions(
+        remote,
+        principal.user.reference("universe", id),
+        environment,
+    );
+    const described = await descriptions.describe(spaceId);
+
+    // expect the answer of the server and one report
+    expect({ described, reports: report.mock.calls }).toEqual({
+        described: await remote.describe(spaceId),
+        reports: [[full]],
     });
 });
 
@@ -4904,6 +5026,39 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
     },
 );
 
+test("declare a stored type without its home", async () => {
+    // declare notes on a device that reads none
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const { connection, environment } = await serveNotes({ simulation });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { draft });
+    const remote = connection(alice).at(spaceId);
+    const described = vi.spyOn(remote, "types");
+    const open = () =>
+        DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { draft },
+            scope: spaceId,
+            caller: principal.user.reference("universe", alice),
+            remote,
+        });
+    const first = await open();
+    await first.$declare([note.typeReference]);
+    await first.$close();
+    const asked = described.mock.calls.length;
+
+    // open the device twice, and declare the notes again
+    const second = await open();
+    await second.$close();
+    const third = await open();
+    onTestFinished(() => third.$close());
+    await third.$declare([note.typeReference]);
+    expect([asked, described.mock.calls.length]).toEqual([1, 1]);
+});
+
 test("drop unsupported types on open", async () => {
     // declare notes on a device
     const simulation = testSimulation();
@@ -6993,6 +7148,27 @@ test("empty a refused table alone under open lists", async () => {
         sent: { lists: [lanes, boards], waiting: [], refusals: 0 },
     });
 });
+
+/** Define a release of boxes, whose size is a number and later a text. */
+function sizedBox(release: PackageVersion, isLater: boolean) {
+    return defineObject(
+        {
+            name: "box",
+            plural: "boxes",
+            title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
+            scope: space,
+            ...(isLater ? { convert: { 2: { size: Expression.literal("small") } } } : {}),
+            fields: { title: field.string(), size: isLater ? field.string() : field.integer() },
+            traits: [shareable({})],
+        },
+        (method) => ({
+            create: method.create(),
+            update: method.update(),
+            delete: method.delete(),
+        }),
+        { package: release },
+    );
+}
 
 test("send past a refused call of an earlier edition", async () => {
     // follow a box on a device, then change it and add another without sending them

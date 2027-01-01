@@ -1,6 +1,6 @@
 import { worldTelemetry } from "../test/world.ts";
 import { users } from "../../tests/fixture/user.ts";
-import { expect, test, onTestFinished } from "@destack/test";
+import { expect, test, onTestFinished, vi } from "@destack/test";
 import { Expression } from "@destack/db";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { note, notebook } from "../test/note.ts";
@@ -495,15 +495,14 @@ test("evict past the storage budget", async () => {
     await every.close();
     await simulation.sleep(Duration.milliseconds(QUERY_TTL));
 
-    // evict notebooks beyond the budget, and home once its time to live after the close passed
+    // delete the notebooks past the budget, and store the home notebook
     const waiting = new AbortController();
     onTestFinished(() => waiting.abort());
     await database.log.waitUntil(async () => (await names()).length === 1, waiting.signal);
     const remaining = await names();
     await home.close();
-    await simulation.sleep(Duration.milliseconds(QUERY_TTL));
-    await database.log.waitUntil(async () => (await names()).length === 0, waiting.signal);
-    expect([refused, remaining]).toEqual([
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+    expect([refused, remaining, await names()]).toEqual([
         [
             {
                 scope: "@destack/db",
@@ -512,7 +511,169 @@ test("evict past the storage budget", async () => {
             },
         ],
         ["Home"],
+        ["Home"],
     ]);
+});
+
+test("read a closed query offline", async () => {
+    // follow the notebooks on a device with a limit, then close the query
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Home" });
+    const device = await openDevice(users.alice, [], { storage: { rows: 10 } });
+    device.online();
+    const notebooks = device.client.notebook.findMany({}).subscribe();
+    await notebooks.ready;
+    await notebooks.close();
+
+    // open the query again offline
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+    const followed = (await device.client.$store.followers()).flatMap(({ queries }) => queries);
+    await device.offline();
+    const reopened = device.client.notebook.findMany({}).subscribe();
+    onTestFinished(() => reopened.close());
+    const names = (await reopened.read()).map(({ name }) => name);
+    expect({ followed, names }).toEqual({ followed: [], names: ["Home"] });
+});
+
+test("count rows beside stored rows", async () => {
+    // store the notebooks of a closed query
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Home" });
+    const device = await openDevice(users.alice, [], { storage: { rows: 10 } });
+    device.online();
+    const notebooks = device.client.notebook.findMany({}).subscribe();
+    await notebooks.ready;
+    await notebooks.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+
+    // count the notebooks, closing the device to settle its work
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    const groups = await device.client.notebook.aggregate({
+        values: { notebooks: { function: "count" } },
+    });
+    await device.client.$close();
+    expect({ groups, reported: report.mock.calls }).toEqual({
+        groups: [{ group: {}, values: { notebooks: 1 } }],
+        reported: [],
+    });
+});
+
+test("keep a row of two closed queries", async () => {
+    // follow every notebook, and the home notebook alone
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    for (const name of ["Home", "Work", "Travel"]) {
+        await alice.notebook.create({ spaceId, name });
+    }
+    const device = await openDevice(users.alice, [], { storage: { rows: 2 } });
+    device.online();
+    const { $database: database } = device.client;
+    const stored = async () =>
+        (await database.select().from(notebook.table)).map((row) => row.name);
+    const home = device.client.notebook.findMany({ where: { name: "Home" } }).subscribe();
+    const every = device.client.notebook.findMany({}).subscribe();
+    await Promise.all([home.ready, every.ready]);
+
+    // close the larger query first, then the query of the home notebook
+    await every.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+    const first = await stored();
+    await home.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+    expect([first, await stored()]).toEqual([["Home"], ["Home"]]);
+    worldTelemetry(device.client.$environment).take();
+});
+
+test("drop the older of two closed queries", async () => {
+    // close the query of every notebook, then the query of the home notebook
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    for (const name of ["Home", "Work", "Travel"]) {
+        await alice.notebook.create({ spaceId, name });
+    }
+    const device = await openDevice(users.alice, [], { storage: { rows: 3 } });
+    device.online();
+    const { $database: database } = device.client;
+    const stored = async () =>
+        (await database.select().from(notebook.table)).map((row) => row.name).toSorted();
+    const home = device.client.notebook.findMany({ where: { name: "Home" } }).subscribe();
+    const every = device.client.notebook.findMany({}).subscribe();
+    await Promise.all([home.ready, every.ready]);
+    await every.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+    await home.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+    const closed = await stored();
+
+    // follow a fourth notebook, past the limit of three rows
+    await alice.notebook.create({ spaceId, name: "Garden" });
+    const garden = device.client.notebook.findMany({ where: { name: "Garden" } }).subscribe();
+    onTestFinished(() => garden.close());
+    await garden.ready;
+    await expect.poll(stored).toEqual(["Garden", "Home"]);
+    expect(closed).toEqual(["Home", "Travel", "Work"]);
+    worldTelemetry(device.client.$environment).take();
+});
+
+test("leave deleted rows out of a reopened query", async () => {
+    // store the notebooks of a closed query
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    const home = await alice.notebook.create({ spaceId, name: "Home" });
+    await alice.notebook.create({ spaceId, name: "Work" });
+    const device = await openDevice(users.alice, [], { storage: { rows: 10 } });
+    device.online();
+    const notebooks = device.client.notebook.findMany({}).subscribe();
+    await notebooks.ready;
+    await notebooks.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+
+    // delete a notebook on the server, and open the query again
+    await alice.notebook.delete({ spaceId, id: home.id });
+    const reopened = device.client.notebook.findMany({}).subscribe();
+    onTestFinished(() => reopened.close());
+    await reopened.ready;
+    const live = (await reopened.read()).map(({ name }) => name);
+
+    // delete the stored notebook too
+    const { $database: database } = device.client;
+    const stored = async () =>
+        (await database.select().from(notebook.table)).map((row) => row.name);
+    await expect.poll(stored).toEqual(["Work"]);
+    expect(live).toEqual(["Work"]);
+});
+
+test("change a stored row offline", async () => {
+    // store the notebook of a closed query
+    const { connect, openDevice, simulation } = await serveNotes();
+    const alice = connect(users.alice);
+    const home = await alice.notebook.create({ spaceId, name: "Home" });
+    const device = await openDevice(users.alice, [], { storage: { rows: 10 } });
+    device.online();
+    const notebooks = device.client.notebook.findMany({}).subscribe();
+    await notebooks.ready;
+    await notebooks.close();
+    await simulation.sleep(3 * Duration.milliseconds(QUERY_TTL));
+
+    // rename the notebook offline, then connect
+    await device.offline();
+    const reopened = device.client.notebook.findMany({}).subscribe();
+    onTestFinished(() => reopened.close());
+    const names = async () => (await reopened.read()).map(({ name }) => name);
+    const call = device.client.notebook.update({ spaceId, id: home.id, name: "House" });
+    await simulation.sleep(1000);
+    const offline = await names();
+    device.online();
+    await call;
+    await reopened.ready;
+    const served = (await alice.notebook.findMany({ scope: spaceId })).map(({ name }) => name);
+    expect({ offline, online: await names(), served }).toEqual({
+        offline: ["House"],
+        online: ["House"],
+        served: ["House"],
+    });
 });
 
 test("describe the replica", async () => {

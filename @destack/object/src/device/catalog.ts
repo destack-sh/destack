@@ -1,4 +1,4 @@
-import { and, defineTable, eq, inArray, json, text } from "@destack/db";
+import { defineTable, eq, inArray, json, text } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type JsonObject, JsonValue, present, schema, Version } from "@destack/schema";
@@ -303,8 +303,8 @@ export class DeviceCatalog {
         );
         const queried = await DeviceCatalog.#queried(view);
 
-        // delete the stored types without a change, query or row
-        const live = await this.#prune(view, new Set(called), queried);
+        // take the stored types with a change, query or row
+        const live = await this.#live(view, new Set(called), queried);
 
         // take the ones not served
         const known = new Set(served.flatMap((type) => DeviceCatalog.#keys(type)));
@@ -340,8 +340,8 @@ export class DeviceCatalog {
         return [...new Set(types)].filter((type) => !served.some((each) => each.same(type)));
     }
 
-    /** Delete the stored types nothing in their scope needs, and list the keys of the others. */
-    async #prune(
+    /** List the keys of the stored types in use. */
+    async #live(
         view: Snapshot,
         called: ReadonlySet<string>,
         queried: readonly { readonly scope: string; readonly key: string }[],
@@ -373,29 +373,15 @@ export class DeviceCatalog {
                 listed.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
             );
 
-            // log the live and stale types
+            // log the live and idle types
             const current = rows.filter(({ key }) => keys.has(key)).map(({ key }) => key);
-            const stale = rows.filter(({ key }) => !keys.has(key)).map(({ key }) => key);
+            const idle = rows.filter(({ key }) => !keys.has(key)).map(({ key }) => key);
             live.push(...current);
             this.#instruments.log.debug("destack.client.redeclared", {
                 "destack.scope.id": scope,
                 "destack.object.types": current,
-                "destack.object.stale": stale,
+                "destack.object.idle": idle,
             });
-
-            // delete the stale ones
-            if (stale.length > 0) {
-                await this.#database.transaction(async (transaction) => {
-                    await transaction
-                        .delete(typeDeclaration)
-                        .where(
-                            and(
-                                eq(typeDeclaration.scope, scope),
-                                inArray(typeDeclaration.key, stale),
-                            ),
-                        );
-                });
-            }
         }
 
         return live;

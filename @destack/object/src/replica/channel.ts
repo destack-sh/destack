@@ -1789,8 +1789,12 @@ function address(frame: ChannelFrame): string {
     return NODE;
 }
 
-/** The most content-addressed declaration entries kept in the origin's Cache API. */
-const MAX_DECLARATION_ENTRIES = 64;
+/**
+ * The most declaration entries the browser stores: four releases of a space with five apps.
+ *
+ * One release has 57: the package of 41 builds, and the settings and setting groups of 8.
+ */
+const MAX_DECLARATION_ENTRIES = 4 * 57;
 
 /** The subset of the Web Cache API used to cache content-addressed build declarations. */
 interface DeclarationCache {
