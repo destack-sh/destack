@@ -5,7 +5,7 @@ import { defineRecord } from "./record.ts";
 /** A person or list on an email. */
 const Person = schema.object({
     /** The person, by their account or their email address. */
-    person: Subject,
+    subject: Subject,
     /** The name as the email writes it, empty for none. */
     name: schema.string(),
 });
