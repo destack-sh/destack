@@ -85,6 +85,9 @@ const BESIDE = `max(${LEAST}, min(${bands.region}, ${bands.share}))`;
  */
 const SHARED = `clamp(${LEAST}, calc((100cqw - 28rem) / 2), 50cqw)`;
 
+/** The width of a region over the content, which leaves the content's edge in view. */
+const SHEET = `min(${bands.region}, calc(${String(SHEET_SHARE * 100)}cqw - ${bands.rail}))`;
+
 /** A shell with a region on each side. */
 const BOTH = ":has(> [data-slot=shell-start]):has(> [data-slot=shell-end])";
 
@@ -93,6 +96,9 @@ const TABBED = ":has([data-slot=pane-header])";
 
 /** The regions beside a shell's content. */
 const REGIONS: readonly PanelRegion[] = ["start", "end"];
+
+/** Content with an open region after it. */
+const BEFORE_END = ":has(~ [data-slot=shell-end]:not([inert], [data-sheet]))";
 
 /** The shell around a part, null outside one. */
 const ShellContext = createContext<ShellState | null>(null);
@@ -195,7 +201,7 @@ const styles = style.create({
         insetBlockStart: `calc(-1 * ${safeArea.top})`,
         insetBlockEnd: 0,
         zIndex: 2,
-        inlineSize: `min(${bands.region}, calc(${String(SHEET_SHARE * 100)}cqw - ${bands.rail}))`,
+        inlineSize: SHEET,
         boxShadow: shadow.overlay,
     },
     // lay the end region over a compact shell's content from its bottom edge
@@ -287,6 +293,21 @@ const styles = style.create({
         minInlineSize: 0,
         minBlockSize: 0,
         containerType: "size",
+        isolation: "isolate",
+        // continue the page beside a notch and under a home indicator
+        "::before": {
+            content: { default: "''", [TABBED]: "none" },
+            position: "absolute",
+            zIndex: -1,
+            insetBlockStart: 0,
+            insetBlockEnd: `calc(-1 * ${safeArea.bottom})`,
+            insetInlineStart: 0,
+            insetInlineEnd: {
+                default: `calc(-1 * ${safeArea.right})`,
+                [BEFORE_END]: 0,
+            },
+            backgroundColor: color.background,
+        },
     },
     // draw the line between the region and the content under the pointer, in a band it grabs
     handle: {
@@ -313,8 +334,11 @@ const sheets = style.create({
     start: {
         insetInlineStart: bands.rail,
     },
+    // reach the screen's edge beside a notch
     end: {
-        insetInlineEnd: 0,
+        insetInlineEnd: `calc(-1 * ${safeArea.right})`,
+        paddingInlineEnd: safeArea.right,
+        inlineSize: `calc(${SHEET} + ${safeArea.right})`,
     },
 });
 
