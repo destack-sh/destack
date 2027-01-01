@@ -55,6 +55,31 @@ test("refuse ambiguous prefixes", () => {
     }
 });
 
+test("write and read compact identifiers", () => {
+    // write the first and last UUID and one between, in their order
+    const ids = [
+        "page-00000000-0000-7000-8000-000000000000",
+        "page-01a2ce80-1d4f-7c3e-a51b-903c9fe2a741",
+        "page-ffffffff-ffff-7fff-bfff-ffffffffffff",
+    ].map((each) => identifier("page").parse(each));
+    const compact = ids.map((id) => Identifier.compact(id));
+    expect(compact).toEqual([
+        "0000000000e008000000000000",
+        "01mb7807affgzaa6wg7jfy59t1",
+        "7zzzzzzzzzfzzvzzzzzzzzzzzz",
+    ]);
+
+    // read each back, also in capitals
+    expect(compact.map((each) => Identifier.expand("page", each))).toEqual(ids);
+    expect(compact.map((each) => Identifier.expand("page", each.toUpperCase()))).toEqual(ids);
+
+    // refuse another length, another character, 130 bits and bits that are no UUID
+    const refused = ["launch", "01mb7807affgzaa6wg7jfy59tu", "z".repeat(26), "0".repeat(25) + "1"];
+    expect(refused.map((each) => Identifier.expand("page", each))).toEqual(
+        refused.map(() => undefined),
+    );
+});
+
 test("derive identifiers per request", () => {
     // take the time and bits of each request, marking them version 7
     const created = "01996ab0-0000-7000-8000-000000000001";

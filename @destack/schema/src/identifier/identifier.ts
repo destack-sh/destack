@@ -21,6 +21,18 @@ const POSITION_RANGE = { start: 26, end: 32 } as const;
 /** The positions bytes 11 to 13 take: 2^24. */
 const POSITION_LIMIT = 2 ** 24;
 
+/** The characters of a compact identifier: base 32 without i, l, o and u, in order. */
+const COMPACT_CHARACTERS = "0123456789abcdefghjkmnpqrstvwxyz";
+
+/** The bits of a character of a compact identifier. */
+const CHARACTER_BITS = 5;
+
+/** The characters of a compact identifier: a UUID's 128 bits at 5 bits each, rounded up. */
+const COMPACT_LENGTH = 26;
+
+/** The hexadecimal digits of a UUID. */
+const UUID_DIGITS = 32;
+
 /** The identifier validators by prefix, each built and registered once. */
 const VALIDATORS = new Map<string, z.ZodString>();
 
@@ -120,6 +132,39 @@ export const Identifier = {
 
             return parsed.success ? [parsed.data] : [];
         });
+    },
+
+    /** Write an identifier's UUID in 26 characters, in the order of the UUIDs. */
+    compact(value: Identifier<string>): string {
+        const bits = BigInt(`0x${Identifier.uuid(value).replaceAll("-", "")}`);
+
+        return Array.from({ length: COMPACT_LENGTH }, (_, index) => {
+            const shift = BigInt(CHARACTER_BITS * (COMPACT_LENGTH - 1 - index));
+
+            return COMPACT_CHARACTERS.charAt(Number(BigInt.asUintN(CHARACTER_BITS, bits >> shift)));
+        }).join("");
+    },
+
+    /** Read the identifier of a prefix a compact text writes, absent for other text. */
+    expand<const Prefix extends string>(
+        prefix: Prefix,
+        text: string,
+    ): Identifier<Prefix> | undefined {
+        // read each character's bits, refusing another length or character
+        const values = Array.from(text.toLowerCase(), (each) => COMPACT_CHARACTERS.indexOf(each));
+        if (values.length !== COMPACT_LENGTH || values.includes(-1)) {
+            return undefined;
+        }
+        const bits = values.reduce(
+            (sum, value) => (sum << BigInt(CHARACTER_BITS)) | BigInt(value),
+            0n,
+        );
+
+        // write the UUID, refusing another version
+        const digits = bits.toString(16).padStart(UUID_DIGITS, "0");
+        const uuid = digits.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/u, "$1-$2-$3-$4-$5");
+
+        return identifier(prefix).safeParse(`${prefix}-${uuid}`).data;
     },
 
     /** Read the UUID an identifier ends with. */
