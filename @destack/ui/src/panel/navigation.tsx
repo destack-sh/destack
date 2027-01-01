@@ -10,7 +10,7 @@ import {
     useLocale,
     useLocation,
 } from "@destack/view";
-import type { QueryPhase } from "@destack/object";
+import { type QueryPhase, screen } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, icon, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
@@ -23,6 +23,7 @@ import { LAYOUT_PHASES } from "../object-layout/phase.tsx";
 import { contentOr } from "../render/index.ts";
 import { PanelFavorites } from "./favorite.tsx";
 import { PanelMenuListing } from "./listing.tsx";
+import { PanelScreens } from "./screen.tsx";
 import { PanelMenuSortable } from "./sortable.tsx";
 import {
     PanelContent,
@@ -66,10 +67,11 @@ const PHASES = ["template", "archived", "trashed"] as const;
 
 /** Render a view's start panel: search, actions, what the app arranges, then the phases. */
 export function PanelNavigation(properties: {
-    /** What the app arranges, by default its favorites and a listing for each listed type. */
+    /** What the app arranges, by default favorites, screens and a listing for each type. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    const types = useFrame().collections;
+    const view = useFrame();
+    const hasScreens = view.objects.includes(screen);
 
     return (
         <>
@@ -84,12 +86,15 @@ export function PanelNavigation(properties: {
                 {/* The view's actions */}
                 <PanelMenuActions />
 
-                {/* What the app arranges, else the favorites and each type with its layouts */}
+                {/* What the app arranges, else the favorites, the screens and each type */}
                 {contentOr(properties, () => (
                     <>
                         <PanelFavorites />
+                        {hasScreens && <PanelScreens />}
                         <PanelListings>
-                            <For each={types}>{(type) => <PanelMenuListing type={type} />}</For>
+                            <For each={view.collections}>
+                                {(type) => <PanelMenuListing type={type} />}
+                            </For>
                         </PanelListings>
                     </>
                 ))}
