@@ -154,6 +154,9 @@ export type DragPlace =
           readonly label: string;
       };
 
+/** What draws the picture at the pointer: the page, or the browser in the browser's own drag. */
+export type DragPicture = "page" | "browser";
+
 /** What a drop does to the dragged item, after the platform's dropEffect: move or copy it. */
 export type DragEffect = "move" | "copy";
 
@@ -171,6 +174,8 @@ export interface DragOperation {
     readonly effect: DragEffect;
     /** What moves it: a mouse, a pen, a finger or the keyboard. */
     readonly pointer: PointerType;
+    /** What draws the picture of the item. */
+    readonly picture: DragPicture;
     /** Where the item stood. */
     readonly from: DragTarget;
     /** Where the drag took the item: under the pointer as it began, else where the item stood. */
@@ -306,7 +311,10 @@ export class Draggable implements DragSource {
                 delay: LIFT_DELAY,
                 keys: [],
                 isDisabled: () => this.isDisabled(),
-                canStart: (event) => !isOnControl(event) && options.canLift?.(event) !== false,
+                canStart: (event) =>
+                    !isOnControl(event) &&
+                    options.canLift?.(event) !== false &&
+                    !(this.kind === "move" && isBrowserDrag(event)),
                 onMoveStart: (event) => {
                     this.#isResting = event.pointerType === "touch" && this.kind === "move";
                     manager.lift(this.id, this.kind, event.pointerType);
@@ -355,7 +363,16 @@ export class Draggable implements DragSource {
 
     /** Read the handlers that lift it by pointer alone, the keys left to its element. */
     pointerAttributes() {
-        return this.#move.attributes();
+        const taking = { onDragStart: (event: DragEvent) => this.#take(event) };
+
+        return mergeProperties(this.#move.attributes(), taking);
+    }
+
+    /** Lift the item with a drag of the browser that starts in the item's element. */
+    #take(event: DragEvent): void {
+        if (this.kind === "move" && !event.defaultPrevented && !this.isDisabled()) {
+            this.#manager.lift(this.id, this.kind, "mouse", "browser");
+        }
     }
 
     /** Read the handlers and state the element that lifts it spreads. */
@@ -388,7 +405,7 @@ export class Draggable implements DragSource {
             },
         };
 
-        return mergeProperties(mergeProperties(state, keys), this.#move.attributes());
+        return mergeProperties(mergeProperties(state, keys), this.pointerAttributes());
     }
 
     /** Lift, drop, cancel or step a keyboard drag on a key pressed on the element. */
@@ -594,7 +611,7 @@ export class DragManager {
     }
 
     /** Lift a draggable where it stands. */
-    lift(id: string, kind: DragKind, pointer: PointerType): void {
+    lift(id: string, kind: DragKind, pointer: PointerType, picture: DragPicture = "page"): void {
         // refuse an unknown draggable, and leave a lift during another drag alone
         const draggable = this.#draggables.get(id);
         if (draggable === undefined) {
@@ -605,7 +622,7 @@ export class DragManager {
 
         // start where it stands
         const element = present(draggable.element(), `the lifted draggable '${id}'`);
-        this.#start(draggable, kind, pointer, element.ownerDocument);
+        this.#start(draggable, kind, pointer, picture, element.ownerDocument);
     }
 
     /** Take a drag of a type that enters a page from outside, where a droppable does. */
@@ -628,13 +645,19 @@ export class DragManager {
 
         // follow it as any other
         this.#draggables.set(source.id, source);
-        this.#start(source, "move", "mouse", page);
+        this.#start(source, "move", "mouse", "browser", page);
 
         return true;
     }
 
     /** Start a drag, measuring every droppable that takes it. */
-    #start(source: DragSource, kind: DragKind, pointer: PointerType, page: Document): void {
+    #start(
+        source: DragSource,
+        kind: DragKind,
+        pointer: PointerType,
+        picture: DragPicture,
+        page: Document,
+    ): void {
         // start where it stands
         const from = source.home();
         const operation = {
@@ -644,6 +667,7 @@ export class DragManager {
             kind,
             effect: "move" as const,
             pointer,
+            picture,
             from,
             grab: from,
             target: from.kind === "outside" ? undefined : from,
@@ -700,6 +724,21 @@ export class DragManager {
         // scroll while the pointer rests near an edge
         this.#pointer = { x, y };
         this.#scroll();
+    }
+
+    /** Report whether an element is in a droppable that accepts the drag. */
+    accepts(element: Element): boolean {
+        return this.#measured.some(
+            ({ droppable }) => droppable.element()?.contains(element) === true,
+        );
+    }
+
+    /** Aim the drag at no target. */
+    leave(): void {
+        if (this.#current?.target !== undefined) {
+            this.#pointer = undefined;
+            this.#set({ ...this.#current, target: undefined });
+        }
     }
 
     /** Step a keyboard drag by an arrow key. */
@@ -1123,6 +1162,15 @@ function contains(bounds: DOMRect, x: number, y: number): boolean {
 /** Read a scroll speed where the scroller has room that way, none at its end. */
 function roomFor(speed: number, offset: number, end: number): number {
     return (speed > 0 && Math.abs(offset) >= end) || (speed < 0 && offset <= 0) ? 0 : speed;
+}
+
+/** Report whether the browser drags what a mouse or a pen presses. */
+function isBrowserDrag({ currentTarget, pointerType, target }: PointerEvent): boolean {
+    const source = target instanceof Element ? target.closest("[draggable=true]") : null;
+
+    return (
+        pointerType !== "touch" && currentTarget instanceof Node && currentTarget.contains(source)
+    );
 }
 
 /** Report whether a press lands on a control inside the pressed element, which acts instead. */

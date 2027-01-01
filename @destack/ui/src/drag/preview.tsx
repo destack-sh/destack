@@ -47,11 +47,13 @@ export interface DragPreviewProperties {
 
 /** Render a copy of the item a pointer drags above the page. */
 export function DragPreview(properties: DragPreviewProperties): JSX.Element {
-    // preview a pointer's drag only
+    // preview a pointer's drag that the browser draws no picture of
     const source = createMemo(() => {
         const operation = properties.manager.operation();
 
-        return operation === undefined || operation.pointer === "keyboard"
+        return operation === undefined ||
+            operation.pointer === "keyboard" ||
+            operation.picture === "browser"
             ? undefined
             : operation.draggable;
     });
