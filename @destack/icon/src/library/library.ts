@@ -2,7 +2,6 @@ import { pick, present } from "@destack/schema";
 import type { IconDescription } from "../declare/icon.ts";
 import type { Emblem } from "../emblem/emblem.ts";
 import { IconDrawing, type IconSheetName } from "../icon/icon.ts";
-import { COMMON } from "../sheet/common.ts";
 import type { IconSheetFile } from "../sheet/files.ts";
 import { type CatalogIconName, type IconName, IconReference } from "../name/name.ts";
 
@@ -13,9 +12,6 @@ const GROUP_COUNTS = { core: 64, fill: 64, logo: 256, flag: 4 } as const;
 const GROUPS: readonly string[] = Array.from({ length: GROUP_COUNTS.logo }, (_, index) =>
     String(index).padStart(3, "0"),
 );
-
-/** The icons the engine and its apps draw. */
-const COMMON_NAMES: ReadonlySet<string> = new Set(COMMON);
 
 /** The common sheet files, loaded directly without the rare sheet index. */
 const COMMON_FILES: Readonly<
@@ -78,14 +74,27 @@ export class IconLibrary {
         return this.#drawings.get(IconReference.group(icon.package))?.get(icon.name);
     }
 
-    /** Read the sheet file of a symbol: the common one, or the group its id picks. */
-    static file(sheet: IconSheetName, id: string): IconSheetFile {
-        // pick the group of a logo, a flag or a rare icon by its name
+    /** Read the group file of a symbol, which its id picks. */
+    static group(sheet: IconSheetName, id: string): IconSheetFile {
         const groups = GROUPS.slice(0, GROUP_COUNTS[sheet]);
-        const isCommon = (sheet === "core" || sheet === "fill") && COMMON_NAMES.has(id);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the generator writes a file for each group
-        return `${sheet}/${isCommon ? "common" : pick(groups, id)}` as IconSheetFile;
+        return `${sheet}/${pick(groups, id)}` as IconSheetFile;
+    }
+
+    /** Read the file of a catalog icon: the common one, or its group once known to be rare. */
+    #file(icon: CatalogIconName): IconSheetFile {
+        // pick the group of a logo or a flag
+        const { sheet, id } = IconDrawing.locate(icon);
+        if (sheet !== "core" && sheet !== "fill") {
+            return IconLibrary.group(sheet, id);
+        }
+
+        // look in the common file first
+        const common = `${sheet}/common` as const;
+        const symbols = this.#symbols.get(common);
+
+        return symbols === undefined || symbols.has(id) ? common : IconLibrary.group(sheet, id);
     }
 
     /** Report whether an icon's symbol is loaded. */
@@ -94,18 +103,16 @@ export class IconLibrary {
         if (typeof icon !== "string") {
             return this.#drawing(icon) !== undefined;
         }
-        const { sheet, id } = IconDrawing.locate(icon);
 
-        return this.#symbols.has(IconLibrary.file(sheet, id));
+        return this.#symbols.has(this.#file(icon));
     }
 
     /** Load an icon's symbol, with those in its file or its package. */
     async load(icon: IconName): Promise<void> {
-        // load a catalog icon's file
+        // load the common file, then a rare icon's group
         if (typeof icon === "string") {
-            const { sheet, id } = IconDrawing.locate(icon);
-            const file = IconLibrary.file(sheet, id);
-            await once(this.#loads, file, async () => await this.#import(file));
+            await this.#open(this.#file(icon));
+            await this.#open(this.#file(icon));
         }
         // read a declared icon's package
         else if (!this.isLoaded(icon)) {
@@ -171,11 +178,12 @@ export class IconLibrary {
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys are the files
         const files = Object.keys(FILES) as IconSheetFile[];
-        await Promise.all(
-            files.map(
-                async (file) => await once(this.#loads, file, async () => await this.#import(file)),
-            ),
-        );
+        await Promise.all(files.map(async (file) => await this.#open(file)));
+    }
+
+    /** Load a file once. */
+    async #open(file: IconSheetFile): Promise<void> {
+        await once(this.#loads, file, async () => await this.#import(file));
     }
 
     /** Import a file and split it into its symbols, one per line. */
@@ -209,8 +217,8 @@ export class IconLibrary {
     /** Read a catalog icon's symbol from its loaded file. */
     #catalogSymbol(icon: CatalogIconName): string {
         // find the icon's file
-        const { sheet, id } = IconDrawing.locate(icon);
-        const file = IconLibrary.file(sheet, id);
+        const { id } = IconDrawing.locate(icon);
+        const file = this.#file(icon);
         const symbols = present(this.#symbols.get(file), `the loaded sheet '${file}'`);
 
         return symbols.get(id) ?? `<symbol id="${id}" viewBox="0 0 24 24"></symbol>`;

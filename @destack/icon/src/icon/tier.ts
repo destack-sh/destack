@@ -13,6 +13,9 @@ import { Figure } from "../path/path.ts";
 /** The package's source directory, holding one directory per icon tier. */
 const SOURCE = fileURLToPath(new URL("../", import.meta.url));
 
+/** The id of a sheet's symbol. */
+const SYMBOL_ID = /<symbol id="([^"]+)"/gu;
+
 /** The prefix of our own drawing of a brand, which has no filled version. */
 const BRAND_PREFIX = "brand-";
 
@@ -181,10 +184,18 @@ export class IconTier {
         return new Map([...drawings, ...others]);
     }
 
-    /** Split the tiers' drawings by sheet file. */
+    /** Read the names in the common sheet file. */
+    static async common(files: FileSystem): Promise<ReadonlySet<string>> {
+        const source = await files.readTextFile(join(SOURCE, "sheet", "core", "common.ts"));
+
+        return new Set([...source.matchAll(SYMBOL_ID)].map(([, name = ""]) => name));
+    }
+
+    /** Split the tiers' drawings by sheet file, the common icons in files of their own. */
     static files(
         core: IconTier,
         flag: IconTier,
+        common: ReadonlySet<string>,
     ): ReadonlyMap<IconSheetFile, ReadonlyMap<string, IconDrawing>> {
         // list the drawings of each sheet
         const sheets: Record<IconSheetName, readonly (readonly [string, IconDrawing])[]> = {
@@ -198,7 +209,10 @@ export class IconTier {
         const files = new Map<IconSheetFile, Map<string, IconDrawing>>();
         for (const sheet of IconSheetName.options) {
             for (const [name, drawing] of sheets[sheet].toSorted(byName)) {
-                const file = IconLibrary.file(sheet, name);
+                const isCommon = (sheet === "core" || sheet === "fill") && common.has(name);
+                const file = isCommon
+                    ? (`${sheet}/common` as const)
+                    : IconLibrary.group(sheet, name);
                 const drawings = files.get(file) ?? new Map<string, IconDrawing>();
                 drawings.set(name, drawing);
                 files.set(file, drawings);

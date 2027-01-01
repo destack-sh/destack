@@ -313,7 +313,7 @@ Draw new icons as SVG files, and write variants as rules on their base icon.
 | flag     | `src/flag/rule/`, `src/flag/catalog/alias.ts`                                                       | `ch` in `cross.ts`        |
 
 Add variants for things people act on, and put the license of each vendored mark beside it.
-Then generate the sheets and names, and run the tests.
+Then generate the sheets and names, with the directories of the apps for their common icons, and run the tests.
 
 ```sh
 bun run src/icon/generate.ts

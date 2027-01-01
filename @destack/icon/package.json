@@ -14,7 +14,6 @@
         "./logo": "./src/core/catalog/logo.ts"
     },
     "scripts": {
-        "common": "bun run src/icon/common.ts",
         "generate": "bun run src/icon/generate.ts"
     },
     "dependencies": {

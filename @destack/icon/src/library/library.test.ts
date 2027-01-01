@@ -78,6 +78,33 @@ test("read an emblem once its drawings load", async () => {
     ]);
 });
 
+test("load a rare icon after the common ones", async () => {
+    // load a common icon, then a rare one
+    const library = new IconLibrary([]);
+    const icons = ["plus", "croissant", "fill/croissant"] as const;
+    const loaded = [icons.map((icon) => library.isLoaded(icon))];
+    for (const icon of icons) {
+        await library.load(icon);
+        loaded.push(icons.map((each) => library.isLoaded(each)));
+    }
+
+    // find each symbol in its file
+    const symbols = icons.map((icon) => library.symbol(icon).split(">")[0]);
+    expect({ loaded, symbols }).toEqual({
+        loaded: [
+            [false, false, false],
+            [true, false, false],
+            [true, true, false],
+            [true, true, true],
+        ],
+        symbols: [
+            '<symbol id="plus" viewBox="0 0 24 24"',
+            '<symbol id="croissant" viewBox="0 0 24 24"',
+            '<symbol id="croissant" viewBox="0 0 24 24"',
+        ],
+    });
+});
+
 test("draw a stored name without a drawing blank", async () => {
     // read a name of an older catalog, as an installation stores it
     const library = new IconLibrary([]);

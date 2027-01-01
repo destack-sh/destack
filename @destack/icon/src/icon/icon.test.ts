@@ -101,7 +101,7 @@ test("write each sheet's files as its tier draws them", async () => {
     // draw the tiers and read the committed files
     const { files } = testHost();
     const core = await IconTier.read(files);
-    const sheets = IconTier.files(core, IconTier.flags());
+    const sheets = IconTier.files(core, IconTier.flags(), await IconTier.common(files));
     const read = async (sheet: string) => files.readTextFile(join(SOURCE, "sheet", `${sheet}.ts`));
 
     // find each file as the generator writes it
