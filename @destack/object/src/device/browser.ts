@@ -6,6 +6,7 @@ import type {} from "@destack/environment/browser";
 import type { Duration } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { Caller } from "@destack/access";
+import { ObjectDescriptionCache } from "./description.ts";
 import { DeviceReplica, type DeviceClient } from "./replica.ts";
 import { DeviceElection } from "../client/election.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -72,14 +73,14 @@ export class BrowserDevice<
         readonly remote: ObjectRemote;
         /** Open the node toward each followed scope's home, the remote by default. */
         readonly publisher?: (home: string) => ObjectRemote;
-        /** The most object rows the device stores, absent for no limit. */
+        /** The most replicated rows, absent to delete the rows of closed queries. */
         readonly storage?: { readonly rows: number };
         /** How long the device's log retains changes, a minute by default. */
         readonly log?: { readonly retention: Duration };
         /** Send a stored telemetry export to the device's origin. */
         readonly deliver: OtlpSend;
         /** The environment the device runs in, with the browser's locks. */
-        readonly environment: Environment<"locks"> & Environment;
+        readonly environment: Environment<"locks" | "storage"> & Environment;
     }): Promise<BrowserDevice<Objects>> {
         // open the person's client over the device's database
         const client = await DeviceReplica.open(options);
@@ -105,39 +106,38 @@ export class BrowserDevice<
             return opened;
         };
 
-        // serve the tabs as the person, and cache store descriptions across tabs until reconnect
+        // serve the tabs as the person, and describe a store once for the tabs reading at a time
         const { remote } = options;
         const descriptions = new Map<string, ReturnType<ObjectRemote["describe"]>>();
         const describe: ObjectRemote["describe"] = (scope) => {
-            // reuse an in-flight or resolved description, evicting on failure
-            let pending = descriptions.get(scope);
-            if (pending === undefined) {
-                pending = remote.describe(scope).catch((error: unknown) => {
-                    if (descriptions.get(scope) === pending) {
-                        descriptions.delete(scope);
-                    }
-                    throw error;
-                });
-                descriptions.set(scope, pending);
-            }
+            // join a read under way
+            const reading =
+                descriptions.get(scope) ??
+                remote.describe(scope).finally(() => descriptions.delete(scope));
+            descriptions.set(scope, reading);
 
-            return pending;
+            return reading;
         };
+        const described = new ObjectDescriptionCache(
+            {
+                connection: remote.connection,
+                describe,
+                types: (...read) => remote.types(...read),
+            },
+            options.caller,
+            options.environment,
+        );
         const server = new ObjectChannelServer(
             options.channel,
             {
                 node: client,
                 remote: {
                     ...client.$store.asRemote(Caller.of(options.caller)),
-                    reconnect: () => {
-                        descriptions.clear();
-
-                        return remote.reconnect();
-                    },
-                    describe,
+                    reconnect: () => remote.reconnect(),
+                    describe: (scope, signal) => described.describe(scope, signal),
                     declarations: (scope, build, kind, signal) =>
                         remote.declarations(scope, build, kind, signal),
-                    types: (scope, request, signal) => remote.types(scope, request, signal),
+                    types: (scope, request, signal) => described.types(scope, request, signal),
                 },
                 replicas: scoped,
                 ended: DeviceElection.ended(options.environment),

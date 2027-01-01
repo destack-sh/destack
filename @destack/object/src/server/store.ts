@@ -579,7 +579,7 @@ interface StoreComposition {
     readonly outbox?: OutboxOptions;
     /** The device the store runs on, partitioning device-scoped local objects. */
     readonly device?: Subject;
-    /** The most replicated object rows in the store, absent for no limit. */
+    /** The most replicated rows, absent to delete the rows of closed queries. */
     readonly storage?: { readonly rows: number };
     /** How often merged changes arrive, such as for a background tab. */
     readonly refresh?: { readonly every: Duration };
@@ -696,7 +696,7 @@ export class ObjectStore {
     readonly writerId: string;
     /** The device the store runs on, partitioning device-scoped local objects. */
     readonly device: Subject | undefined;
-    /** The most replicated object rows in the store, absent for no limit. */
+    /** The most replicated rows, absent to delete the rows of closed queries. */
     readonly storage: { readonly rows: number } | undefined;
     /** How often the followed replicas' merged changes arrive, absent for each change. */
     readonly refresh: { readonly every: Duration } | undefined;

@@ -2606,6 +2606,32 @@ test("drop a notebook revoked while the device was offline", async () => {
     });
 });
 
+test("delete a revoked notebook from a device with a limit", async () => {
+    // share a notebook with bob, whose device lists it and goes offline
+    const { access, connect, openDevice } = await serveNotes();
+    const travel = await connect(users.alice).notebook.create({ spaceId, name: "Travel" });
+    const granted = await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, travel.id),
+        role: Role.EDITOR,
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const device = await openDevice(users.bob, [], { storage: { rows: 10 } });
+    const listed = device.client.notebook.findMany().subscribe();
+    device.online();
+    await listed.ready;
+    await device.offline();
+
+    // revoke the notebook, and open another query before connecting
+    await access(users.alice).relationship.delete({ scope: spaceId, id: granted.id });
+    const other = device.client.notebook.findMany({ where: { name: "Other" } }).subscribe();
+    device.online();
+    await other.ready;
+    const { $database: database } = device.client;
+    await expect.poll(async () => (await database.select().from(notebook.table)).length).toBe(0);
+    await other.close();
+    await listed.close();
+});
+
 test("reject a refused queued write", async () => {
     // rename a notebook the home archives while the tab's device holds the rename
     const { tab, plans, renamed } = await renameArchived();

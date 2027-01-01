@@ -17,6 +17,7 @@ import {
     count,
     eq,
     TABLE,
+    Key,
     type Table,
     Condition,
     Namespace,
@@ -213,7 +214,7 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly environment: Environment;
     /** How often merged changes arrive, such as for a background tab. */
     readonly refresh?: { readonly every: Duration };
-    /** The most object rows the local replica stores, absent for no limit. */
+    /** The most replicated rows, absent to delete the rows of closed queries. */
     readonly storage?: { readonly rows: number };
     /** How long the local log retains changes, a minute by default. */
     readonly log?: { readonly retention: Duration };
@@ -336,6 +337,8 @@ export class DeviceReplica<
     readonly #subscriptions = new Set<OpenFollow>();
     /** The unfollows of closed queries still under way. */
     readonly #unfollows = new Set<Promise<void>>();
+    /** The running removals of outdated rows. */
+    readonly #discards = new Set<Promise<void>>();
     /** The client's captures, on the environment's telemetry. */
     readonly #instruments: TelemetryScope;
     /** The seconds each live query read of the replica takes. */
@@ -1629,6 +1632,7 @@ export class DeviceReplica<
             ...this.#unfollows,
             this.#callerWrite,
         ]);
+        await Promise.all(this.#discards);
 
         // close the sync once the outbox and connections stopped changing it
         if (this.#base === undefined) {
@@ -2070,7 +2074,7 @@ export class DeviceReplica<
         const attributes = this.#attributes(object, query);
         const read = async () =>
             await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
-                const items = await this.#rows(await named, compile());
+                const items = await this.#rows(await named, compile(), followed.extent);
                 span.setAttribute("destack.query.rows", items.length);
 
                 return items;
@@ -2087,7 +2091,7 @@ export class DeviceReplica<
                         (stop) =>
                             this.#complete(
                                 followed,
-                                (name, halt) => this.#watch(name, followed, halt),
+                                (name, extent, halt) => this.#watch(name, followed, extent, halt),
                                 stop,
                                 attributes,
                             ),
@@ -2141,14 +2145,15 @@ export class DeviceReplica<
 
         return Subscription.from({
             ready: followed.ready,
-            read: async () => await this.#groups(object, await named, compile()),
+            read: async () => await this.#groups(object, await named, compile(), followed.extent),
             latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
                     (stop) =>
                         this.#complete(
                             followed,
-                            (name, halt) => this.#watchResults(name, followed, halt),
+                            (name, extent, halt) =>
+                                this.#watchResults(name, followed, extent, halt),
                             stop,
                             attributes,
                         ),
@@ -2234,9 +2239,35 @@ export class DeviceReplica<
         });
         ready.catch(() => {});
 
+        // hide the orphans once the query is complete
+        let isFollowed = false;
+        const discard = async () => {
+            try {
+                await this.#discard(await open.subscribed.named, compiler.compile());
+            } catch (error) {
+                if (!this.#closing.signal.aborted) {
+                    globalThis.reportError(error);
+                }
+            }
+        };
+        replicated.then(
+            () => {
+                isFollowed = true;
+                if (!isLocal && !signal.aborted) {
+                    // let the client close after the removal
+                    const discarded = discard().finally(() => this.#discards.delete(discarded));
+                    this.#discards.add(discarded);
+                }
+            },
+            () => {},
+        );
+
         return {
             ...compiler,
             containment: open.subscribed.containment,
+            get extent() {
+                return isFollowed ? "followed" : "every";
+            },
             digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: open.subscribed.named,
             ready,
@@ -2265,7 +2296,7 @@ export class DeviceReplica<
         // read the items over the types once the replica has the query
         const { name, compile } = await this.#acquire(object, query);
         const compiled = compile();
-        const items = await this.#rows(name, compiled);
+        const items = await this.#rows(name, compiled, "followed");
 
         return items.map((item) => ObjectQuery.select(item, query, compiled, this.$objects.value));
     }
@@ -2280,7 +2311,8 @@ export class DeviceReplica<
         const { split, compile } = this.#prepare(object, query);
         const name = await DeviceReplica.#queryName(split.query, this.$environment.crypto);
         const compiled = compile();
-        const items = await this.#rows(name, compiled);
+        const isOnline = this.#connections.connection.value.status === "online";
+        const items = await this.#rows(name, compiled, isOnline ? "followed" : "every");
 
         // answer once every reference is here, else wait for the home
         if (items.length === references.length) {
@@ -2299,7 +2331,41 @@ export class DeviceReplica<
     ): Promise<readonly sync.AggregateGroup[]> {
         const { name, compile } = await this.#acquire(object, query);
 
-        return await this.#groups(object, name, compile());
+        return await this.#groups(object, name, compile(), "followed");
+    }
+
+    /** Delete the orphans of a complete query. */
+    async #discard(name: string, query: sync.Query): Promise<void> {
+        // skip an aggregate query, which shows no rows, and a device without orphans
+        const replicas = new sync.ReplicaSet(this.$database);
+        if (query.aggregate !== undefined || !(await replicas.hasOrphans())) {
+            return;
+        }
+
+        // delete the orphans among the results
+        const items = await this.#items(name, query, "every");
+        for (const [table, keys] of DeviceReplica.#keysShown(query, items)) {
+            await replicas.deleteOrphans(table, keys);
+        }
+    }
+
+    /** List the row keys of some results, by table. */
+    static #keysShown(
+        query: sync.Query,
+        items: readonly Item[],
+        keys: Map<Table, string[]> = new Map<Table, string[]>(),
+    ): Map<Table, string[]> {
+        // add the rows of the query
+        const known = keys.get(query.table) ?? [];
+        keys.set(query.table, [...known, ...items.map(({ row }) => Key.name(query.table, row))]);
+
+        // add the rows of each relation
+        for (const relation of Object.keys(query.with ?? {})) {
+            const related = items.flatMap((item) => item.with[relation] ?? []);
+            DeviceReplica.#keysShown(sync.included(query, relation).query, related, keys);
+        }
+
+        return keys;
     }
 
     /** Read once, and again when a release replaced the types during the read. */
@@ -2350,7 +2416,7 @@ export class DeviceReplica<
         }
 
         // lease the rows each lookup keys among the query's rows
-        const rows = await this.#items(name, this.#compile(split.query));
+        const rows = await this.#items(name, this.#compile(split.query), "every");
         const keyed = split.lookups.map((lookup) => ({
             lookup,
             keys: DeviceReplica.#keysOf(rows, lookup),
@@ -2391,10 +2457,10 @@ export class DeviceReplica<
     }
 
     /** Read a query's rows from the replica, recording how long the read takes. */
-    async #rows(name: string, query: sync.Query): Promise<readonly Item[]> {
+    async #rows(name: string, query: sync.Query, extent: Extent): Promise<readonly Item[]> {
         // time the read
         const started = this.$environment.telemetry.monotonic.now();
-        const items = await this.#items(name, query);
+        const items = await this.#items(name, query, extent);
         const seconds = (this.$environment.telemetry.monotonic.now() - started) / MILLISECONDS;
         this.#reads.record(seconds);
 
@@ -2406,10 +2472,11 @@ export class DeviceReplica<
         object: ObjectType,
         name: string,
         query: sync.Query,
+        extent: Extent,
     ): Promise<readonly sync.AggregateGroup[]> {
         // read the groups of reads the source does not name here: local and contained ones
         if (DeviceReplica.#isLocalRead(name)) {
-            return await this.#results(name, query);
+            return await this.#results(name, query, extent);
         }
 
         // read other groups through their replica, durable ones predicted
@@ -3057,12 +3124,17 @@ export class DeviceReplica<
     async *#watch(
         named: Promise<string>,
         compiler: QueryCompiler,
+        extent: Extent,
         signal: AbortSignal,
     ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }> {
         // yield each change of the items
         yield* this.#current(compiler, signal, (current) =>
-            this.#rescoped(named, compiler.compile(), current, (name, read, audience, stop) =>
-                this.#local.watch(name, read, audience, stop),
+            this.#rescoped(
+                named,
+                compiler.compile(),
+                extent,
+                current,
+                (name, read, audience, stop) => this.#local.watch(name, read, audience, stop),
             ),
         );
     }
@@ -3072,6 +3144,7 @@ export class DeviceReplica<
         { digest, named, ready }: Pick<QueryFollow, "digest" | "named" | "ready">,
         watch: (
             name: Promise<string>,
+            extent: Extent,
             signal: AbortSignal,
         ) => AsyncGenerator<{ readonly value: Value; readonly position: LogPosition }>,
         signal: AbortSignal,
@@ -3102,7 +3175,7 @@ export class DeviceReplica<
         if (!isSettled) {
             const halt = AbortSignal.any([signal, incomplete.signal]);
             try {
-                for await (const snapshot of watch(digest, halt)) {
+                for await (const snapshot of watch(digest, "every", halt)) {
                     yield { ...snapshot, isComplete: false };
                 }
             } catch (error) {
@@ -3134,7 +3207,7 @@ export class DeviceReplica<
         // watch again from a read that has the query
         const head = await this.$database.log.position();
         let isFirst = true;
-        for await (const snapshot of watch(named, signal)) {
+        for await (const snapshot of watch(named, "followed", signal)) {
             // log the first complete value's rows and where it was read
             if (isFirst) {
                 isFirst = false;
@@ -3238,14 +3311,20 @@ export class DeviceReplica<
     #watchResults(
         named: Promise<string>,
         compiler: QueryCompiler,
+        extent: Extent,
         signal: AbortSignal,
     ): AsyncGenerator<{
         readonly value: readonly sync.AggregateGroup[];
         readonly position: LogPosition;
     }> {
         return this.#current(compiler, signal, (current) =>
-            this.#rescoped(named, compiler.compile(), current, (name, read, audience, stop) =>
-                this.#local.watchResults(name, read, audience, stop),
+            this.#rescoped(
+                named,
+                compiler.compile(),
+                extent,
+                current,
+                (name, read, audience, stop) =>
+                    this.#local.watchResults(name, read, audience, stop),
             ),
         );
     }
@@ -3275,6 +3354,7 @@ export class DeviceReplica<
     async *#rescoped<Result>(
         named: Promise<string>,
         query: sync.Query,
+        extent: Extent,
         signal: AbortSignal,
         watch: (
             name: string,
@@ -3289,7 +3369,7 @@ export class DeviceReplica<
             // read the scopes the replica reads now, and the caller's access in them
             const scopes = await this.#replicaScopes();
             const read = await this.#read(query);
-            const audience = await this.#audience(query);
+            const audience = await this.#audience(query, extent);
 
             // watch them until they change
             const rescoping = new AbortController();
@@ -3317,7 +3397,21 @@ export class DeviceReplica<
     }
 
     /** Read who a query reads for: everyone, or the caller by the permission the query names. */
-    async #audience({ table, permission }: sync.Query): Promise<dataflow.Audience> {
+    async #audience(query: sync.Query, extent: Extent): Promise<dataflow.Audience> {
+        // show the orphans until the query is complete
+        const audience = await this.#caller(query);
+        if (extent === "every") {
+            return audience;
+        }
+
+        // hide the orphans
+        this.#local.declare([sync.replicaOrphan]);
+
+        return new sync.ReplicaSet(this.$database).hideOrphans(audience);
+    }
+
+    /** Read the audience of a query over every row. */
+    async #caller({ table, permission }: sync.Query): Promise<dataflow.Audience> {
         // show every row the device has, as the source sent only what the caller reads
         const { EVERYONE } = dataflow;
         const object = this.$objects.value.find((type) => type.table === table);
@@ -3411,8 +3505,11 @@ export class DeviceReplica<
     }
 
     /** Read a query's items from the local replica, stepping its shared dataflow. */
-    async #items(name: string, query: sync.Query): Promise<readonly Item[]> {
-        const [read, audience] = await Promise.all([this.#read(query), this.#audience(query)]);
+    async #items(name: string, query: sync.Query, extent: Extent): Promise<readonly Item[]> {
+        const [read, audience] = await Promise.all([
+            this.#read(query),
+            this.#audience(query, extent),
+        ]);
 
         return await this.#local.read({ [name]: read }, audience, undefined, (flow) =>
             flow.read(name),
@@ -3420,8 +3517,15 @@ export class DeviceReplica<
     }
 
     /** Read an aggregate query's groups from the local replica, stepping its shared dataflow. */
-    async #results(name: string, query: sync.Query): Promise<readonly sync.AggregateGroup[]> {
-        const [read, audience] = await Promise.all([this.#read(query), this.#audience(query)]);
+    async #results(
+        name: string,
+        query: sync.Query,
+        extent: Extent,
+    ): Promise<readonly sync.AggregateGroup[]> {
+        const [read, audience] = await Promise.all([
+            this.#read(query),
+            this.#audience(query, extent),
+        ]);
 
         return await this.#local.read({ [name]: read }, audience, undefined, (flow) =>
             flow.results(name),
@@ -3735,7 +3839,7 @@ export class DeviceReplica<
         let isFirst = true;
         try {
             let last: readonly Item[] | undefined;
-            for await (const { value: rows } of this.#watch(named, compiler, signal)) {
+            for await (const { value: rows } of this.#watch(named, compiler, "every", signal)) {
                 // replace each lookup whose keys changed, once the rows changed
                 if (rows !== last) {
                     last = rows;
@@ -4498,6 +4602,8 @@ interface QueryFollow extends QueryCompiler {
     readonly digest: Promise<string>;
     /** The name of the query its storage follows, once subscribed. */
     readonly named: Promise<string>;
+    /** The rows to read now: every row until the query is complete. */
+    readonly extent: Extent;
     /** Settles once the replica has the query. */
     readonly ready: Promise<void>;
     /** Stop following the query. */
@@ -4506,6 +4612,9 @@ interface QueryFollow extends QueryCompiler {
 
 /** How a followed shape contains a query: whole, refused by a relation, or not at all. */
 type Containment = "contained" | "relation" | "own";
+
+/** The rows to read: followed rows, or every row with the orphans. */
+type Extent = "followed" | "every";
 
 /** An open query with the storage it follows now. */
 interface OpenFollow {

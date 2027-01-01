@@ -197,7 +197,9 @@ export class ObjectSink {
 
     /** Build the cursor dropping the earliest lapsing key while the rows exceed a budget. */
     budget(rows: number): Cursor {
-        const cursor = { name: BUDGET_CURSOR, tables: this.#budgeted() };
+        // check the limit again when a query closes
+        const tables = [...this.#budgeted(), shapeFollower, sync.replicaSubscription];
+        const cursor = { name: BUDGET_CURSOR, tables };
 
         return {
             ...cursor,
@@ -211,7 +213,14 @@ export class ObjectSink {
         };
     }
 
-    /** Drop the earliest lapsing key past a budget, refusing an overflow. */
+    /** Record the rows of closed queries as orphans in a store with a limit. */
+    #orphanClock(): Pick<dataflow.ApplyOptions, "orphanClock"> {
+        const { storage, clock } = this.store;
+
+        return storage === undefined ? {} : { orphanClock: clock };
+    }
+
+    /** Delete the rows unused for longest past a budget. */
     async #evict(budget: number): Promise<void> {
         // count once the requests are listed past the last eviction and the replicas follow them, so a dropped key's rows left first
         const { database } = this.store;
@@ -222,6 +231,11 @@ export class ObjectSink {
         }
         const rows = await this.#count();
         if (rows <= budget) {
+            return;
+        }
+
+        // delete the oldest orphans first
+        if (await new sync.ReplicaSet(database).evictOrphans()) {
             return;
         }
 
@@ -263,7 +277,7 @@ export class ObjectSink {
     async #count(): Promise<number> {
         // count on from the last count through the feed or log, recounting once the log dropped its changes
         const { database, feed } = this.store;
-        const tables = this.#budgeted().filter((table) => table !== shapeFollower);
+        const tables = this.#budgeted();
         if (this.#counted !== undefined) {
             const watches = tables.map((table) => dataflow.Watch.of(table, "every"));
             let { sequence, rows } = this.#counted;
@@ -317,7 +331,7 @@ export class ObjectSink {
     #budgeted(): Table[] {
         const replicated = this.store.replicated.filter((object) => object.storage !== "local");
 
-        return [...new Set([...replicated.map((object) => object.table), shapeFollower])];
+        return [...new Set(replicated.map((object) => object.table))];
     }
 
     /** List the tables the store follows at a scope, whose replicas confirm their changes. */
@@ -726,7 +740,10 @@ export class ObjectSink {
                     await dataflow.Replica.drop(
                         this.store.database,
                         { ...request.subscription, tables: [] },
-                        { isHome: (table, row) => this.store.isHome(table, row) },
+                        {
+                            isHome: (table, row) => this.store.isHome(table, row),
+                            ...this.#orphanClock(),
+                        },
                     );
                     following.synced();
                     await waitAborted(until);
@@ -942,6 +959,7 @@ export class ObjectSink {
                     direction: "pull",
                     synced,
                     isHome: (table, row) => this.store.isHome(table, row),
+                    ...this.#orphanClock(),
                     lag: this.store.authorizer.schema.lag,
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),
