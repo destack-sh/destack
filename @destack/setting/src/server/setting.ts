@@ -32,6 +32,14 @@ export function settingServer(options: SettingOptions): ObjectServer<typeof sett
                     return next();
                 },
             },
+            edit: {
+                handle: async (context, next) => {
+                    // check the value against its setting in the release the scope runs
+                    await requireDeclared({ ...context.input, scope: context.scope }, context);
+
+                    return next();
+                },
+            },
             update: {
                 handle: async (context, next) => {
                     // check the changed value against its setting in the release the scope runs

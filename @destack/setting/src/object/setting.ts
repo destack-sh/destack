@@ -107,6 +107,10 @@ export const setting = defineObject(
             onConflict: { key: "placement", update: ["mode", "value", "edition"] },
             isUndoable: false,
         }),
+        /** Set a setting's value at its place as an edit, which undo reverts. */
+        edit: method.create({
+            onConflict: { key: "placement", update: ["mode", "value", "edition"] },
+        }),
         /** Change a setting's value at its place. */
         update: method.update(),
         /** Delete a setting's value at its place. */

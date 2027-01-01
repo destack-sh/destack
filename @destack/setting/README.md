@@ -96,6 +96,7 @@ A setting has a `default`, or is `required` and needs a value placed in each sco
 | `merge`                | `"value"`, the default, or `"key"` to resolve each key of a record on its own |
 | `deprecated`           | the migration guidance of a deprecated setting                                |
 | `convert`              | the conversions of earlier values, by the edition each leads to               |
+| `isUndoable`           | `true` for a value people edit, such as an arrangement, which undo reverts    |
 
 A `Setting` reads its value and its resolutions.
 It leaves out the keys of a value merged by `key` that its release no longer takes, and reads the others.
