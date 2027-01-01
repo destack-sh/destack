@@ -36,6 +36,7 @@ import { cellMarker } from "./marker.stylex.ts";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { Hover, type InteractionEvent, Press } from "../interaction/index.ts";
 import { placeItems } from "../action/place.ts";
+import { createScrollLine, scrollLine } from "../position/index.ts";
 import { indentAt } from "../disclosure/index.ts";
 import { Loader } from "../loader/index.ts";
 import {
@@ -203,6 +204,10 @@ const styles = style.create({
     // cover the rows that scroll under a heading that sticks
     covering: {
         backgroundColor: surfaces.ground,
+    },
+    // end a heading over rows in a line
+    stuck: {
+        boxShadow: `0 ${stroke.border} 0 ${color.border}`,
     },
     spacer: (height: string) => ({ height }),
     // leave the room of the rows out of view before it, where an element would move among rows
@@ -1487,8 +1492,13 @@ export function GridListViewport(properties: GridListViewportProperties): JSX.El
         "div",
         "grid-list-viewport",
         omit(properties, "scroll"),
-        scroll === "self" ? styles.viewport : styles.flow,
-        { ref: (viewport) => (element = viewport) },
+        scroll === "self" ? [styles.viewport, scrollLine.start] : styles.flow,
+        {
+            ref:
+                scroll === "self"
+                    ? [(viewport) => (element = viewport), createScrollLine()]
+                    : (viewport) => (element = viewport),
+        },
     );
 }
 
@@ -1830,6 +1840,7 @@ function GridListHeading<Item>(view: {
         element: () =>
             grid.isSticky() && untrack(() => grid.isPast(index())) ? undefined : element,
     });
+    const isStuck = createMemo(() => grid.isSticky() && grid.isPast(index()));
     const heading: GridListHeadingAttributes = merge(shared, {
         get label() {
             const current = row();
@@ -1843,6 +1854,7 @@ function GridListHeading<Item>(view: {
         get xstyle(): style.Styles {
             return [
                 grid.isSticky() && styles.sticky,
+                isStuck() && styles.stuck,
                 dropStyle(sortable?.dropOf(key), true),
                 roomBefore(grid, index()),
             ];
