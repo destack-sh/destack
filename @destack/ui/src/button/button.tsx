@@ -173,8 +173,12 @@ const styles = style.create({
             ":is(:disabled, [aria-disabled=true]):not([aria-busy=true])": 0.5,
         },
     },
+    // fill the button with the label
     label: {
         display: "inherit",
+        flexDirection: "inherit",
+        flexGrow: 1,
+        minInlineSize: 0,
         alignItems: "inherit",
         justifyContent: "inherit",
         gap: "inherit",
