@@ -11,6 +11,7 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { brand } from "@destack/theme/brand.stylex";
 import { transitionProperty } from "@destack/theme/motion.stylex";
+import { useDragOpen } from "../drag/index.ts";
 import { icons, weights } from "../icon/icons.stylex.ts";
 import { tileFill } from "../icon/tile.tsx";
 import { edges, tile } from "../icon/tile.stylex.ts";
@@ -525,7 +526,8 @@ export type RailItemProperties = Omit<ButtonProperties, "isIconOnly" | "variant"
 
 /** Render a place of a rail as its mark, named in a hint beside the rail and marked while shown. */
 export function RailItem(properties: RailItemProperties): JSX.Element {
-    // render a link for an address, else a button
+    // render a link for an address, else a button, which a drag opens too
+    const opening = useDragOpen();
     const rest = omit(properties, "active", "color", "xstyle", "href", "badge", "children");
     const badgeId = createUniqueId();
     const isPressed = () => String(properties["aria-pressed"]) === "true";
@@ -553,7 +555,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         isIconOnly
                         variant="ghost"
                         aria-current={properties.active === true ? "page" : undefined}
-                        {...mergeProperties(attributes, rest)}
+                        {...mergeProperties(mergeProperties(attributes, opening), rest)}
                         aria-describedby={properties.badge ? badgeId : undefined}
                         data-slot="rail-item"
                         data-drag-face=""
