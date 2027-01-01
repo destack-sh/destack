@@ -100,13 +100,21 @@ export class DevicePages {
 
     /** Store each page the server describes, after the files. */
     async #update(signal: AbortSignal): Promise<void> {
-        // ask the server
+        // ask the server conditionally with the stored ETag
         const address = `${this.#store.root}${OriginPath.page}`;
-        const request = new Request(address, { signal });
+        const tag = await this.#store.tag();
+        const request = new Request(address, {
+            signal,
+            ...(tag === undefined ? {} : { headers: { "if-none-match": tag } }),
+        });
         const answered = await this.#environment.network.fetch(request);
+        if (answered.status === 304) {
+            return;
+        }
         if (!answered.ok) {
             throw Failure.error(await Failure.read(answered));
         }
+        const etag = answered.headers.get("etag") ?? undefined;
         const set = DevicePageSet.parse(await answered.json());
 
         // go on with the stored pages of the apps the server still has
@@ -132,9 +140,14 @@ export class DevicePages {
             }
         }
 
-        // fail with the first app that did not load
+        // fail with the first app that did not load, leaving out the ETag so a retry runs
         if (failure !== undefined) {
             throw failure.error;
+        }
+
+        // store the ETag once every app's files are loaded
+        if (etag !== undefined) {
+            await this.#store.writeTag(etag);
         }
     }
 

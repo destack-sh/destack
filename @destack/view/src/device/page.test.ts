@@ -185,3 +185,55 @@ test("remove another person's pages before the server answers", async () => {
         ["bob a", "bob a"],
     ]);
 });
+
+test("store a changed page set only", async () => {
+    // serve page sets with strong ETags and honor If-None-Match
+    const environment = new BrowserSimulation(testSimulation()).environment("device");
+    let current = describe(ADA, "a");
+    let tag = '"etag-a"';
+    const statuses: number[] = [];
+    const headers = { "cache-control": FileResponse.cacheControl("immutable") };
+    const network = {
+        ...environment.network,
+        fetch: async (request: Request) => {
+            const { pathname } = new URL(request.url);
+            if (pathname === OriginPath.page) {
+                if (request.headers.get("if-none-match") === tag) {
+                    statuses.push(304);
+
+                    return new Response(null, { status: 304, headers: { etag: tag } });
+                }
+                statuses.push(200);
+
+                return Response.json(current, { headers: { etag: tag } });
+            }
+
+            return new Response("code", { headers });
+        },
+    };
+    const pages = new DevicePages(ORIGIN, { ...environment, network });
+    const store = new PageStore(ORIGIN, environment.storage);
+    const { signal } = new AbortController();
+
+    // first follow gets 200 and stores the tag; second follow gets 304
+    await pages.follow(ADA, signal);
+    const firstTag = await store.tag();
+    await pages.follow(ADA, signal);
+
+    // switch to a new build: ETag changes, 200 updates stored files and tag
+    current = describe(ADA, "b");
+    tag = '"etag-b"';
+    await pages.follow(ADA, signal);
+
+    expect({
+        statuses,
+        firstTag,
+        secondTag: await store.tag(),
+        files: await store.files(),
+    }).toEqual({
+        statuses: [200, 304, 200],
+        firstTag: '"etag-a"',
+        secondTag: '"etag-b"',
+        files: [`${ORIGIN}/home-b.js`, `${ORIGIN}/tasks-b.js`],
+    });
+});

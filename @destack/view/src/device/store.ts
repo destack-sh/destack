@@ -7,6 +7,9 @@ const CACHE_NAME = "destack.page";
 /** The path of the file list below a root. */
 const FILES_PATH = `${OriginPath.page}/files`;
 
+/** The path of the ETag below a root. */
+const TAG_PATH = `${OriginPath.page}/tag`;
+
 /** The stored pages below a root: the description, documents and files. */
 export class PageStore {
     /** The address of the root: an origin and a base. */
@@ -40,6 +43,20 @@ export class PageStore {
         return await stored?.json();
     }
 
+    /** Read the ETag of the stored page description, undefined without one. */
+    async tag(): Promise<string | undefined> {
+        const cache = await this.#open();
+        const stored = await cache.match(`${this.root}${TAG_PATH}`);
+
+        return await stored?.text();
+    }
+
+    /** Store the ETag once every page in the description is written. */
+    async writeTag(etag: string): Promise<void> {
+        const cache = await this.#open();
+        await cache.put(`${this.root}${TAG_PATH}`, new Response(etag));
+    }
+
     /** List the files of the pages below every root of the origin. */
     async files(): Promise<string[]> {
         // read the list below each root
@@ -69,7 +86,7 @@ export class PageStore {
             await cache.put(address, response);
         }
 
-        // remove the documents of removed views
+        // remove the documents of removed views and any stale ETag
         await this.#remove(new Set(written.keys()));
     }
 

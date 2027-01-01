@@ -764,9 +764,9 @@ export async function mount(
             );
             performance.mark(INTERACTIVE_MARK);
 
-            // store the pages for offline use after the first frame
+            // store the pages for offline use once the page shows its content
             const store = async () => {
-                // register the service worker
+                // register the service worker after the first frame
                 await environment.display.frame();
                 const { signal } = stopping;
                 if (signal.aborted) {
@@ -776,6 +776,13 @@ export async function mount(
                     `${context.base}${OriginPath.service}`,
                     `${context.base}/`,
                 );
+
+                // wait until the page attaches and paints its content before fetching offline pages
+                await attaching.catch(() => undefined);
+                await environment.display.frame();
+                if (signal.aborted) {
+                    return;
+                }
 
                 // store the pages of a person, and none for a visitor
                 const pages = new DevicePages(root, environment);
