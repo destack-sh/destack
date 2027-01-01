@@ -25,6 +25,9 @@ const PADDING = 2;
 /** The least and most ink at 16px, from a one-arc wifi level at 2.9% to a dense 3x3 grid at 36%. */
 const INK = { least: 0.025, most: 0.36 } as const;
 
+/** The icons on one measured sheet, 4096px tall at 16px each. */
+const SHEET = 256;
+
 /** Read every source's name and text, in name order. */
 async function sources(): Promise<readonly (readonly [name: string, source: string])[]> {
     const { files } = testHost();
@@ -51,35 +54,39 @@ async function outlines(): Promise<readonly (readonly [name: string, drawing: Ic
 
 /** Measure each icon at 16px and list those outside the band. */
 async function outsideBand(): Promise<readonly (readonly [name: string, ink: number])[]> {
-    // draw every icon at 16px on a square sheet, under the renderer's 32767px side
+    // measure one sheet per group of icons, all at once
     const icons = await outlines();
-    const columns = Math.ceil(Math.sqrt(icons.length));
-    const rows = Math.ceil(icons.length / columns);
+    const sheets = Array.from({ length: Math.ceil(icons.length / SHEET) }, (_, index) =>
+        inked(icons.slice(index * SHEET, (index + 1) * SHEET)),
+    );
+    const inks = (await Promise.all(sheets)).flat();
+
+    return inks.filter(([, ink]) => ink < INK.least || ink > INK.most);
+}
+
+/** Measure the ink of each icon on one column at 16px. */
+async function inked(
+    icons: readonly (readonly [name: string, drawing: IconDrawing])[],
+): Promise<readonly (readonly [name: string, ink: number])[]> {
+    // draw the icons below each other
     const cells = icons.map(
         ([, drawing], index) =>
-            `<svg x="${String((index % columns) * SIZE)}" y="${String(Math.floor(index / columns) * SIZE)}" width="${String(SIZE)}" height="${String(SIZE)}" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="${String(STROKE)}" color="#000">${drawing.body}</svg>`,
+            `<svg y="${String(index * SIZE)}" width="${String(SIZE)}" height="${String(SIZE)}" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="${String(STROKE)}" color="#000">${drawing.body}</svg>`,
     );
-    const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(columns * SIZE)}" height="${String(rows * SIZE)}">${cells.join("")}</svg>`;
-    const { data, info } = await sharp(Buffer.from(sheet))
+    const sheet = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(SIZE)}" height="${String(icons.length * SIZE)}">${cells.join("")}</svg>`;
+    const pixels = await sharp(Buffer.from(sheet))
         .ensureAlpha()
+        .extractChannel("alpha")
         .raw()
-        .toBuffer({ resolveWithObject: true });
+        .toBuffer();
 
     // share each cell's coverage, from its pixels' alpha
-    const inks = icons.map(([name], index) => {
-        const left = (index % columns) * SIZE;
-        const top = Math.floor(index / columns) * SIZE;
-        let alpha = 0;
-        for (let y = top; y < top + SIZE; y++) {
-            for (let x = left; x < left + SIZE; x++) {
-                alpha += data[(y * info.width + x) * 4 + 3] ?? 0;
-            }
-        }
+    return icons.map(([name], index) => {
+        const cell = pixels.subarray(index * SIZE * SIZE, (index + 1) * SIZE * SIZE);
+        const alpha = cell.reduce((sum, value) => sum + value, 0);
 
         return [name, alpha / 255 / (SIZE * SIZE)] as const;
     });
-
-    return inks.filter(([, ink]) => ink < INK.least || ink > INK.most);
 }
 
 test("draw an icon for each source and each rule", async () => {
