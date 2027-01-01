@@ -60,6 +60,17 @@ test("decide by distinct deciders", () => {
     ]).toEqual(["requested", "approved", "rejected"]);
 });
 
+test("offer no undo of a decision", () => {
+    const { approve, reject, request } = approval.methods;
+
+    // an undone decision would ask again for what already runs
+    expect([approve, reject, request].map(({ inverse }) => inverse !== undefined)).toEqual([
+        false,
+        false,
+        true,
+    ]);
+});
+
 test("ask reviewers as one set", async () => {
     // ask the note's reviewers as a set
     const fixture = await openApprovals();

@@ -86,12 +86,14 @@ export const approval = defineObject(
                         to: "approved",
                         permission: "decide",
                         isPredicted: false,
+                        isUndoable: false,
                     },
                     reject: {
                         from: ["requested", "approved"],
                         to: "rejected",
                         permission: "decide",
                         isPredicted: false,
+                        isUndoable: false,
                     },
                     request: {
                         from: ["approved", "rejected"],
