@@ -56,6 +56,7 @@ export const statusPanel = defineScenario({
         <Panel
             content={{
                 text: "4 changes not saved",
+                icon: "triangle-exclamation-point",
                 tone: "danger",
                 rows: [
                     {
@@ -83,6 +84,7 @@ export const statusFailing = defineScenario({
         <Panel
             content={{
                 text: "3 changes not synced yet",
+                icon: "triangle-exclamation-point",
                 tone: "warning",
                 rows: [
                     {
@@ -103,6 +105,49 @@ export const statusFailing = defineScenario({
     ),
 });
 
+/** The panel of an undo that the home refused, which a person can only dismiss. */
+export const statusUndo = defineScenario({
+    of: StatusPanel,
+    name: "undo",
+    render: () => (
+        <Panel
+            content={{
+                text: "1 change not saved",
+                icon: "triangle-exclamation-point",
+                tone: "danger",
+                rows: [
+                    {
+                        text: "“Undo” did not work",
+                        detail: "You cannot undo this change.",
+                        dismiss: discardChange.reference,
+                    },
+                ],
+            }}
+        />
+    ),
+});
+
+/** The panel of an update, with one action at the end of its row. */
+export const statusUpdate = defineScenario({
+    of: StatusPanel,
+    name: "update",
+    render: () => (
+        <Panel
+            content={{
+                text: "Update ready",
+                icon: "gift",
+                tone: "success",
+                rows: [
+                    {
+                        text: "Destack 2027.1.79",
+                        actions: [{ title: "Reload", action: retryChange.reference }],
+                    },
+                ],
+            }}
+        />
+    ),
+});
+
 /** The panel of a sync that is not up to date. */
 export const statusBehind = defineScenario({
     of: StatusPanel,
@@ -111,6 +156,7 @@ export const statusBehind = defineScenario({
         <Panel
             content={{
                 text: "New changes are delayed",
+                icon: "triangle-exclamation-point",
                 tone: "warning",
                 rows: [
                     {
@@ -131,6 +177,7 @@ export const statusOld = defineScenario({
         <Panel
             content={{
                 text: "This computer needs the latest version of Destack",
+                icon: "triangle-exclamation-point",
                 tone: "warning",
                 rows: [
                     {

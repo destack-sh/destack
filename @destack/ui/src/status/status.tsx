@@ -8,6 +8,7 @@ import {
     For,
     type JSX,
     Show,
+    type StatusAction,
     type StatusEntry,
     type StatusProgress,
     type StatusRow,
@@ -25,7 +26,7 @@ import {
     ItemMedia,
     ItemTitle,
 } from "../item/index.ts";
-import { PopoverHeader, PopoverTitle } from "../popover/index.ts";
+import { PopoverTitle } from "../popover/index.ts";
 import {
     Progress,
     ProgressCircle,
@@ -68,19 +69,14 @@ const styles = style.create({
     ringRange: {
         strokeWidth: RING_WIDTH,
     },
-    header: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: space[2],
-        // leave the space below to the rows
-        marginBlockEnd: 0,
-        paddingBlockStart: space[2],
+    // set statuses apart without a line
+    panel: {
+        paddingBlock: space[2],
         paddingInline: space[2],
+        borderWidth: 0,
     },
-    open: {
-        marginInlineStart: "auto",
-        color: color.mutedForeground,
-    },
+    open: { alignSelf: "start", color: color.mutedForeground },
+    dismiss: { alignSelf: "start", color: color.mutedForeground },
     rowMark: {
         alignSelf: "start",
         marginBlockStart: MARK_OFFSET,
@@ -112,13 +108,11 @@ const styles = style.create({
     // set the rows below the title, in line with it
     row: {
         paddingBlock: space[2],
-        paddingInline: space[2],
+        paddingInline: 0,
         borderWidth: 0,
     },
     // leave the weight to the panel's title
     line: { fontWeight: "normal" },
-    // mute a row of text alone, in as many lines as it needs
-    plain: { color: color.mutedForeground },
     // set the buttons apart from the detail above
     actions: { marginBlockStart: space[2] },
     bar: {
@@ -153,64 +147,74 @@ export interface StatusMarkProperties {
     readonly progress: StatusProgress | undefined;
 }
 
-/** Render a status's panel: what it shows, its action, and a row for each piece of work. */
+/** Render a status's panel: its mark and text, then what it is about, one row or several. */
 export function StatusPanel(properties: StatusPanelProperties): JSX.Element {
+    // read a status's only row, which shares the status's mark and end
     const locale = useLocale();
+    const rows = () => properties.entry.content.rows ?? [];
+    const only = () => (rows().length === 1 ? rows()[0] : undefined);
 
     return (
-        <>
-            {/* What it shows, then the status's own action */}
-            <PopoverHeader xstyle={styles.header}>
+        <Item size="sm" xstyle={styles.panel}>
+            {/* Its mark */}
+            <ItemMedia xstyle={styles.rowMark}>
+                <StatusMark
+                    icon={properties.entry.content.icon}
+                    tone={properties.entry.content.tone}
+                    progress={properties.entry.content.progress}
+                />
+            </ItemMedia>
+
+            {/* What it shows, then its only row's text, or a row for each piece of work */}
+            <ItemContent>
                 <PopoverTitle>{properties.entry.content.text}</PopoverTitle>
-                <Show when={properties.entry.content.action}>
-                    {(action) => (
+                <Show
+                    when={only()}
+                    fallback={
+                        <ItemGroup>
+                            <For each={rows()}>
+                                {(row) => <StatusPanelItem row={row} onRun={properties.onRun} />}
+                            </For>
+                        </ItemGroup>
+                    }
+                >
+                    {(row) => (
+                        <>
+                            <StatusRowText row={row()} />
+                            <StatusRowActions row={row()} onRun={properties.onRun} />
+                        </>
+                    )}
+                </Show>
+            </ItemContent>
+
+            {/* Its only row's button, and the status's own action */}
+            <Show when={only()}>
+                {(row) => <StatusRowEnd row={row()} onRun={properties.onRun} />}
+            </Show>
+            <Show when={properties.entry.content.action}>
+                {(action) => (
+                    <ItemActions xstyle={styles.open}>
                         <Button
                             variant="ghost"
                             size="sm"
                             isIconOnly
                             aria-label={locale().render(
                                 t.context("action")`Open ${argument("status")}`,
-                                {
-                                    status: properties.entry.title,
-                                },
+                                { status: properties.entry.title },
                             )}
                             onClick={() => properties.onRun(action(), {})}
-                            xstyle={styles.open}
                         >
                             <Icon icon="arrow-right" />
                         </Button>
-                    )}
-                </Show>
-            </PopoverHeader>
-
-            {/* A row for each piece of work */}
-            <ItemGroup>
-                <For each={properties.entry.content.rows ?? []}>
-                    {(row) => <StatusPanelItem row={row} onRun={properties.onRun} />}
-                </For>
-            </ItemGroup>
-        </>
+                    </ItemActions>
+                )}
+            </Show>
+        </Item>
     );
 }
 
-/** Render one row of a status's panel: its mark, text and value, then its bar and detail. */
+/** Render one of several rows of a status's panel: its mark, text, actions and end. */
 export function StatusPanelItem(properties: StatusPanelItemProperties): JSX.Element {
-    // read the share done, none while indeterminate, and the value at the row's end
-    const locale = useLocale();
-    const share = () => shareOf(properties.row.progress);
-    const isPlain = () =>
-        properties.row.actions === undefined &&
-        properties.row.progress === undefined &&
-        properties.row.dismiss === undefined;
-    const value = () => {
-        const done = share();
-
-        return (
-            properties.row.meta ??
-            (done === undefined ? undefined : locale().number(done, { style: "percent" }))
-        );
-    };
-
     return (
         <Item size="sm" xstyle={styles.row}>
             {/* Its mark: its icon, ring or spinner */}
@@ -224,49 +228,106 @@ export function StatusPanelItem(properties: StatusPanelItemProperties): JSX.Elem
                 </ItemMedia>
             </Show>
 
-            {/* Its text and value, its bar while it has a share, and its detail */}
+            {/* Its text and what a person can do */}
             <ItemContent>
-                <ItemTitle xstyle={[styles.title, styles.line, isPlain() && styles.plain]}>
-                    <span {...style.attrs(styles.text)}>{properties.row.text}</span>
-                    <Show when={value()}>
-                        {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
-                    </Show>
-                </ItemTitle>
-                <Show when={share()}>
-                    {(done) => (
-                        <Progress value={done()} max={1} aria-hidden="true" xstyle={styles.bar}>
-                            <ProgressTrack>
-                                <ProgressRange />
-                            </ProgressTrack>
-                        </Progress>
-                    )}
-                </Show>
-                <Show when={properties.row.detail}>
-                    {(detail) => <ItemDescription>{detail()}</ItemDescription>}
-                </Show>
-                <Show when={properties.row.actions}>
-                    {(actions) => (
-                        <Cluster space="2" xstyle={styles.actions}>
-                            <For each={actions()}>
-                                {({ title, action, input, isDestructive }) => (
-                                    <Button
-                                        variant={isDestructive === true ? "ghost" : "outline"}
-                                        size="sm"
-                                        onClick={() => properties.onRun(action, input ?? {})}
-                                    >
-                                        {title}
-                                    </Button>
-                                )}
-                            </For>
-                        </Cluster>
-                    )}
-                </Show>
+                <StatusRowText row={properties.row} />
+                <StatusRowActions row={properties.row} onRun={properties.onRun} />
             </ItemContent>
+            <StatusRowEnd row={properties.row} onRun={properties.onRun} />
+        </Item>
+    );
+}
+
+/** Render a row's text and value, its bar while it has a share, and its detail. */
+function StatusRowText(properties: { readonly row: StatusRow }): JSX.Element {
+    // read the share done, none while indeterminate, and the value at the row's end
+    const locale = useLocale();
+    const share = () => shareOf(properties.row.progress);
+    const value = () => {
+        const done = share();
+
+        return (
+            properties.row.meta ??
+            (done === undefined ? undefined : locale().number(done, { style: "percent" }))
+        );
+    };
+
+    return (
+        <>
+            {/* Text and value */}
+            <ItemTitle xstyle={[styles.title, styles.line]}>
+                <span {...style.attrs(styles.text)}>{properties.row.text}</span>
+                <Show when={value()}>
+                    {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
+                </Show>
+            </ItemTitle>
+
+            {/* Bar */}
+            <Show when={share()}>
+                {(done) => (
+                    <Progress value={done()} max={1} aria-hidden="true" xstyle={styles.bar}>
+                        <ProgressTrack>
+                            <ProgressRange />
+                        </ProgressTrack>
+                    </Progress>
+                )}
+            </Show>
+
+            {/* Detail */}
+            <Show when={properties.row.detail}>
+                {(detail) => <ItemDescription>{detail()}</ItemDescription>}
+            </Show>
+        </>
+    );
+}
+
+/** Render a row's buttons below its text, nothing for one that its end shows. */
+function StatusRowActions(properties: StatusPanelItemProperties): JSX.Element {
+    return (
+        <Show when={endOf(properties.row) === undefined ? properties.row.actions : undefined}>
+            {(actions) => (
+                <Cluster space="2" xstyle={styles.actions}>
+                    <For each={actions()}>
+                        {({ title, action, input, isDestructive }) => (
+                            <Button
+                                variant={isDestructive === true ? "ghost" : "outline"}
+                                size="sm"
+                                onClick={() => properties.onRun(action, input ?? {})}
+                            >
+                                {title}
+                            </Button>
+                        )}
+                    </For>
+                </Cluster>
+            )}
+        </Show>
+    );
+}
+
+/** Render the end of a row: its only button, or the one that dismisses it. */
+function StatusRowEnd(properties: StatusPanelItemProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <>
+            {/* Its only button */}
+            <Show when={endOf(properties.row)}>
+                {(only) => (
+                    <ItemActions>
+                        <Button
+                            size="sm"
+                            onClick={() => properties.onRun(only().action, only().input ?? {})}
+                        >
+                            {only().title}
+                        </Button>
+                    </ItemActions>
+                )}
+            </Show>
 
             {/* The button that dismisses it */}
             <Show when={properties.row.dismiss}>
                 {(dismiss) => (
-                    <ItemActions>
+                    <ItemActions xstyle={styles.dismiss}>
                         <Button
                             variant="ghost"
                             size="sm"
@@ -279,8 +340,17 @@ export function StatusPanelItem(properties: StatusPanelItemProperties): JSX.Elem
                     </ItemActions>
                 )}
             </Show>
-        </Item>
+        </>
     );
+}
+
+/** Read the only button of a row, unless it removes something or the row can be dismissed. */
+function endOf(row: StatusRow): StatusAction | undefined {
+    const [only, ...others] = row.actions ?? [];
+
+    return others.length > 0 || only?.isDestructive === true || row.dismiss !== undefined
+        ? undefined
+        : only;
 }
 
 /** Render a status's mark: a ring for its progress, else its icon, toned as the status asks. */
