@@ -10,7 +10,6 @@ export {
     useOutdated,
     usePackageColor,
     useReloadReleases,
-    useObjectRelations,
     useTelemetry,
     useView,
     ViewErroredContext,

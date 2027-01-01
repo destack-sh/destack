@@ -7,6 +7,7 @@ export * from "./document.ts";
 export * from "./selection.ts";
 export * from "./lookup.ts";
 export * from "./query.ts";
+export { useObjectRelations } from "./replica.ts";
 export * from "./scope.ts";
 export * from "./presence.ts";
 export * from "./search.ts";

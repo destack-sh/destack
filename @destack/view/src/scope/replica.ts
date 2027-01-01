@@ -1,4 +1,4 @@
-import type { ObjectType } from "@destack/object";
+import type { ObjectType, RelationGraph } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
 import type { ObjectTypeReference } from "@destack/sync";
 import { useMount, type ViewMount } from "../page/context.ts";
@@ -40,6 +40,34 @@ export function useReplica(
 
         return { replica };
     });
+}
+
+/** Follow the relations of a type, as the replica that reads its objects has them. */
+export function useObjectRelations(object: Accessor<ObjectType>): Accessor<RelationGraph> {
+    const mounted = useMount();
+    const replica = createMemo(
+        () => {
+            // take the open replica that has the type
+            const mount = mounted();
+            const type = object();
+            const open = [...mount.clients().values()].find(({ $objects: objects }) =>
+                objects.value.some((each) => each.table === type.table),
+            );
+            if (open !== undefined) {
+                return open;
+            }
+
+            // open the type of another app in its scope
+            const stopping = new AbortController();
+            onCleanup(() => stopping.abort());
+            const signal = AbortSignal.any([stopping.signal, mount.signal]);
+
+            return openTypes(mount, scopeOf(mount.context, type, {}), [type.typeReference], signal);
+        },
+        { lazy: true },
+    );
+
+    return () => replica().$relations;
 }
 
 /** Read a value at once, passing a pending read to Solid and any other failure as a rejection. */
