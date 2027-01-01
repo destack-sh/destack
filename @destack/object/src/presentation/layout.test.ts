@@ -80,6 +80,7 @@ test("arrange a layout in place of its own arrangement", () => {
         name: "active",
         title: t`Active`,
         where: { status: "todo" },
+        badge: {},
         groupBy: ["status"],
         collapsed: ['"done"'],
         display: { kind: "list" },
@@ -98,24 +99,27 @@ test("arrange a layout in place of its own arrangement", () => {
         name: "active",
         title: layout.title,
         where: { status: "todo" },
+        badge: {},
         display: { kind: "table" },
     });
 });
 
 test("declare a layout over its reader and the time it runs", () => {
-    // declare one's own boards due before today
+    // declare one's own boards, counting those due before today
     const today = now.start("day");
     const layout = Layout.of({
         name: "mine",
         title: t`Mine`,
         display: { kind: "table" },
-        where: { owner: { id: me.id }, dueAt: { lt: today } },
+        where: { owner: { id: me.id } },
+        badge: { where: { dueAt: { lt: today } }, isUrgent: true },
     });
 
-    // read the condition with its placeholders, which bind where the layout runs
-    expect(layout.where).toEqual({
-        owner: { id: { placeholder: "me.id" } },
-        dueAt: { lt: { placeholder: today.placeholder } },
+    // read the conditions with their placeholders, which bind where the layout runs
+    expect(layout.where).toEqual({ owner: { id: { placeholder: "me.id" } } });
+    expect(layout.badge).toEqual({
+        where: { dueAt: { lt: { placeholder: today.placeholder } } },
+        isUrgent: true,
     });
 });
 

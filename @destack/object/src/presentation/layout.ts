@@ -110,6 +110,14 @@ export type Grouping = schema.Infer<typeof Grouping>;
 /** The keys of some groups of a layout's objects. */
 export const ObjectGroupKeys = schema.array(schema.string()).readonly();
 
+/** What the badge of a layout counts, such as the unread threads of an inbox. */
+const LayoutBadge = schema.object({
+    /** The condition the objects counted meet, every object of the layout when absent. */
+    where: Condition.schema.exactOptional(),
+    /** Whether the objects counted are urgent, such as overdue tasks. */
+    isUrgent: schema.literal(true).exactOptional(),
+});
+
 /** One way of looking at a type's objects: a filter, an order, groups, a display and fields. */
 const layoutShape = schema.object({
     /** The layout's name, such as `board-by-state`, which flags and deep links pick it by. */
@@ -122,6 +130,8 @@ const layoutShape = schema.object({
     description: Message.exactOptional(),
     /** The condition the objects shown meet, every object when absent. */
     where: Condition.schema.exactOptional(),
+    /** What the layout's badge counts, no badge when absent. */
+    badge: LayoutBadge.exactOptional(),
     /** How the objects sort within their groups. */
     orderBy: OrderBy.schema.exactOptional(),
     /** The groupings, outer first. */
@@ -207,10 +217,10 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
 
     /** Arrange a layout as a person did, replacing all of its own arrangement. */
     apply(layout: Layout, arrangement: LayoutArrangement): Layout {
-        const { name, title, icon, description, where } = layout;
+        const { name, title, icon, description, where, badge } = layout;
 
         return layoutSchema.parse(
-            schema.defined({ name, title, icon, description, where, ...arrangement }),
+            schema.defined({ name, title, icon, description, where, badge, ...arrangement }),
         );
     },
 });
@@ -331,18 +341,20 @@ export interface SavedLayout extends Pick<Layout, "name" | "title"> {
 }
 
 /** A layout as code declares it. */
-export interface LayoutDeclaration extends Omit<Layout, "where" | "groupBy"> {
+export interface LayoutDeclaration extends Omit<Layout, "where" | "badge" | "groupBy"> {
     /** The condition the objects shown meet, open to the reader and the time it runs at. */
     readonly where?: OpenCondition;
+    /** What the layout's badge counts, its condition open as well. */
+    readonly badge?: { readonly where?: OpenCondition; readonly isUrgent?: true };
     /** The groupings, outer first, a field alone grouping by its value. */
     readonly groupBy?: readonly (string | Grouping)[];
 }
 
 /** One way of looking at a type's objects. */
 export const Layout = Object.assign(layoutSchema, {
-    /** Declare a layout in code: a field alone groups by its value, and the condition is open. */
-    of({ where, groupBy, ...layout }: LayoutDeclaration): Layout {
-        // write each grouping out, and close the condition over its variables
+    /** Declare a layout in code: a field alone groups by its value, and the conditions are open. */
+    of({ where, badge, groupBy, ...layout }: LayoutDeclaration): Layout {
+        // write each grouping out, and close the conditions over their variables
         const groupings = groupBy?.map((each): Grouping =>
             typeof each === "string" ? { field: each, by: "value" } : each,
         );
@@ -351,6 +363,16 @@ export const Layout = Object.assign(layoutSchema, {
             ...layout,
             ...(groupings === undefined ? {} : { groupBy: groupings }),
             ...(where === undefined ? {} : { where: Condition.json(where) }),
+            ...(badge === undefined
+                ? {}
+                : {
+                      badge: {
+                          ...badge,
+                          ...(badge.where === undefined
+                              ? {}
+                              : { where: Condition.json(badge.where) }),
+                      },
+                  }),
         });
     },
 
