@@ -60,6 +60,7 @@ import {
     grant,
     Method,
     ObjectError,
+    ObjectFile,
     ObjectType,
     Package,
     relationship,
@@ -81,7 +82,7 @@ import {
     Digest,
     Identifier,
     type JsonObject,
-    type JsonValue,
+    JsonValue,
     nth,
     present,
     schema,
@@ -118,6 +119,19 @@ import { ViewContent } from "../../page/mount.ts";
 
 /** The call that installs an app in the space, after which a machine serves the app's package. */
 const INSTALL_CALL = "installation.create";
+
+/** The call that stores a file for a file field, bound with the content. */
+const WRITE_CALL = "file.write";
+
+/** The input of the call that stores a file. */
+const WriteInput = schema.object({
+    /** The name. */
+    name: schema.string().min(1),
+    /** The media type. */
+    type: schema.string().min(1),
+    /** The text. */
+    text: schema.string(),
+});
 
 /** The input of the install call that the space reads. */
 const InstallInput = schema.looseObject({ packageId: PackageId });
@@ -675,7 +689,7 @@ export class MemorySpace {
         const { membership, objects: types, space: joined } = properties;
         const openedScopes = CONTEXT_SCOPES.filter((name) => properties.view.isOpening(name));
         const isSnapshotable =
-            joined === null && !properties.calls.some((step) => step.call === INSTALL_CALL);
+            joined === null && !properties.calls.some(({ call: each }) => isOwnCall(each));
         const snapshotDigest = isSnapshotable
             ? await Digest.json(
                   {
@@ -1098,7 +1112,7 @@ export class MemorySpace {
             if (first === undefined) {
                 break;
             }
-            if (first.call === INSTALL_CALL || this.#isInternal(first)) {
+            if (isOwnCall(first.call) || this.#isInternal(first)) {
                 await this.call(first);
                 index++;
                 continue;
@@ -1123,7 +1137,7 @@ export class MemorySpace {
                 const next = steps[index];
                 if (
                     next === undefined ||
-                    next.call === INSTALL_CALL ||
+                    isOwnCall(next.call) ||
                     this.#isInternal(next) ||
                     referencesAny(next.input, boundInBatch)
                 ) {
@@ -1317,6 +1331,15 @@ export class MemorySpace {
         const { type, method } = CallStep.target(step.call);
         const local = present(this.homes.get(MemorySpace.space), "the space's home");
         const isStored = local.objects.some(({ name }) => Casing.camel(name) === type);
+        if (step.call === WRITE_CALL) {
+            const { text, ...file } = WriteInput.parse(step.input);
+            const content = await ObjectFile.write(new Blob([text]).stream(), file, local);
+            this.outputs.set(present(step.bind, "the name that binds a file"), [
+                JsonValue.of({ content }),
+            ]);
+
+            return;
+        }
         if (step.call === INSTALL_CALL && !isStored) {
             const { packageId } = InstallInput.parse(step.input);
             const fixture = present(this.#fixtures.get(packageId), `the app '${packageId}'`);
@@ -2104,6 +2127,11 @@ function Presentation(properties: Pick<MemoryViewProperties, "restyle">): JSX.El
     );
 
     return null;
+}
+
+/** Report whether the space runs a call without the package. */
+function isOwnCall(name: string): boolean {
+    return name === INSTALL_CALL || name === WRITE_CALL;
 }
 
 /** Report whether a call step's input references any binding name in `names`. */

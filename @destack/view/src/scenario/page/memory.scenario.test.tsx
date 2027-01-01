@@ -135,6 +135,71 @@ test("render a card pushed over HTTP", async () => {
     await changed(element, () => element.textContent === LONG_TITLE, RENDER_MILLISECONDS);
 });
 
+/** A letter with the text as a file. */
+const letter = defineObject(
+    {
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        fields: { content: field.file({ accept: ["text/plain"] }) },
+        access: { permissions: ["read", "write"] },
+    },
+    (method) => ({ list: method.list(), create: method.create() }),
+);
+
+/** List the names, types and sizes of the letters' files. */
+function Letters() {
+    const objects = useClient({ letter });
+    const letters = useQuery(() => objects.letter.findMany({}));
+
+    return (
+        <For each={letters()}>
+            {({ content }) => <p>{`${content.name} ${content.type} ${content.size}`}</p>}
+        </For>
+    );
+}
+
+/** The letters of a space. */
+const letters = defineView({
+    name: "letters",
+    title: t`Letters`,
+    objects: [letter],
+    component: async () => ({ default: Letters }),
+});
+
+/** The view with a letter. */
+export const lettersOneLetter = defineScenario({
+    of: letters,
+    interaction: viewInteraction,
+    name: "oneLetter",
+    when: [
+        {
+            call: "file.write",
+            input: { name: "letter.txt", type: "text/plain", text: "Dear Ada" },
+            bind: "file",
+        },
+        { call: "letter.create", input: { content: "$file.content" } },
+    ],
+});
+
+test("create an object with a file", async () => {
+    const element = document.createElement("main");
+    const frame = {
+        declared: TEST_DECLARED,
+        scenario: lettersOneLetter,
+        objects: [letter],
+        dependencies: async () => [],
+    };
+    const rendered = renderScenario(element, frame, testBrowser());
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    await changed(
+        element,
+        () => element.textContent === "letter.txt text/plain 8",
+        RENDER_MILLISECONDS,
+    );
+});
+
 /** The view whose card the home refuses. */
 export const cardsRefused = defineScenario({
     of: cards,
