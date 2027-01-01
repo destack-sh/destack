@@ -16,8 +16,8 @@ import { type BackdropSize, fit, resolve } from "./host.ts";
 export interface Painter<Name extends string> {
     /** The name a static page finds its canvases by, such as `sky-plate`. */
     readonly name: string;
-    /** The milliseconds between paints, as fast as its picture changes. */
-    readonly interval: number;
+    /** The milliseconds between paints, as fast as its picture changes, null for a still one. */
+    readonly interval: number | null;
     /** The CSS colours it paints with by name, such as a theme's variables. */
     readonly colors: Readonly<Record<Name, string>>;
     /** Paint onto a context of a size at a time in milliseconds, in its colours resolved. */
@@ -66,7 +66,14 @@ export function Backdrop<Name extends string>(properties: BackdropProperties<Nam
 
     // repaint on each painter interval once mounted
     onSettled(() => {
-        const interval = clock.setInterval(() => paint(box), properties.painter.interval);
+        // leave a still picture as painted
+        const delay = properties.painter.interval;
+        if (delay === null) {
+            return undefined;
+        }
+
+        // paint on the clock, until the backdrop leaves
+        const interval = clock.setInterval(() => paint(box), delay);
 
         return () => clock.clearInterval(interval);
     });
