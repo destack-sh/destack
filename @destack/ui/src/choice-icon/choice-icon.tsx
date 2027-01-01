@@ -67,9 +67,11 @@ export function ChoiceIcon(properties: {
                     principal.agent.is(reference) ||
                     principal.group.is(reference));
 
-            // show portraits and principals as avatars
+            // show portraits, people and principals without an icon as avatars
+            const isPerson = reference !== undefined && principal.user.is(reference);
             const isAvatar =
                 properties.choice.isPortrait === true ||
+                isPerson ||
                 (properties.choice.icon === undefined && isPrincipal);
 
             return isAvatar ? reference : undefined;
