@@ -15,6 +15,7 @@ import { testWorld } from "../test/browser.ts";
 import { render } from "../test/dom.ts";
 import { testMount } from "../test/frame.ts";
 import { createMemo } from "../solid/reactive.ts";
+import { LiveContext } from "./live.ts";
 import { useQuery } from "./query.ts";
 
 /** A card in a space. */
@@ -175,6 +176,53 @@ test("complete with the rows", async () => {
         [[], "pending"],
         [["Apples"], "complete"],
     ]);
+});
+
+test("stop a preview's query once complete", async () => {
+    // follow a query without rows, then with them once complete
+    const answer = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const open = () =>
+        Subscription.from<readonly string[]>({
+            ready: answer.promise,
+            read: async () => await Promise.resolve(["Apples"]),
+            latest: () => undefined,
+            async *watch(signal) {
+                const position = { log: "cards", epoch: "0", sequence: 0 };
+                yield { value: ["Pears"], position, isComplete: false };
+                await answer.promise;
+                yield { value: ["Apples"], position, isComplete: true };
+                await waitAborted(signal);
+            },
+            close: async () => {
+                await Promise.resolve();
+                stopped.resolve();
+            },
+        });
+    const Titles = () => {
+        const titles = useQuery(() => ObjectQuery.of(card, {}, connection, open));
+
+        return <p>{`${titles().join(", ")} ${titles.status()}`}</p>;
+    };
+    const { container } = render(
+        () => (
+            <MountRoot mount={testMount(null)}>
+                <LiveContext value={false}>
+                    <Loading fallback={<p>Loading</p>}>
+                        <Titles />
+                    </Loading>
+                </LiveContext>
+            </MountRoot>
+        ),
+        { environment: testWorld().tab },
+    );
+    await expect.poll(() => container.textContent).toBe("Pears pending");
+
+    // expect the rows to stay once the query ends
+    answer.resolve();
+    await stopped.promise;
+    expect(container.textContent).toBe("Apples complete");
 });
 
 test("follow a failed query again on retry", async () => {

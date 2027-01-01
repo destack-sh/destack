@@ -40,6 +40,7 @@ import {
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { useContext } from "solid-js";
 import { createLimit } from "./limit.ts";
+import { LiveContext } from "./live.ts";
 import { useReplica } from "./replica.ts";
 import { changeOf, useReport } from "./report.ts";
 import {
@@ -127,7 +128,8 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         equals: (one, other) => one.plain.isSame(other.plain),
     });
 
-    // follow its plain reads until the next question or the mount's end
+    // follow its plain reads until the next question or the mount's end, or once for a preview
+    const isLive = useContext(LiveContext);
     const [attempt, setAttempt] = createSignal(0, { ownedWrite: true });
     const follow = createMemo(() => {
         // follow until the next question, retry or the mount's end
@@ -153,7 +155,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             () => undefined,
         );
 
-        return QueryState.of(plain, live, offline, signal);
+        return QueryState.of(plain, live, offline, signal, isLive);
     });
 
     // read whether the replica has the whole query, or why it failed
@@ -621,12 +623,13 @@ export class QueryState<Value> {
         }
     }
 
-    /** Follow a query's subscription until aborted. */
+    /** Follow a query's subscription until aborted, or until complete where not live. */
     static of<Value>(
         query: ObjectQuery<Value, Value>,
         live: Subscription<Value>,
         offline: Promise<unknown>,
         signal: AbortSignal,
+        isLive = true,
     ): QueryState<Value> {
         // start from the value the browser has, else from the first one watched
         const state = new QueryState<Value>(live.ready);
@@ -645,6 +648,9 @@ export class QueryState<Value> {
             }
         };
 
+        // end after the first complete value where not live
+        const whole = Promise.withResolvers<void>();
+
         // withhold an absent first value until it is complete or the remote goes offline
         let held: { readonly value: Value } | undefined;
         let isOffline = false;
@@ -661,6 +667,7 @@ export class QueryState<Value> {
             // complete with a complete value, also after a failure beside the one before
             if (isComplete && state.readiness().status !== "complete") {
                 state.#setReadiness({ status: "complete" });
+                whole.resolve();
             }
         };
         const release = () => {
@@ -709,14 +716,14 @@ export class QueryState<Value> {
         });
 
         // stop listening and close the query once stopped
-        signal.addEventListener(
-            "abort",
-            () => {
-                stop();
-                live.close().catch(reportError);
-            },
-            { once: true },
-        );
+        const close = () => {
+            stop();
+            live.close().catch(reportError);
+        };
+        signal.addEventListener("abort", close, { once: true });
+        if (!isLive) {
+            whole.promise.then(close).catch(reportError);
+        }
 
         return state;
     }
