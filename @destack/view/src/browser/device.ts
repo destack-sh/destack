@@ -11,6 +11,7 @@ import { type JsonObject, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { CONTEXT_ELEMENT, LOG_PARAMETER, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
+import type { ViewDescribeOptions } from "../page/context.ts";
 import { DeviceRequest } from "./request.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
@@ -32,8 +33,10 @@ export class PageDevice {
     readonly #elect: () => DeviceElection;
     /** The window's one channel to the device, joined on first use and shared by attached views. */
     #base: ChannelReplica | undefined;
-    /** The store descriptions cached for the window, by scope. */
+    /** The last store descriptions of the window, by scope. */
     readonly #descriptions = new Map<string, Promise<ObjectStoreDescription>>();
+    /** The reads of store descriptions under way, by scope. */
+    readonly #describing = new Map<string, Promise<ObjectStoreDescription>>();
     /** Terminate the page's worker while another tab leads the device. */
     readonly #discard: () => void;
 
@@ -109,21 +112,53 @@ export class PageDevice {
         return { replica: base, isBase: true };
     }
 
-    /** Describe a scope's store once for every view in this window. */
-    describe(scope: string, replica: ChannelReplica): Promise<ObjectStoreDescription> {
-        // return the cached description when already requested, evicting on failure
-        let description = this.#descriptions.get(scope);
-        if (description === undefined) {
-            description = replica.$describe(scope).catch((error: unknown) => {
-                if (this.#descriptions.get(scope) === description) {
-                    this.#descriptions.delete(scope);
-                }
-                throw error;
-            });
-            this.#descriptions.set(scope, description);
+    /** Describe a scope's store to every view in this window, as last read or read again. */
+    describe(
+        scope: string,
+        replica: ChannelReplica,
+        options: ViewDescribeOptions = { isCurrent: false },
+    ): Promise<ObjectStoreDescription> {
+        // return the last description
+        const last = this.#descriptions.get(scope);
+        if (last !== undefined && !options.isCurrent) {
+            return last;
         }
 
-        return description;
+        // read once for the views that read at the same time
+        const reading =
+            this.#describing.get(scope) ??
+            this.#describe(scope, replica, last).finally(() => this.#describing.delete(scope));
+        this.#describing.set(scope, reading);
+        if (last === undefined) {
+            this.#descriptions.set(scope, reading);
+        }
+
+        return reading;
+    }
+
+    /** Read the description of a scope's store, the last one while the packages are the same. */
+    async #describe(
+        scope: string,
+        replica: ChannelReplica,
+        last: Promise<ObjectStoreDescription> | undefined,
+    ): Promise<ObjectStoreDescription> {
+        try {
+            // return the last description with the types read so far
+            const current = await replica.$describe(scope);
+            const known = await last;
+            if (known?.digest === current.digest) {
+                return known;
+            }
+            this.#descriptions.set(scope, Promise.resolve(current));
+
+            return current;
+        } catch (error) {
+            // read again at the next use after a first failure
+            if (last === undefined) {
+                this.#descriptions.delete(scope);
+            }
+            throw error;
+        }
     }
 
     /** Close the window's channel and end its election. */

@@ -31,6 +31,12 @@ import { present, type Version } from "@destack/schema";
 import type { PageDeclarations, PagePackage } from "./view.ts";
 import { ViewError } from "../error/error.ts";
 
+/** How a view reads what the machine serves. */
+export interface ViewDescribeOptions {
+    /** Whether the machine is read again, where an earlier description suffices by default. */
+    readonly isCurrent: boolean;
+}
+
 /** A mounted view. */
 export interface ViewMount {
     /** What the host gives the view. */
@@ -44,7 +50,10 @@ export interface ViewMount {
     /** Open another space with the objects the view opens in spaces, until the signal aborts. */
     readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
     /** Describe what the machine serves in a scope, the view's space by default. */
-    readonly describe: (scope?: string) => Promise<ObjectStoreDescription>;
+    readonly describe: (
+        scope?: string,
+        options?: ViewDescribeOptions,
+    ) => Promise<ObjectStoreDescription>;
     /** How the view calls the packages it declares, by package identifier. */
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */
