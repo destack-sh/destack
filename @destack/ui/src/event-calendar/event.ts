@@ -1,6 +1,14 @@
 import type { IconName } from "@destack/icon";
 import type { Hue } from "@destack/style";
-import { type DateSpan, Duration, PlainDate, PlainTime, Repeat, TimeZone } from "@destack/schema";
+import {
+    type DateSpan,
+    Duration,
+    PlainDate,
+    PlainTime,
+    Repeat,
+    type TimeScale,
+    TimeZone,
+} from "@destack/schema";
 
 /** The milliseconds of a day, from which a timed event shows among the all-day ones. */
 const DAY = Duration.milliseconds({ days: 1 });
@@ -68,6 +76,17 @@ export type CalendarEventDraft = CalendarEvent extends infer Each
 
 /** An event over a time, its start and end instants. */
 export type TimedCalendarEvent = Extract<CalendarEvent, { readonly start: number }>;
+
+/** What a new event covers: whole days with the last one included, or a time. */
+export type CalendarSpan = Omit<DateSpan, "key"> | TimeScale;
+
+/** The verbs of spans. */
+export const CalendarSpan = {
+    /** Report whether a span covers a time rather than whole days. */
+    isTimed(span: CalendarSpan): span is TimeScale {
+        return typeof span.start === "number";
+    },
+};
 
 /** One time an event happens: the event itself, or one of its repeats. */
 export interface CalendarOccurrence {

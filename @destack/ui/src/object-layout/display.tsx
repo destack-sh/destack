@@ -82,6 +82,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import * as board from "../board/index.ts";
 import {
     type CalendarDrop,
+    CalendarSpan,
     CalendarEvent,
     CalendarRepeatChange,
     type CalendarRepeatExtent,
@@ -1522,32 +1523,37 @@ class CalendarPlacement {
         }
     }
 
-    /** Write the period of a new object, else the day or the time of the start. */
-    over(span: TimeScale, moment: Moment): JsonObject {
-        const start = this.isDaily ? TimeZone.date(moment.timeZone, span.start) : span.start;
+    /** Write what a new object covers, whole days as the kind of them where the type has one. */
+    over(span: CalendarSpan, moment: Moment): JsonObject {
+        // take a time
+        const { times } = this;
+        const { timeZone } = moment;
+        if (CalendarSpan.isTimed(span)) {
+            const start = this.isDaily ? TimeZone.date(timeZone, span.start) : span.start;
 
-        return this.times?.place(span, moment) ?? { [this.by]: start };
-    }
-
-    /** Write the hour of a new object at a time, or the whole day where the type takes one. */
-    starting(start: number | PlainDate, moment: Moment): JsonObject {
-        // take the hour at a time
-        if (typeof start === "number") {
-            return this.over({ start, end: start + HOUR }, moment);
+            return times?.place(span, moment) ?? { [this.by]: start };
         }
 
-        // take the day, as the kind of whole days where the type has one
-        const next = PlainDate.add(start, { days: 1 });
-        const day = {
-            start: TimeZone.instant(moment.timeZone, start, "00:00"),
-            end: TimeZone.instant(moment.timeZone, next, "00:00"),
+        // else take the days up to the end of the last
+        const next = PlainDate.add(span.end, { days: 1 });
+        const period = {
+            start: TimeZone.instant(timeZone, span.start, "00:00"),
+            end: TimeZone.instant(timeZone, next, "00:00"),
         };
-        const field = this.times?.field;
-        const kind = this.times?.kind(true);
+        const field = times?.field;
+        const kind = times?.kind(true);
 
-        return this.times === undefined || field === undefined || kind === undefined
-            ? this.over(day, moment)
-            : this.times.values({ [field]: { kind } }, day, moment);
+        return times === undefined || field === undefined || kind === undefined
+            ? this.over(period, moment)
+            : times.values({ [field]: { kind } }, period, moment);
+    }
+
+    /** Write the hour of a new object at a time, or the whole day. */
+    starting(start: number | PlainDate, moment: Moment): JsonObject {
+        const span =
+            typeof start === "number" ? { start, end: start + HOUR } : { start, end: start };
+
+        return this.over(span, moment);
     }
 
     /** Place an object from a day or a time on, as long as before, with the repeat. */
@@ -1966,9 +1972,9 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
         });
     };
 
-    // create an object over the span the person sweeps
+    // create an object over what the person sweeps
     const creation = object.creation();
-    const onCreate = (span: TimeScale) =>
+    const onCreate = (span: CalendarSpan) =>
         actions.start(
             present(creation, "the creation"),
             element ?? null,

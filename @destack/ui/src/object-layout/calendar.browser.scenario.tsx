@@ -1,6 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX, Outlet, Show, useLocation } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
+import { ActionDialog } from "../action/index.ts";
 import { sessionRoute, wiki } from "../test/wiki.ts";
 
 /** Four weeks from the first date on. */
@@ -321,6 +322,33 @@ export const objectLayoutCalendarMoveDays = defineScenario({
         { texts: eventsOn("2026-10-14"), is: ["Office days", "1:00Tokyo call"] },
         { texts: eventsOn("2026-10-15"), is: [] },
         { texts: eventsOn("2026-10-22"), is: ["Office days"] },
+    ],
+});
+
+/** Sweep a new session backwards over eight days, which asks for the title alone. */
+export const objectLayoutCalendarSweep = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "sweep",
+    parameters: {},
+    render: () => (
+        <>
+            <LateSessions />
+            <ActionDialog />
+        </>
+    ),
+    when: [
+        { click: { role: "button", name: "Open the sessions" } },
+        { pointerMove: { css: '[data-slot=event-calendar-day][data-date="2026-10-20"]' } },
+        { pointerDown: {} },
+        { pointerMove: { css: '[data-slot=event-calendar-day][data-date="2026-10-13"]' } },
+        { pointerUp: {}, then: [{ count: { role: "dialog" }, is: 1 }] },
+        { fill: { role: "textbox", within: { role: "dialog" } }, value: "Conference" },
+        { press: "Enter", then: [{ count: { role: "dialog" }, is: 0 }] },
+    ],
+    then: [
+        { texts: eventsOn("2026-10-13"), is: ["Conference"] },
+        { texts: eventsOn("2026-10-19"), is: ["Conference"] },
     ],
 });
 

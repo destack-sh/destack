@@ -105,7 +105,7 @@ export const session = defineObject(
         ],
     },
     (method) => ({
-        create: method.create(),
+        create: method.create({ title: t.context("action")`New session` }),
         update: method.update(),
         delete: method.delete(),
     }),

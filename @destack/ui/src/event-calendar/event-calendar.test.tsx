@@ -25,6 +25,7 @@ import {
     CalendarRepeatChange,
     CalendarRepeatRemoval,
     type CalendarEventDraft,
+    type CalendarSpan,
     EventCalendar,
     EventCalendarAgenda,
     EventCalendarBody,
@@ -83,11 +84,11 @@ function drawCalendar(
     readonly container: HTMLElement;
     readonly changes: CalendarEvent[];
     readonly added: CalendarEventDraft[];
-    readonly created: { readonly start: number; readonly end: number }[];
+    readonly created: CalendarSpan[];
 } {
     const changes: CalendarEvent[] = [];
     const added: CalendarEventDraft[] = [];
-    const created: { readonly start: number; readonly end: number }[] = [];
+    const created: CalendarSpan[] = [];
     const { container } = render(() => (
         <LocaleContext value={() => Localization.of(Locale.parse(tag), [], { timeZone: "UTC" })}>
             <EventCalendar
@@ -539,11 +540,85 @@ test("sweep out a new event", () => {
     pointer("pointermove", 10 * 48 + 16);
     pointer("pointerup", 10 * 48 + 16);
 
-    expect(
-        created.map(
-            (span) => `${TimeZone.time(ZONE, span.start)}-${TimeZone.time(ZONE, span.end)}`,
-        ),
-    ).toEqual(["09:00-10:15"]);
+    expect(created).toEqual([
+        { start: zurich("2026-11-18", "09:00"), end: zurich("2026-11-18", "10:15") },
+    ]);
+});
+
+/** Send a pointer's event to an element at a point. */
+function point(type: string, element: HTMLElement | undefined, x: number, y: number): void {
+    element?.dispatchEvent(
+        new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            clientX: x,
+            clientY: y,
+            pointerId: 3,
+            width: 1,
+            height: 1,
+        }),
+    );
+    flush();
+}
+
+test("create events over whole days in a month", () => {
+    // lay the month out in days of a hundred pixels
+    const { container, created } = drawCalendar("en-GB", "2026-11-18", []);
+    const days = [...container.querySelectorAll<HTMLElement>("[data-slot=event-calendar-day]")];
+    days.forEach((day, index) => {
+        const [left, top] = [(index % 7) * 100, Math.floor(index / 7) * 100];
+        day.getBoundingClientRect = () => new DOMRect(left, top, 100, 100);
+    });
+    const dayOf = (date: PlainDate) => {
+        const index = days.findIndex((day) => day.dataset["date"] === date);
+
+        return {
+            index,
+            day: days[index],
+            x: (index % 7) * 100 + 50,
+            y: Math.floor(index / 7) * 100 + 50,
+        };
+    };
+    const sweeps: string[][] = [];
+    const sweep = (from: PlainDate, x: number, y: number) => {
+        const start = dayOf(from);
+        point("pointerdown", start.day, start.x, start.y);
+        point("pointermove", start.day, x, y);
+        sweeps.push(
+            [...container.querySelectorAll("[data-slot=event-calendar-month-sweep]")].map((each) =>
+                plain(each.textContent),
+            ),
+        );
+        point("pointerup", start.day, x, y);
+    };
+
+    // sweep into the next week, back again, and past the end of a week
+    const thursday = dayOf("2026-11-12");
+    const tuesday = dayOf("2026-11-17");
+    sweep("2026-11-12", tuesday.x, tuesday.y);
+    sweep("2026-11-17", thursday.x, thursday.y);
+    sweep("2026-11-12", 2000, thursday.y);
+
+    // press a day once, twice, and by the key
+    const friday = dayOf("2026-11-20");
+    point("pointerdown", friday.day, friday.x, friday.y);
+    point("pointerup", friday.day, friday.x, friday.y);
+    friday.day?.click();
+    friday.day?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    container.querySelector<HTMLElement>("[data-slot=event-calendar-date][tabindex='0']")?.focus();
+    press(container, "c");
+
+    // write the dates in the first week of each sweep
+    expect({ created, sweeps }).toEqual({
+        created: [
+            { start: "2026-11-12", end: "2026-11-17" },
+            { start: "2026-11-12", end: "2026-11-17" },
+            { start: "2026-11-12", end: "2026-11-15" },
+            { start: "2026-11-20", end: "2026-11-20" },
+            { start: "2026-11-18", end: "2026-11-18" },
+        ],
+        sweeps: [["12 – 17 Nov", ""], ["12 – 17 Nov", ""], ["12 – 15 Nov"]],
+    });
 });
 
 test("list the week's events", () => {
@@ -1824,10 +1899,7 @@ test("act by calendar keys", () => {
 
     expect({
         titles,
-        created: created.map(
-            (span) =>
-                `${TimeZone.date(ZONE, span.start)} ${TimeZone.time(ZONE, span.start)}-${TimeZone.time(ZONE, span.end)}`,
-        ),
+        created,
         selected,
         cleared: container.querySelectorAll("[data-slot=event-calendar-event][data-selected]")
             .length,
@@ -1841,7 +1913,7 @@ test("act by calendar keys", () => {
             "16 – 22 Nov 2026",
         ],
         // the calendar has no clock in tests, so a new event starts at the date's scroll time
-        created: ["2026-11-18 07:00-08:00"],
+        created: [{ start: zurich("2026-11-18", "07:00"), end: zurich("2026-11-18", "08:00") }],
         selected: 1,
         cleared: 0,
     });

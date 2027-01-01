@@ -1,11 +1,13 @@
 import { SectionEmpty } from "../section/index.ts";
 import { state } from "@destack/theme/state";
+import type { Clock } from "@destack/environment";
 import { plural, t } from "@destack/locale";
 import {
     canonicalize,
     type DateSpan,
     nth,
     PlainDate,
+    present,
     WEEK_DAYS,
     MonthGrid,
     Segment,
@@ -29,6 +31,7 @@ import {
     useEnvironment,
 } from "@destack/view";
 import { Draggable, Droppable } from "../drag/index.ts";
+import { Sweep } from "../interaction/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { EventCalendarBackground, EventCalendarEvent, placement } from "./chip.tsx";
 import {
@@ -74,6 +77,8 @@ const styles = style.create({
     },
     month: {
         display: "grid",
+        // leave a press on the days to the sweep
+        userSelect: "none",
         flexGrow: 1,
         minHeight: 0,
         overflowY: "auto",
@@ -120,6 +125,32 @@ const styles = style.create({
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
+    },
+    // cover the days, with the text below the events
+    sweep: {
+        display: "grid",
+        alignContent: "end",
+        gridRow: "1 / -1",
+        marginBlockStart: space[1],
+        overflow: "hidden",
+        paddingBlock: stroke.ring,
+        paddingInline: space[1],
+        backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 20%, transparent)`,
+        color: color.foreground,
+        whiteSpace: "nowrap",
+        fontVariantNumeric: "tabular-nums",
+        pointerEvents: "none",
+        zIndex: 1,
+    },
+    sweepStart: {
+        marginInlineStart: space[1],
+        borderStartStartRadius: radius[2],
+        borderEndStartRadius: radius[2],
+    },
+    sweepEnd: {
+        marginInlineEnd: space[1],
+        borderStartEndRadius: radius[2],
+        borderEndEndRadius: radius[2],
     },
     weekend: {
         backgroundColor: `color-mix(in oklab, ${color.muted} 50%, transparent)`,
@@ -243,6 +274,9 @@ const places = style.create({
         gridRow: String(row),
     }),
     column: (column: number) => ({ gridColumn: String(column) }),
+    days: (column: number, span: number) => ({
+        gridColumn: `${String(column)} / span ${String(span)}`,
+    }),
     shade: (column: number, span: number) => ({
         gridColumn: `${String(column)} / span ${String(span)}`,
         gridRow: "1 / -1",
@@ -267,9 +301,11 @@ export class EventCalendarMonthState {
     readonly shades: Accessor<DateSpan[]>;
     /** The elements of the days, which a drag measures. */
     readonly cells = new Map<PlainDate, HTMLElement>();
+    /** The sweep of a new event over the days, in days since the epoch. */
+    readonly #sweep: Sweep;
 
     /** Lay out the calendar's month, anew only when the month changes. */
-    constructor(calendar: EventCalendarState) {
+    constructor(calendar: EventCalendarState, clock: Pick<Clock, "setTimeout" | "clearTimeout">) {
         // lay the month out in six weeks from the locale's first day
         this.state = calendar;
         const first = createMemo(() => PlainDate.with(calendar.date(), { day: 1 }));
@@ -296,6 +332,69 @@ export class EventCalendarMonthState {
                     .map((event) => CalendarEvent.span(event, calendar.timeZone())),
             { equals: isSameContent },
         );
+
+        // sweep out a new event from day to day
+        this.#sweep = new Sweep(
+            {
+                at: (x, y) => PlainDate.epochDay(this.#nearest(x, y)),
+                canStart: ({ target }) => this.#dayOf(target) !== undefined,
+                onSweep: ({ start, end }) =>
+                    calendar.options.onCreate?.({
+                        start: PlainDate.fromEpochDay(start),
+                        end: PlainDate.fromEpochDay(end),
+                    }),
+            },
+            clock,
+        );
+    }
+
+    /** The days of the sweep under way, none between sweeps. */
+    sweep(): DateSpan | undefined {
+        const span = this.#sweep.span();
+
+        return span === undefined
+            ? undefined
+            : {
+                  key: "sweep",
+                  start: PlainDate.fromEpochDay(span.start),
+                  end: PlainDate.fromEpochDay(span.end),
+              };
+    }
+
+    /** Read the handlers that create an event by a sweep over days or a double click on one. */
+    attributes() {
+        return mergeProperties(this.#sweep.attributes(), {
+            onDblClick: ({ target }: MouseEvent) => {
+                const day = this.#dayOf(target);
+                if (day !== undefined) {
+                    this.state.options.onCreate?.({ start: day, end: day });
+                }
+            },
+        });
+    }
+
+    /** Find the day whose empty room is pressed, none where the calendar creates nothing. */
+    #dayOf(target: EventTarget | null): PlainDate | undefined {
+        const { options } = this.state;
+        const isCreating = options.onCreate !== undefined && options.mode !== "availability";
+
+        return isCreating ? [...this.cells].find(([, cell]) => cell === target)?.[0] : undefined;
+    }
+
+    /** Find the day nearest a point, as a sweep may leave the month. */
+    #nearest(x: number, y: number): PlainDate {
+        // measure every day
+        const distances = [...this.cells].map(([day, cell]) => {
+            // measure how far the point is outside the day
+            const { left, right, top, bottom } = cell.getBoundingClientRect();
+            const across = Math.max(left - x, 0, x - right);
+            const along = Math.max(top - y, 0, y - bottom);
+
+            return { day, distance: Math.hypot(across, along) };
+        });
+        const [nearest] = distances.toSorted((one, other) => one.distance - other.distance);
+
+        return present(nearest, "the day nearest a sweep").day;
     }
 
     /** Report whether a drag aims at a day. */
@@ -355,7 +454,8 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     // lay the month out, and move the focused day through it by the keys
     const calendar = useEventCalendar();
     const locale = useLocale();
-    const month = new EventCalendarMonthState(calendar);
+    const { clock } = useEnvironment();
+    const month = new EventCalendarMonthState(calendar, clock);
     const measured = new Map<PlainDate, DOMRect>();
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;
@@ -426,11 +526,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     );
 
     // turn the pages by a finger's swipe
-    const swipe = new EventCalendarSwipe(
-        calendar,
-        () => locale().direction === "rtl",
-        useEnvironment().clock,
-    );
+    const swipe = new EventCalendarSwipe(calendar, () => locale().direction === "rtl", clock);
 
     return (
         <EventCalendarMonthContext value={month}>
@@ -451,8 +547,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                             ));
                         },
                     },
-                    {
-                        ...swipe.attributes(),
+                    mergeProperties(mergeProperties(swipe.attributes(), month.attributes()), {
                         ref: (created: HTMLDivElement) => (element = created),
                         onKeyDown: (event: KeyboardEvent) =>
                             event.defaultPrevented
@@ -460,7 +555,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                                 : calendar.focus.move(event, locale().direction),
                         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
                             calendar.focus.focusOut(event),
-                    },
+                    }),
                 ),
             )}
 
@@ -603,10 +698,65 @@ export function EventCalendarWeek(
                                 );
                             }}
                         </For>
+
+                        {/* New event */}
+                        <EventCalendarMonthSweep />
                     </>
                 );
             },
         },
+    );
+}
+
+/** Render the new event swept out over a week's days, with its dates where the event starts. */
+export function EventCalendarMonthSweep(properties: EventCalendarPartProperties): JSX.Element {
+    // cut the sweep to the week
+    const locale = useLocale();
+    const month = useEventCalendarMonth();
+    const { days } = useEventCalendarWeek();
+    const rest = omit(properties, "children");
+    const segments = createMemo(
+        () => {
+            const swept = month.sweep();
+
+            return swept === undefined
+                ? []
+                : Segment.stack([swept], days).map((segment) => ({ segment, swept }));
+        },
+        { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+    );
+
+    return (
+        <For each={segments()}>
+            {({ segment, swept }) => {
+                const columns = Segment.columns(segment, days);
+
+                return renderElement(
+                    "div",
+                    "event-calendar-month-sweep",
+                    rest,
+                    () => [
+                        text.xs,
+                        styles.sweep,
+                        places.days(columns.start + 1, columns.span),
+                        segment.isStart && styles.sweepStart,
+                        segment.isEnd && styles.sweepEnd,
+                    ],
+                    {
+                        get children() {
+                            return contentOr(properties, () =>
+                                segment.isStart
+                                    ? locale().plainDateRange(swept.start, swept.end, {
+                                          day: "numeric",
+                                          month: "short",
+                                      })
+                                    : null,
+                            );
+                        },
+                    },
+                );
+            }}
+        </For>
     );
 }
 

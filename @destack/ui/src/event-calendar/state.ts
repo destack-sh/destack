@@ -72,6 +72,7 @@ import {
     CalendarEvent,
     type CalendarEventDraft,
     type CalendarOccurrence,
+    type CalendarSpan,
     type TimedCalendarEvent,
 } from "./event.ts";
 import { CalendarRepeatChange, CalendarRepeatRemoval } from "./repeat.ts";
@@ -193,8 +194,8 @@ export interface EventCalendarOptions extends CalendarAvailabilityOptions {
         recurrenceId: PlainDate | undefined,
         element: HTMLElement | null,
     ) => void;
-    /** Handle the person sweeping out a new event over empty time. */
-    readonly onCreate?: (span: TimeScale) => void;
+    /** Handle the person creating an event over empty time or over whole days. */
+    readonly onCreate?: (span: CalendarSpan) => void;
     /** Handle the person adding an event, such as a copy dropped with Alt held or a duplicate. */
     readonly onEventAdd?: (event: CalendarEventDraft) => void;
     /** Handle the person removing an event that happens once. */
@@ -1412,8 +1413,15 @@ export class EventCalendarState {
             : VIEW_TITLES[view];
     }
 
-    /** Create an hour-long event from the next snap today, else from the date's scroll time. */
+    /** Create an event on the date: the whole day in a month, else an hour from the next snap. */
     createNow(): void {
+        // take the whole day where the view shows no hours
+        if (this.view() === "month") {
+            this.options.onCreate?.({ start: this.date(), end: this.date() });
+
+            return;
+        }
+
         // start at today's next snap while the date is today, else at the scroll time
         const zone = this.timeZone();
         const now = this.now();

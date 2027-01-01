@@ -14,6 +14,7 @@ export {
     type CalendarEventDisplay,
     type CalendarEventDraft,
     type CalendarOccurrence,
+    CalendarSpan,
     type TimedCalendarEvent,
 } from "./event.ts";
 export { CalendarRepeatChange, CalendarRepeatRemoval } from "./repeat.ts";
@@ -53,6 +54,7 @@ export {
     EventCalendarMonth,
     EventCalendarMonthState,
     EventCalendarMonthDay,
+    EventCalendarMonthSweep,
     EventCalendarMore,
     EventCalendarDots,
     EventCalendarDayList,
