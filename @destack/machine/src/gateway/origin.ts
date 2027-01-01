@@ -525,7 +525,7 @@ export class Origin {
 
     /** Report whether a person may open an installation. */
     async #isOpen(
-        { sub: person, credential }: Omit<PersonGrant, "grant">,
+        { sub: person, credential }: Pick<PersonGrant, "sub" | "credential">,
         found: Installation,
         linkSecrets: readonly string[],
     ): Promise<boolean> {
@@ -2794,12 +2794,25 @@ export class Origin {
         const { database, id } = this.#space;
         const isShell = page.mount.kind === "space";
         const installations = isShell ? await Installation.read(database.snapshot(), id) : [found];
-        const stored = installations.filter(
+        const served = installations.filter(
             (each) =>
                 each.current !== null &&
                 each.source.kind !== "checkout" &&
                 (each.trust === "untrusted") !== isShell,
         );
+
+        // leave out the apps the person may not open
+        const person = {
+            sub: schema.identifier("user").parse(visitor.subject.id),
+            credential: visitor.credential,
+        };
+        const opens = await Promise.all(
+            served.map(
+                async (each) =>
+                    each.id === found.id || (await this.#isOpen(person, each, page.linkSecrets)),
+            ),
+        );
+        const stored = served.filter((_, index) => opens[index] === true);
 
         // describe the app of the page first
         const visit = await this.#visit(visitor);

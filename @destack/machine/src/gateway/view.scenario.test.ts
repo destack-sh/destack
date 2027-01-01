@@ -533,6 +533,28 @@ test("describe the pages a person's device stores", async () => {
     });
 });
 
+test("describe the apps a person may open", async () => {
+    // install a trusted app in the home of the owner
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const { id } = await installTasks(opened);
+    const { installation } = await computer.installations(opened.login, spaceId);
+    await installation.update({ scope: spaceId, id, trust: "trusted" });
+
+    // read the pages as the owner and as a guest
+    const { universe } = computer.world;
+    const read = async (email: string) => {
+        const home = await TestHome.signIn(opened, await universe.signIn(email));
+        const response = await home.fetch(OriginPath.page);
+
+        return DevicePageSet.parse(await response.json()).pages.map((page) => page.installation);
+    };
+    expect([await read(OWNER_EMAIL), await read("guest@example.test")]).toEqual([
+        ["home", "tasks"],
+        ["home"],
+    ]);
+});
+
 test("serve a mounting page the view's context and module", async () => {
     // install and trust notes, then exchange Home's session for it
     const opened = await openHome();
