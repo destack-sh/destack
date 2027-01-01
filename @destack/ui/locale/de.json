@@ -405,11 +405,6 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "und {$count} weitere"
         },
-        "14y7j3y2r47qq": {
-            "source": "Pictures are not loaded.",
-            "locations": ["src/html-frame/html-frame.tsx"],
-            "translation": "Bilder sind nicht geladen."
-        },
         "151sseno4vayg": {
             "source": "Font",
             "context": "action",

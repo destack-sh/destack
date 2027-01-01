@@ -20,18 +20,21 @@ const ACTIVE = [
     "set",
 ].join(",");
 
+/** A clear picture of one pixel, in the place of one that is missing. */
+const CLEAR = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 /** The protocols a link may have: the web, a mailbox and a telephone. */
 const PROTOCOLS = ["https:", "http:", "mailto:", "tel:"];
 
 /** What a frame of foreign HTML tells its page. */
 export const HtmlReport = schema.discriminatedUnion("kind", [
     schema.object({
-        /** The text has another size, or held back a picture. */
+        /** The text has another size, or a picture was blocked. */
         kind: schema.literal("size"),
         /** The height of the text in CSS pixels. */
         height: schema.number().int().min(0).max(MAX_HEIGHT),
-        /** Whether the frame held back a remote picture. */
-        isHeld: schema.boolean(),
+        /** Whether the frame blocked a remote picture. */
+        isBlocked: schema.boolean(),
     }),
     schema.object({
         /** The person clicked without selecting text, so the page takes the keyboard back. */
@@ -50,7 +53,7 @@ const parsed = new DOMParser().parseFromString(TEXT, "text/html");
 // read its root by the prototype, as an element's name hides the properties of its document
 const root = Reflect.get(Document.prototype, "documentElement", parsed);
 
-// put what a form holds in its place, as its fields hide the methods of the form
+// replace a form by the content of the form
 for (const form of root.querySelectorAll("form")) {
     const range = new Range();
     range.selectNodeContents(form);
@@ -109,22 +112,43 @@ for (const control of root.querySelectorAll("input, textarea, select, button")) 
     control.setAttribute("disabled", "");
 }
 
-// show inline pictures, hold back remote ones, and leave out others, such as the email's own files
-let isHeld = false;
+// read the Content-ID of a picture of the email's files
+const contentOf = (address) => /^\\s*cid:(.*?)\\s*$/iu.exec(address ?? "")?.[1] ?? "";
+
+// place each picture by the address
+const places = new Map();
+let isBlocked = false;
 for (const picture of root.querySelectorAll("img, source, video, input, image, [background]")) {
     for (const name of ["src", "srcset", "poster", "background", "href", "xlink:href"]) {
-        const address = complete(picture.getAttribute(name)) ?? "data:";
+        const value = picture.getAttribute(name);
+        const address = complete(value) ?? "data:";
+        const content = contentOf(value);
         const isRemote = /^https?:/iu.test(address);
-        if (isRemote ? IS_HELD : !/^data:/iu.test(address)) {
+        if (content !== "") {
+            places.set(content, [...(places.get(content) ?? []), { picture, name }]);
+        }
+        if (isRemote ? IS_BLOCKED : !/^data:/iu.test(address)) {
             picture.removeAttribute(name);
-            isHeld ||= isRemote;
-        } else if (isRemote) {
+            isBlocked ||= isRemote;
+        } else if (picture.hasAttribute(name)) {
             picture.setAttribute(name, address);
         }
     }
 }
 
-// report the height, and whether a picture was held back
+// leave the place of a missing picture empty
+for (const picture of root.querySelectorAll("img")) {
+    const clear = () => {
+        picture.removeAttribute("srcset");
+        picture.setAttribute("src", ${JSON.stringify(CLEAR)});
+    };
+    picture.addEventListener("error", clear, { once: true });
+    if (!picture.hasAttribute("src") && !picture.hasAttribute("srcset")) {
+        clear();
+    }
+}
+
+// report the height, and whether a picture was blocked
 let height = 0;
 const page = document.documentElement;
 const measure = () => Math.ceil(page.getBoundingClientRect().height);
@@ -134,11 +158,11 @@ const report = () => {
         return;
     }
     height = measure();
-    parent.postMessage({ kind: "size", height: Math.min(height, ${String(MAX_HEIGHT)}), isHeld }, "*");
+    parent.postMessage({ kind: "size", height: Math.min(height, ${String(MAX_HEIGHT)}), isBlocked }, "*");
 };
 addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) => {
-    if (effectiveDirective === "img-src" && !isHeld && !blockedURI.startsWith("cid")) {
-        isHeld = true;
+    if (effectiveDirective === "img-src" && !isBlocked && !blockedURI.startsWith("cid")) {
+        isBlocked = true;
         report();
     }
 });
@@ -174,6 +198,25 @@ addEventListener("resize", () => {
     }
 });
 fit();
+
+// show the pictures that the page sends
+addEventListener("message", ({ source, data }) => {
+    if (source !== parent) {
+        return;
+    }
+    for (const [content, address] of Object.entries(data)) {
+        for (const { picture, name } of places.get(content) ?? []) {
+            picture.setAttribute(name, address);
+        }
+        places.delete(content);
+    }
+});
+
+// fit the text again once a picture has a size
+document.addEventListener("load", () => {
+    fit();
+    report();
+}, { capture: true });
 new ResizeObserver(() => {
     if (measure() !== height) {
         report();
@@ -181,21 +224,21 @@ new ResizeObserver(() => {
 }).observe(page);
 `;
 
+/** The pictures of an email's files as `data:` addresses, by Content-ID. */
+export type HtmlPictures = Readonly<Record<string, string>>;
+
 /** Write the document that shows foreign HTML, its policy and script before the text. */
-export function writeDocument(html: string, isHeld: boolean, nonce: string): string {
+export function writeDocument(html: string, isBlocked: boolean, nonce: string): string {
     // allow the one script, styles and pictures: remote ones only when asked for
     const policy = [
         "default-src 'none'",
         `script-src 'nonce-${nonce}'`,
         "style-src 'unsafe-inline'",
-        `img-src data:${isHeld ? "" : " https:"}`,
+        `img-src data:${isBlocked ? "" : " https:"}`,
         "base-uri 'none'",
         "form-action 'none'",
         "upgrade-insecure-requests",
     ].join("; ");
-
-    // write the text as a string without a tag, so it ends no element of the document
-    const text = JSON.stringify(html).replaceAll("<", String.raw`\u003c`);
 
     return [
         "<!doctype html>",
@@ -207,6 +250,7 @@ export function writeDocument(html: string, isHeld: boolean, nonce: string): str
         "<style>:root { color-scheme: light; height: auto !important; font: 14px/1.5 system-ui, sans-serif; ",
         "overflow-wrap: break-word; } body { margin: 0; }</style>",
         `<body><script type="module" nonce="${nonce}">`,
-        `const TEXT = ${text}; const IS_HELD = ${String(isHeld)};${SCRIPT}</script>`,
+        `const TEXT = ${JSON.stringify(html).replaceAll("<", String.raw`\u003c`)}; `,
+        `const IS_BLOCKED = ${String(isBlocked)};${SCRIPT}</script>`,
     ].join("");
 }

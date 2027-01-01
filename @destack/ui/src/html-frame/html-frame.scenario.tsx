@@ -35,15 +35,21 @@ a:any-link:not([title]), a [title], input:enabled { display: block; height: 5000
 <img srcset="a.png 1x,${RUNS.spaces}b.png 2x"><form>${"<hr hidden>".repeat(300_000)}</form><form name="one"><input name="removeAttribute" type="hidden"></form>
 <form style="color: red"><input id="getAttribute" type="hidden"></form>
 <img src="x" onerror="${ATTACK}">
-<img src="${PIXEL}" onload="parent.postMessage({ kind: 'size', height: 9000, isHeld: false }, '*')">
+<img src="${PIXEL}" onload="parent.postMessage({ kind: 'size', height: 9000, isBlocked: false }, '*')">
 <iframe srcdoc="<script>parent.${ATTACK}</script>"></iframe>
 <svg width="10" height="10" onload="${ATTACK}"><script>${ATTACK}</script></svg>
 <a href="/settings">Settings</a><a href="#part">Part</a><a href="vscode://file">Editor</a>
 <input pattern="a"><img name="documentElement"><img name="documentElement"><img name="body" id="parent">
 <img name="body" id="innerWidth"><img name="head"><img name="querySelectorAll"><img name="childNodes">`;
 
-/** An email with a picture among its own files, which shows its description alone. */
+/** An email with a missing picture, which shows the description alone. */
 const ATTACHED = '<img src="cid:press@paper.example" alt="The press">';
+
+/** A picture twice as wide as high. */
+const BANNER = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>')}`;
+
+/** An email as high as the picture. */
+const PICTURES = '<img src="cid:banner" alt="Banner" style="display: block; width: 100px">';
 
 /** Styles of the window's height, as many emails have. */
 const TALL = `<style>html, body { height: 100%; }</style>
@@ -53,7 +59,7 @@ const TALL = `<style>html, body { height: 100%; }</style>
 /** A text of twice the width of its frame, whose size no font changes. */
 const WIDE = '<div style="width: 800px; height: 200px">Wide</div>';
 
-/** A newsletter that holds back its remote picture. */
+/** A newsletter with a blocked remote picture. */
 export const htmlFrameNewsletter = defineScenario({
     of: HtmlFrame,
     name: "newsletter",
@@ -82,11 +88,18 @@ export const htmlFrameWide = defineScenario({
     ),
 });
 
-/** An email with a picture among its own files. */
+/** An email with a missing picture. */
 export const htmlFrameAttached = defineScenario({
     of: HtmlFrame,
     name: "attached",
     render: () => <HtmlFrame title="Attached" html={ATTACHED} />,
+});
+
+/** An email with the picture of a file. */
+export const htmlFramePictures = defineScenario({
+    of: HtmlFrame,
+    name: "pictures",
+    render: () => <HtmlFrame title="Pictures" html={PICTURES} pictures={{ banner: BANNER }} />,
 });
 
 /** A text sized by its window's height, which would grow or fold its frame. */
