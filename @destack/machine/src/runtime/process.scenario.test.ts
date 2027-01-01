@@ -70,22 +70,23 @@ console.log(JSON.stringify({ format: "${WORKLOAD_FORMAT.tag}" }));
 /** More than the idle time of a handler, which is a minute. */
 const IDLE_MILLISECONDS = 90_000;
 
-/** A handler that answers its process id, at `/stream` until the call to `/end`. */
+/** A handler that answers the id of its start, at `/stream` until the call to `/end`. */
 const STREAM_RUNNER = `
 const lines = console[Symbol.asyncIterator]();
 await lines.next();
 const ended = Promise.withResolvers();
+const id = crypto.randomUUID();
 Bun.serve({
     unix: process.env.DESTACK_SERVER_SOCKET,
     fetch: (request) => {
         if (new URL(request.url).pathname.endsWith("/end")) {
             ended.resolve();
-            return new Response(String(process.pid));
+            return new Response(id);
         }
         return new Response(async function* () {
-            yield process.pid + " ";
+            yield id + " ";
             await ended.promise;
-            yield String(process.pid);
+            yield id;
         });
     },
 });
