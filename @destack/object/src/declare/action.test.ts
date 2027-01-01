@@ -20,6 +20,7 @@ import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { testSimulation } from "../test/world.ts";
 import { field } from "../field/index.ts";
+import { ActionInput } from "./input.ts";
 import { defineObject, device, ObjectType } from "../object/index.ts";
 import { file } from "../file/index.ts";
 import { timed } from "../trait/index.ts";
@@ -2347,6 +2348,14 @@ test("title structures in words", () => {
         "one, two",
         "yes",
     ]);
+});
+
+test("leave a picked object of any type to the person", () => {
+    // point a link at whatever the person picks, from an issue's page
+    const target = ActionInput.of("target", field.reference());
+    const page = Place.current(issue.reference("device-1", "issue-1"));
+
+    expect(target.shown([page])).toBeUndefined();
 });
 
 test("take the selected objects of any type", () => {

@@ -493,7 +493,7 @@ export class ActionInput {
         }
 
         // take the one object the person is on for an input of any type, the selected ones first
-        if (objects.types === "any") {
+        if (objects.types === "any" && objects.source !== "picked") {
             const one = Place.one(places);
             const selected = objects.source === "selected" ? Place.selection(places) : [];
 
