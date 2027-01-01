@@ -1,4 +1,4 @@
-import { Condition, type JsonCondition, type Search } from "@destack/db";
+import { type BucketStart, Condition, type JsonCondition, type Search } from "@destack/db";
 import {
     type Field,
     Place,
@@ -54,6 +54,7 @@ import { createLimit } from "./limit.ts";
 import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
 import { LocationList } from "../location/location.ts";
+import type { ViewQuery, ViewQueryChange } from "../declare/view.ts";
 import { useOutlet, useOutletList } from "../location/outlet.tsx";
 import { useLocationState } from "../location/state.ts";
 import { useActions } from "../page/action.ts";
@@ -69,6 +70,7 @@ const LIMITED_DISPLAYS: ReadonlySet<Layout["display"]["kind"]> = new Set([
     "list",
     "table",
     "board",
+    "chart",
 ]);
 
 /** A layout the space saved, as its queries find it. */
@@ -78,7 +80,7 @@ type LayoutRow = FindResult<typeof layout, typeof layout>;
 type PropertyRow = FindResult<typeof property, typeof property>;
 
 /** How a person arranges layouts, by key. */
-type LayoutArrangements = Readonly<Record<string, LayoutArrangement>>;
+export type LayoutArrangements = Readonly<Record<string, LayoutArrangement>>;
 
 /** A change of a person's arrangements on its way to the setting. */
 interface ArrangementChange {
@@ -102,8 +104,6 @@ export class LayoutCatalog {
     readonly active: Accessor<Readonly<Record<string, Field>>>;
     /** The layouts as values: the declared, each saved one in place of its name's, as arranged. */
     readonly #arranged: Accessor<readonly Layout[]>;
-    /** The type's key, which saved layouts and arrangements refer to it by. */
-    readonly #key: string;
     /** How the person arranges each layout, by key. */
     readonly #arrangements: Accessor<LayoutArrangements>;
     /** Set the person's arrangements in the page's installation, showing some until it arrives. */
@@ -122,11 +122,21 @@ export class LayoutCatalog {
         readonly property: typeof property;
     }>;
 
-    /** Follow a type's layouts, the space's saved ones, and the person's arrangements. */
-    constructor(type: ObjectType) {
+    /** Write the key of a layout's arrangement: the type's key and the layout's name. */
+    static key(type: ObjectType, name: string): string {
+        return `${ObjectTypeReference.key(type.typeReference)}/${name}`;
+    }
+
+    /** Follow a type's layouts, the saved ones and arrangements, the person's by default. */
+    constructor(
+        type: ObjectType,
+        store?: readonly [
+            Accessor<LayoutArrangements>,
+            (next: LayoutArrangements) => Submission<unknown>,
+        ],
+    ) {
         // follow the space's saved layouts of the type
         this.type = type;
-        this.#key = ObjectTypeReference.key(type.typeReference);
         this.#random = useEnvironment().random;
         const client = useClient({ layout, property });
         this.#client = client;
@@ -146,8 +156,8 @@ export class LayoutCatalog {
             Property.fields(properties().filter((each) => each.archivedAt === null)),
         );
 
-        // follow the person's arrangement of them
-        const [kept, set] = useSetting(arrangements);
+        // follow the arrangements
+        const [kept, set] = store ?? useSetting(arrangements);
         const [change, setChange] = createSignal<ArrangementChange | undefined>(undefined, {
             ownedWrite: true,
         });
@@ -307,8 +317,8 @@ export class LayoutCatalog {
                       id: row.id,
                       title,
                       layout: MergePatch.diff(
-                          Layout.stored,
-                          Layout.stored.parse(row.layout),
+                          Layout.content,
+                          Layout.content.parse(row.layout),
                           shown,
                       ),
                   });
@@ -375,7 +385,7 @@ export class LayoutCatalog {
 
     /** Key a layout of the type for the person's arrangement. */
     #keyOf(name: string): string {
-        return `${this.#key}/${name}`;
+        return LayoutCatalog.key(this.type, name);
     }
 }
 
@@ -412,6 +422,14 @@ export interface LayoutSource<Row extends ObjectRow> {
         readonly where: JsonCondition;
         readonly phase?: QueryPhase;
     }) => ObjectQuery<ReadonlyMap<number, number>>;
+    /** Measure the totals of a layout in each bucket of a time or date, by its start. */
+    readonly totalsBy: <Start extends BucketStart>(options: {
+        readonly layout: Layout;
+        readonly name: string;
+        readonly starts: readonly Start[];
+        readonly where: JsonCondition;
+        readonly phase?: QueryPhase;
+    }) => ObjectQuery<ReadonlyMap<Start, ObjectTotals>>;
 }
 
 /** Read the objects of a type known only at run time, in the view's scope or a given one. */
@@ -435,6 +453,23 @@ export interface LayoutQueryProperties {
     readonly beside?: JsonCondition | undefined;
     /** The scope the source reads, absent for the one the type lives in for the view. */
     readonly scope?: string;
+    /** Where the layout, phase and day shown are, absent for the address of the nearest outlet. */
+    readonly location?: LayoutLocation;
+}
+
+/** Where a list reads the layout, phase and day shown, and moves to others. */
+export interface LayoutLocation {
+    /** The layout, phase and day. */
+    readonly query: Accessor<Pick<ViewQuery, "layout" | "phase" | "day">>;
+    /** Show another layout or day. */
+    readonly navigate: (query: Pick<ViewQueryChange, "layout" | "day">) => void;
+}
+
+/** Read where the address of the nearest outlet is. */
+function useLayoutLocation(): LayoutLocation {
+    const [location, navigate] = useOutlet();
+
+    return { query: () => location().query, navigate: (query) => navigate({ query }) };
 }
 
 /** The objects a route or a section shows: by a layout, filtered, within a condition. */
@@ -453,8 +488,8 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly #properties: LayoutQueryProperties;
     /** What it reads the objects through. */
     readonly #source: LayoutSource<Row>;
-    /** The address of the nearest outlet, which picks the layout, and its navigation. */
-    readonly #outlet: ReturnType<typeof useOutlet>;
+    /** Where the layout, phase and day shown are. */
+    readonly #location: LayoutLocation;
     /** Replace the person's filter. */
     readonly #setFilter: (condition: JsonCondition) => void;
     /** The time a calendar shows, absent until it reports one. */
@@ -513,11 +548,11 @@ export class LayoutQuery<Row extends ObjectRow> {
         this.#window = window;
         this.#setWindow = (each) => void setWindow(each);
 
-        // read and write the layout in the nearest outlet's address
-        this.#outlet = useOutlet();
-        const [location] = this.#outlet;
-        this.name = createMemo(() => this.catalog.shown(location().query.layout).name);
-        this.phase = createMemo(() => location().query.phase);
+        // read and write the layout where the list is, by default in the nearest outlet's address
+        const location = properties.location ?? useLayoutLocation();
+        this.#location = location;
+        this.name = createMemo(() => this.catalog.shown(location.query().layout).name);
+        this.phase = createMemo(() => location.query().phase);
 
         // show the list as the page's own, except in a phase, which the entry does not state
         this.#register = () => {
@@ -548,7 +583,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         });
         onCleanup(
             actions.place(() => {
-                const current = saved();
+                const current = properties.location === undefined ? saved() : undefined;
 
                 return current === undefined ? new Place() : Place.current(current);
             }),
@@ -648,6 +683,23 @@ export class LayoutQuery<Row extends ObjectRow> {
             name,
             starts,
             where: { AND: [filter, this.#properties.within] },
+            ...this.#phased(),
+        });
+    }
+
+    /** Measure the totals of each bucket of a time or date, of its groups by value too. */
+    totalsBy<Start extends BucketStart>(
+        name: string,
+        starts: readonly Start[],
+    ): ObjectQuery<ReadonlyMap<Start, ObjectTotals>> {
+        // group by the values beside the time
+        const groupBy = (this.layout().groupBy ?? []).filter(({ by }) => by === "value");
+
+        return this.#source.totalsBy({
+            layout: { ...this.#queryLayout(), groupBy },
+            name,
+            starts,
+            where: { AND: [this.filter(), this.#properties.within] },
             ...this.#phased(),
         });
     }
@@ -801,21 +853,17 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Show the objects by another layout, by its name. */
     pick(name: string): void {
-        const [, navigate] = this.#outlet;
-        navigate({ query: { layout: name } });
+        this.#location.navigate({ layout: name });
     }
 
     /** Read the day its calendar shows, none for today. */
     day(): PlainDate | undefined {
-        const [location] = this.#outlet;
-
-        return location().query.day;
+        return this.#location.query().day;
     }
 
     /** Show another day on its calendar. */
     setDay(day: PlainDate): void {
-        const [, navigate] = this.#outlet;
-        navigate({ query: { day } });
+        this.#location.navigate({ day });
     }
 
     /** Replace the person's filter. */
