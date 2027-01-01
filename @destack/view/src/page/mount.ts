@@ -5,11 +5,11 @@ import { TelemetryScope } from "@destack/telemetry";
 import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import { Loading } from "../solid/loading.ts";
-import { untrack } from "../solid/reactive.ts";
+import { createEffect, untrack } from "../solid/reactive.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo, createSignal, onCleanup, useContext } from "solid-js";
+import { type Accessor, createMemo, createSignal, useContext } from "solid-js";
 import { Subscription } from "@destack/object/client";
 import { canonicalize, type schema } from "@destack/schema";
 import type { Setting } from "@destack/setting";
@@ -125,14 +125,6 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
             display = () => DEFAULT_DISPLAY;
         }
 
-        // create the components once the theme and display resolve
-        const isReady = createMemo(() => {
-            current();
-            display();
-
-            return true;
-        });
-
         // store the covers a view draws
         const content = () =>
             mount === undefined || mount.covers.length === 0
@@ -149,7 +141,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                 return createComponent(DisplayContext, {
                     value: display,
                     get children() {
-                        return isReady() && content();
+                        return content();
                     },
                 });
             },
@@ -207,67 +199,55 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
     });
     const replica = useReplica(setting, { scope: () => selection().scope });
     const environment = useEnvironment();
-    const values = createMemo<StyleValues>(() => {
-        // follow the person's style and palette settings until the scope changes or unmounts
-        const stopping = new AbortController();
-        onCleanup(() => stopping.abort());
-        const place = selection();
-        const store = new StyleStore(place.scope, environment.storage.local);
-        const resolve = ({ chain, values: rows, device }: SettingChain): StyleValues => {
-            const read = <Value extends schema.Schema>(declared: Setting<Value>) =>
-                declared.resolve(place, rows, chain, device).value;
+    const empty: SettingChain = { chain: [], values: [], device: [] };
+    const stored = (place: ReturnType<typeof selection>) =>
+        attempt(() => new StyleStore(place.scope, environment.storage.local).read(), telemetry);
+    const [values, setValues] = createSignal<StyleValues>(
+        (() => {
+            const place = untrack(selection);
 
-            return {
-                theme: read(theme),
-                appearance: read(appearance),
-                accent: read(accent),
-                contrast: read(contrast),
-                density: read(density),
-                motion: read(motion),
-                textSize: read(textSize),
-                typeface: read(typeface),
-                keybindings: read(keybindings),
-            };
-        };
+            return stored(place) ?? resolveStyle(place, empty);
+        })(),
+        { ownedWrite: true },
+    );
 
-        return (async function* () {
-            // start with the style the person last saw
-            const opening = replica().replica;
-            const last = attempt(() => store.read(), telemetry);
-            if (last !== undefined) {
-                yield last;
-            }
+    // follow the person's style and palette settings once the device opens
+    createEffect(
+        () => ({ place: selection(), opening: replica().replica }),
+        ({ place, opening }) => {
+            // draw at once with the person's last stored style, else the default
+            const store = new StyleStore(place.scope, environment.storage.local);
+            setValues(stored(place) ?? resolveStyle(place, empty));
 
-            // follow the settings, and store each style for the next page
-            try {
-                const live = SettingValue.values(
-                    await opening,
-                    theme.reference.packageId,
-                    place,
-                ).subscribe();
+            // follow the settings and store each style for the next page
+            const stopping = new AbortController();
+            const follow = async () => {
                 try {
-                    for await (const chain of Subscription.values(live, stopping.signal)) {
-                        const next = resolve(chain);
-                        attempt(() => store.write(next), telemetry);
-                        yield next;
+                    const live = SettingValue.values(
+                        await opening,
+                        theme.reference.packageId,
+                        place,
+                    ).subscribe();
+                    try {
+                        for await (const chain of Subscription.values(live, stopping.signal)) {
+                            const next = resolveStyle(place, chain);
+                            attempt(() => store.write(next), telemetry);
+                            setValues(next);
+                        }
+                    } finally {
+                        await live.close();
                     }
-                } finally {
-                    await live.close();
+                } catch (error) {
+                    if (!stopping.signal.aborted) {
+                        ViewState.record(error, telemetry);
+                    }
                 }
-            } catch (error) {
-                // stop with the page
-                if (stopping.signal.aborted) {
-                    return;
-                }
+            };
+            follow().catch(reportError);
 
-                // show every default on a first visit once the settings cannot be read
-                ViewState.record(error, telemetry);
-                if (last === undefined) {
-                    yield resolve({ chain: [], values: [], device: [] });
-                }
-            }
-        })();
-    });
+            return () => stopping.abort();
+        },
+    );
     const read = <Name extends keyof StyleValues>(name: Name): Accessor<StyleValues[Name]> =>
         createMemo(() => values()[name], {
             equals: (one, other) => canonicalize(one) === canonicalize(other),
@@ -308,6 +288,27 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
     actions.setShortcuts(shortcuts);
 
     return { theme: current, display, keybindings: shortcuts };
+}
+
+/** Resolve a person's style and palette settings from one setting chain. */
+function resolveStyle(
+    place: Parameters<typeof SettingValue.values>[2],
+    { chain, values: rows, device }: SettingChain,
+): StyleValues {
+    const read = <Value extends schema.Schema>(declared: Setting<Value>) =>
+        declared.resolve(place, rows, chain, device).value;
+
+    return {
+        theme: read(theme),
+        appearance: read(appearance),
+        accent: read(accent),
+        contrast: read(contrast),
+        density: read(density),
+        motion: read(motion),
+        textSize: read(textSize),
+        typeface: read(typeface),
+        keybindings: read(keybindings),
+    };
 }
 
 /** Use the browser's storage, recording a storage that the browser blocks or fills up. */

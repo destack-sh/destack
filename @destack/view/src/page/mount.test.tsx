@@ -209,24 +209,20 @@ test("draw a view for a person whose style cannot be read", async () => {
     expect(textContent).toBe(`en: Saved ${OPEN}3${CLOSE} notes`);
 });
 
-/** Show the appearance the page is drawn in. */
+/** Show the appearance and text size the page is drawn in. */
 function Look() {
-    return <p>{useDisplay()().appearance}</p>;
+    const display = useDisplay();
+
+    return <p>{`${display().appearance}:${display().textSize}`}</p>;
 }
 
-test("draw a view in the style its person last saw", async () => {
-    // store a dark page for the person, whose own scope never opens
+test("draw a view in the style its person last saw, defaulting on first visit and for another person", async () => {
+    // store a dark, large style for the returning person while the device never opens
     await using simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("view");
     const person = "user-01996ab0-0000-7000-8000-00000000f004";
     const other = "user-01996ab0-0000-7000-8000-00000000f005";
-    new StyleStore(person, environment.storage.local).write({
-        theme: null,
-        ...DEFAULT_DISPLAY,
-        appearance: "dark",
-        keybindings: {},
-    });
-    const draw = async (id: string) => {
+    const draw = (id: string) => {
         const element = document.createElement("div");
         const dispose = renderView(Look, element, {
             package: import.meta.destack.package,
@@ -245,15 +241,90 @@ test("draw a view in the style its person last saw", async () => {
             localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment,
         });
-        await simulation.idle();
-        const { textContent } = element;
+
+        // read synchronously before the device answers
+        const immediate = element.textContent;
         dispose();
 
-        return textContent;
+        return immediate;
     };
 
-    // expect the stored style for that person alone
-    expect([await draw(person), await draw(other)]).toEqual(["dark", ""]);
+    // first visit draws immediately with defaults before the device answers
+    const firstVisit = draw(person);
+
+    // returning person draws immediately with stored dark + large style, zero flash
+    new StyleStore(person, environment.storage.local).write({
+        theme: null,
+        ...DEFAULT_DISPLAY,
+        appearance: "dark",
+        textSize: "large",
+        keybindings: {},
+    });
+    const returning = draw(person);
+
+    // another person on the same browser never sees the former person's style
+    const otherPerson = draw(other);
+
+    expect({ firstVisit, returning, otherPerson }).toEqual({
+        firstVisit: `${DEFAULT_DISPLAY.appearance}:${DEFAULT_DISPLAY.textSize}`,
+        returning: "dark:large",
+        otherPerson: `${DEFAULT_DISPLAY.appearance}:${DEFAULT_DISPLAY.textSize}`,
+    });
+});
+
+test("keep stored appearance and size unchanged when the device answers with the same style", async () => {
+    // open a real in-memory replica with dark appearance and large text size stored
+    await using simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("view");
+    const person = "user-01996ab0-0000-7000-8000-00000000f004";
+    new StyleStore(person, environment.storage.local).write({
+        theme: null,
+        ...DEFAULT_DISPLAY,
+        appearance: "dark",
+        textSize: "large",
+        keybindings: {},
+    });
+    const opened = Promise.withResolvers<never>();
+    const seen: string[] = [];
+    function Tracked() {
+        const display = useDisplay();
+        const label = () => {
+            const value = `${display().appearance}:${display().textSize}`;
+            seen.push(value);
+
+            return value;
+        };
+
+        return <aside>{label()}</aside>;
+    }
+    const element = document.createElement("div");
+    const dispose = renderView(Tracked, element, {
+        package: import.meta.destack.package,
+        actions: new ActionRegistry(),
+        theme: destackTheme,
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        mount: ViewMount.of({
+            context: {
+                ...CONTEXT,
+                user: principal.user.reference(Scope.universe.id, person),
+            },
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: () => opened.promise,
+        }),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        environment,
+    });
+
+    // rail/sidebar renders immediately with stored style before the device answers
+    const beforeDevice = element.textContent;
+    await simulation.idle();
+    dispose();
+
+    expect({ beforeDevice, seen }).toEqual({
+        beforeDevice: "dark:large",
+        seen: ["dark:large"],
+    });
 });
 
 test("close a page while its person's style loads", async () => {
