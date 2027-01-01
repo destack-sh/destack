@@ -45,12 +45,14 @@ export const DeclarationDescription = schema.object({
     vocabulary: schema.record(schema.string(), Digest).exactOptional(),
     /** The symbols its kind derives with their relationships, if any. */
     symbols: schema.array(MemberSymbol).exactOptional(),
-    /** The types it provides to other packages, such as a collection's record type. */
+    /** What it provides to other packages, such as a collection's record type. */
     provides: schema
         .array(
             DeclarationReference.extend({
                 /** Whether it needs no account, absent where it needs one. */
                 isPublic: schema.literal(true).exactOptional(),
+                /** The types of the transfers an action accepts, absent for a type. */
+                accept: schema.array(schema.string().min(1)).exactOptional(),
             }),
         )
         .exactOptional(),
