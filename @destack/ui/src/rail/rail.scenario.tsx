@@ -15,6 +15,7 @@ import { Shell, ShellContent, ShellStart } from "../shell/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { Mark } from "../mark/index.ts";
 import { sync } from "../status/sync.tsx";
+import { For, type StatusContent } from "@destack/view";
 import {
     Rail,
     RailBadge,
@@ -30,6 +31,7 @@ import {
     RailSeparator,
     RailSkeleton,
     RailStatus,
+    RailStatusItem,
     RailTile,
 } from "./rail.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -350,4 +352,43 @@ export const railStatuses = defineScenario({
             </Rail>
         );
     },
+});
+
+/** What a shell reports, one place for each. */
+const SHELL_STATUSES: readonly StatusContent[] = [
+    { text: "Offline", icon: "cloud-off", tone: "warning" },
+    { text: "Connecting", progress: "indeterminate" },
+    { text: "2 changes not saved", icon: "triangle-exclamation-point", tone: "danger" },
+    { text: "Reload to update Tasks", icon: "gift", tone: "success" },
+];
+
+/** The status of a shell in each state. */
+export const railStatusItems = defineScenario({
+    of: RailStatusItem,
+    interaction: viewInteraction,
+    name: "items",
+    render: () => (
+        <Rail aria-label="Apps">
+            <RailContent>
+                <RailItem aria-label="Tasks" color="purple">
+                    <Emblem icon="square-check" />
+                </RailItem>
+            </RailContent>
+            <RailFooter>
+                <For each={SHELL_STATUSES}>
+                    {(content) => (
+                        <RailStatusItem entries={[sync.entry(content, () => "Sync")]}>
+                            {content.text}
+                        </RailStatusItem>
+                    )}
+                </For>
+            </RailFooter>
+        </Rail>
+    ),
+    when: [
+        {
+            click: { role: "button", name: "2 changes not saved" },
+            then: [{ count: { role: "dialog" }, is: 1 }],
+        },
+    ],
 });

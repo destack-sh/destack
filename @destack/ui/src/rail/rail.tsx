@@ -75,7 +75,7 @@ const breathe = style.keyframes({
 const PANEL_WIDTH = `calc(8 * ${size[3]})`;
 
 /** How much each tone of status asks for attention, the most urgent shown on the tile. */
-const URGENCY = { danger: 3, warning: 2, default: 0 } as const;
+const URGENCY = { danger: 3, warning: 2, success: 1, default: 0 } as const;
 
 /** The room between the rail's edge and its tiles on every side, which the pill stands in. */
 const EDGE = space[3];
@@ -286,21 +286,29 @@ const styles = style.create({
         boxShadow: `0 0 0 ${stroke.mark} ${surfaces.ground}`,
         cursor: "default",
     },
+    // place the dot on the corner of an icon
+    glyph: {
+        position: "relative",
+        display: "grid",
+    },
+    // set a small dot off an icon's corner
+    corner: {
+        insetBlockEnd: `calc(-1 * ${space[1]})`,
+        insetInlineEnd: `calc(-1 * ${space[1]})`,
+        inlineSize: space[2],
+        blockSize: space[2],
+    },
     // fill the dot with a color
     dot: (fill: string) => ({ backgroundColor: fill }),
     // tone the dot as the status asks
+    statusSuccess: {
+        backgroundColor: swatch.successMark,
+    },
     statusWarning: {
         backgroundColor: swatch.warningMark,
     },
     statusDanger: {
         backgroundColor: swatch.destructiveMark,
-    },
-    // tone the icon of statuses in a place of their own
-    iconWarning: {
-        color: swatch.warningMark,
-    },
-    iconDanger: {
-        color: swatch.destructiveMark,
     },
     // breathe while work is under way
     statusWorking: {
@@ -693,24 +701,35 @@ export function RailTile(properties: RailElementProperties<HTMLDivElement>): JSX
     return renderElement("div", "rail-tile", properties, styles.tile);
 }
 
-/** Render statuses as a place of their own: the most urgent one's icon, the panels on a click. */
+/** Render statuses as one place: the icon of the most urgent, and the panels on a click. */
 export function RailStatusItem(properties: RailStatusProperties): JSX.Element {
     const urgent = () => urgentOf(properties.entries);
 
     return (
         <Popover>
-            {/* Icon */}
+            {/* Icon, with a dot while a status asks for the person */}
             <PopoverTrigger
                 render={(attributes) => (
                     <RailAction {...attributes} aria-label={urgent().content.text}>
-                        <Icon
-                            icon={urgent().content.icon ?? "refresh-cw"}
-                            xstyle={[
-                                urgent().content.tone === "warning" && styles.iconWarning,
-                                urgent().content.tone === "danger" && styles.iconDanger,
-                                urgent().content.progress !== undefined && styles.statusWorking,
-                            ]}
-                        />
+                        <span {...style.attrs(styles.glyph)}>
+                            <Icon
+                                icon={urgent().content.icon ?? "refresh-cw"}
+                                xstyle={
+                                    urgent().content.progress !== undefined && styles.statusWorking
+                                }
+                            />
+                            <Show when={urgent().content.tone !== undefined}>
+                                <span
+                                    {...style.attrs(
+                                        styles.status,
+                                        styles.corner,
+                                        urgent().content.tone === "success" && styles.statusSuccess,
+                                        urgent().content.tone === "warning" && styles.statusWarning,
+                                        urgent().content.tone === "danger" && styles.statusDanger,
+                                    )}
+                                />
+                            </Show>
+                        </span>
                     </RailAction>
                 )}
             />
@@ -768,6 +787,7 @@ export function RailStatus(properties: RailStatusProperties): JSX.Element {
                                 data-slot="rail-status"
                                 {...style.attrs(
                                     styles.status,
+                                    urgent().content.tone === "success" && styles.statusSuccess,
                                     urgent().content.tone === "warning" && styles.statusWarning,
                                     urgent().content.tone === "danger" && styles.statusDanger,
                                     urgent().content.progress !== undefined && styles.statusWorking,

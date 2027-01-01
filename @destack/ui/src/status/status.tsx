@@ -52,6 +52,9 @@ const styles = style.create({
     share: {
         color: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
     },
+    success: {
+        color: swatch.successMark,
+    },
     warning: {
         color: swatch.warningMark,
     },
@@ -287,6 +290,7 @@ export function StatusMark(properties: StatusMarkProperties): JSX.Element {
     const look = () => [
         styles.mark,
         share() !== undefined && styles.share,
+        properties.tone === "success" && styles.success,
         properties.tone === "warning" && styles.warning,
         properties.tone === "danger" && styles.danger,
     ];
