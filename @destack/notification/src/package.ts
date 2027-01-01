@@ -27,8 +27,6 @@ export default definePackage({
                 space: {
                     // plan and send messages
                     space: [
-                        notification.permission("write"),
-                        summary.permission("write"),
                         message.permission("create"),
                         message.permission("read"),
                         message.permission("control"),

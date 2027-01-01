@@ -148,11 +148,6 @@
             "locations": ["src/object/log.ts"],
             "translation": "{$p0}{$p1}"
         },
-        "2dcgdc6tzz3fh": {
-            "source": "Group issues and raise alerts in this space",
-            "locations": ["src/package.ts"],
-            "translation": "Agrupar problemas y lanzar alertas en este espacio"
-        },
         "2dm6z9e0st0r0": {
             "source": "assignee",
             "context": "label",

@@ -295,11 +295,6 @@
             "locations": ["src/object/deployment.ts", "src/object/installation.ts"],
             "translation": "stato"
         },
-        "1y7tsynsmm699": {
-            "source": "Add, update and remove apps in this space",
-            "locations": ["src/package.ts"],
-            "translation": "Aggiungere, aggiornare e rimuovere app in questo spazio"
-        },
         "1ymlb01yfcctt": {
             "source": "Cannot be restored",
             "locations": ["src/object/backup.ts"],

@@ -59,7 +59,7 @@ export const InstallationAccess = {
         // act for the consenter, so access refuses grants beyond their permissions
         const consenter = Caller.onBehalfOf(Installation.consenter(target), subject);
 
-        // ask consent for its requests on other packages' types, its own types going by their policies
+        // skip requests of own types, which stored descriptions of earlier releases contain
         const set = PackageDescription.grants(description, "install").space ?? {};
         const installed = principal.installation.reference(target.scope, target.id);
         const requested = set.space ?? [];

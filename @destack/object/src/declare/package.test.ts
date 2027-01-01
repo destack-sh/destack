@@ -1,8 +1,10 @@
 import { testIdentity } from "../test/index.ts";
 import {
     invitation,
+    none,
     OWN_OBJECT,
     Permission,
+    Policy,
     principal,
     PRESENT,
     relationship,
@@ -135,6 +137,35 @@ test("refuse overlapping mounts", async () => {
         "DEFINITION_INVALID",
         "mount path '/npm/tarballs' is invalid: overlaps another",
     ]);
+});
+
+test("refuse requests of own types", async () => {
+    // request a memo as the package itself, in the space and outside
+    const owner = PackageVersion.of(import.meta.destack.package);
+    const memo = new Policy(owner, { name: "memo", permissions: { read: none() } });
+    const requesting = (scope: "space" | "universe") =>
+        refusal(() =>
+            definePackage({
+                ...testIdentity,
+                capabilities: [
+                    {
+                        name: "main",
+                        reason: t`Read memos`,
+                        on: "install",
+                        grants: { space: { [scope]: [memo.permission("read")] } },
+                    },
+                ],
+            }),
+        );
+
+    expect({ space: await requesting("space"), universe: await requesting("universe") }).toEqual({
+        space: [
+            "BAD_REQUEST",
+            "DEFINITION_INVALID",
+            `request 'memo.read' is invalid: '${owner.name}' declares its type`,
+        ],
+        universe: "done",
+    });
 });
 
 test("refuse duplicate names", async () => {

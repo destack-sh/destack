@@ -49,6 +49,13 @@ const PACKAGE = {
     name: "@destack/compare-fixture",
 };
 
+/** Another package, whose types the releases request. */
+const OTHER = {
+    id: PackageId.parse("package-01996ab0-0000-7000-8000-00000000c002"),
+    name: "@destack/compare-other",
+    version: RELEASE,
+};
+
 /** A release's manifest entry of a declaration, its description read back from JSON. */
 const entry = (handle: ReturnType<typeof definePackage>, version: string) => ({
     description: schema.jsonObject().parse(JSON.parse(JSON.stringify(describePackage(handle)))),
@@ -132,8 +139,8 @@ test("plan mount changes", () => {
 });
 
 test("plan new permission grants", () => {
-    // declare an export capability
-    const note = new Policy(MODULE.package, {
+    // request an export of another package's notes
+    const note = new Policy(OTHER, {
         name: "note",
         permissions: { read: none(), write: none() },
     });
@@ -161,21 +168,24 @@ test("plan new permission grants", () => {
         );
     const earlier = definePackage({ ...testIdentity, capabilities: [main] }, MODULE);
 
-    // grant the write on rollout only when asked on install
+    // grant the write on rollout only when asked on install, and nothing for one request less
     expect({
         install: comparePackage(entry(earlier, "2026.8.0"), entry(exporting("install"), RELEASE))
             .steps,
         use: comparePackage(entry(earlier, "2026.8.0"), entry(exporting("use"), RELEASE)).steps,
+        fewer: comparePackage(entry(exporting("install"), "2026.8.0"), entry(earlier, RELEASE))
+            .steps,
     }).toEqual({
         install: [
             {
                 action: "grant",
-                target: `access/space/space/${PACKAGE.id}/note/write`,
+                target: `access/space/space/${OTHER.id}/note/write`,
                 risk: "privileged",
                 detail: "request write on note",
             },
         ],
         use: [],
+        fewer: [],
     });
 });
 
@@ -185,12 +195,7 @@ test("plan person permissions", () => {
         name: "note",
         permissions: { read: none(), write: none() },
     });
-    const other = {
-        id: PackageId.parse("package-01996ab0-0000-7000-8000-00000000c002"),
-        name: "@destack/compare-other",
-        version: RELEASE,
-    };
-    const task = new Policy(other, { name: "task", permissions: { read: none(), write: none() } });
+    const task = new Policy(OTHER, { name: "task", permissions: { read: none(), write: none() } });
     const earlier = definePackage(
         {
             ...testIdentity,
@@ -237,7 +242,7 @@ test("plan person permissions", () => {
     expect(comparePackage(entry(earlier, "2026.8.0"), entry(later, RELEASE)).steps).toEqual([
         {
             action: "grant",
-            target: `access/user/space/${other.id}/task/write`,
+            target: `access/user/space/${OTHER.id}/task/write`,
             risk: "privileged",
             detail: "request write on task for each person",
         },

@@ -21,25 +21,6 @@ export default definePackage({
     resources: [outboundMail],
     capabilities: [
         {
-            name: "main",
-            reason: t`Send messages for this space`,
-            on: "install",
-            grants: {
-                space: {
-                    // send messages and deliver endpoints in the space, recording each attempt
-                    space: [
-                        message.permission("read"),
-                        message.permission("create"),
-                        message.permission("control"),
-                        messageAttempt.permission("create"),
-                        endpoint.permission("read"),
-                        endpoint.permission("manage"),
-                        endpoint.permission("control"),
-                    ],
-                },
-            },
-        },
-        {
             name: DELIVER_CAPABILITY,
             reason: t`Deliver messages to webhooks, push services and email`,
             on: "install",

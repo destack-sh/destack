@@ -11,17 +11,4 @@ export default definePackage({
     color: "gray",
     objects: [vault, secret, secretVersion],
     errors: VaultError,
-    capabilities: [
-        {
-            name: "main",
-            reason: t`Set up vaults for this space`,
-            on: "install",
-            grants: {
-                space: {
-                    // provision the space's vaults as their provider, observing each one ready
-                    space: [vault.permission("control")],
-                },
-            },
-        },
-    ],
 });

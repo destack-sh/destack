@@ -48,15 +48,6 @@ export default definePackage({
             on: "install",
             grants: {
                 space: {
-                    space: [
-                        customer.permission("provide"),
-                        seller.permission("provide"),
-                        subscription.permission("provide"),
-                        checkoutSession.permission("provide"),
-                        invoice.permission("provide"),
-                        charge.permission("provide"),
-                        quota.permission("provide"),
-                    ],
                     universe: [claim.permission("resolve")],
                 },
             },

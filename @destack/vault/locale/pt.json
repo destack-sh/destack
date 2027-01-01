@@ -141,11 +141,6 @@
             "locations": ["src/object/secret.ts"],
             "translation": "Desativado: {$objects}"
         },
-        "5h7hsb5yxi46": {
-            "source": "Set up vaults for this space",
-            "locations": ["src/package.ts"],
-            "translation": "Configurar cofres para este espaço"
-        },
         "kzfdtdzqe26a": {
             "source": "Rotate",
             "context": "action",

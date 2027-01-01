@@ -8,11 +8,6 @@
             "locations": ["src/package.ts"],
             "translation": "Berichten"
         },
-        "29vnevz6phm2u": {
-            "source": "Send messages for this space",
-            "locations": ["src/package.ts"],
-            "translation": "Berichten verzenden voor deze ruimte"
-        },
         "2pl5wsuyyxzta": {
             "source": "Deliver messages to webhooks, push services and email",
             "locations": ["src/package.ts"],

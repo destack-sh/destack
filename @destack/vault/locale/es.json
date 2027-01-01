@@ -141,11 +141,6 @@
             "locations": ["src/object/secret.ts"],
             "translation": "Desactivado: {$objects}"
         },
-        "5h7hsb5yxi46": {
-            "source": "Set up vaults for this space",
-            "locations": ["src/package.ts"],
-            "translation": "Configurar bóvedas para este espacio"
-        },
         "kzfdtdzqe26a": {
             "source": "Rotate",
             "context": "action",

@@ -82,23 +82,6 @@ export default definePackage({
     ],
     capabilities: [
         {
-            name: "main",
-            reason: t`Add, update and remove apps in this space`,
-            on: "install",
-            grants: {
-                // install, change and uninstall the space's declared and installed packages, as reconciling them does
-                space: {
-                    space: [
-                        installation.permission("create"),
-                        installation.permission("write"),
-                        installation.permission("delete"),
-                        installation.permission("control"),
-                        installation.permission("approve"),
-                    ],
-                },
-            },
-        },
-        {
             name: "publish",
             reason: t`Publish your builds under your account`,
             on: "use",

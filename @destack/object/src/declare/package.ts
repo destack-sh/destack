@@ -186,6 +186,17 @@ export function definePackage<const Options extends PackageOptions>(
     // build the handle with the identity, its icon and color checked by their shapes
     const owner = PackageVersion.parse(ModuleMetadata.require(module, "definePackage").package);
 
+    // refuse to request the package's own types of the space
+    const own = (options.capabilities ?? [])
+        .flatMap(({ grants }) => grants?.space?.space ?? [])
+        .find(({ packageId }) => packageId === owner.id);
+    if (own !== undefined) {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `request '${own.type}.${own.name}' is invalid: '${owner.name}' declares its type`,
+        );
+    }
+
     return handleOf(owner, options, options.description, {
         title: options.title,
         description: options.description,

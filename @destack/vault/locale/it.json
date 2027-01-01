@@ -141,11 +141,6 @@
             "locations": ["src/object/secret.ts"],
             "translation": "Disattivato: {$objects}"
         },
-        "5h7hsb5yxi46": {
-            "source": "Set up vaults for this space",
-            "locations": ["src/package.ts"],
-            "translation": "Configurare i vault per questo spazio"
-        },
         "kzfdtdzqe26a": {
             "source": "Rotate",
             "context": "action",

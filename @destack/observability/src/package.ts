@@ -48,23 +48,6 @@ export default definePackage({
     mounts: [defineMount({ name: "otlp", path: "/v1" })],
     capabilities: [
         {
-            name: "main",
-            reason: t`Group issues and raise alerts in this space`,
-            on: "install",
-            grants: {
-                space: {
-                    // run the alerting pipeline
-                    space: [
-                        issue.permission("read"),
-                        issue.permission("detect"),
-                        alertRule.permission("read"),
-                        alertRule.permission("control"),
-                        alert.permission("detect"),
-                    ],
-                },
-            },
-        },
-        {
             name: RESPOND_CAPABILITY,
             reason: t`Deploy apps when your alert rules fire`,
             on: "use",
