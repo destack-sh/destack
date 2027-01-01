@@ -159,6 +159,24 @@ async function prove(
                 spaceSession.call("link", { ...spaceSession.target(row), client: reference }),
             ),
         );
+
+        // link the browser's own session, unless it runs on a client
+        const ids = rows.flatMap((row) =>
+            row.session === null ? [] : [session.identifier(row.session.id)],
+        );
+        const sessions = await context.read(session).findMany({
+            where: {
+                scope,
+                id: { in: ids },
+                client: { isNull: true },
+                revokedAt: { isNull: true },
+            },
+        });
+        const own = client.reference(context.target.scope, context.target.id);
+        await context.mutate(
+            context.self,
+            sessions.map((row) => session.call("link", { ...session.target(row), client: own })),
+        );
     }
 
     return context.update({ lastActiveAt: context.now });

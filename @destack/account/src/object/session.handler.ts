@@ -25,20 +25,20 @@ export default defineHandler(session, {
             await call.mutate(AccessContext.of(Caller.of(person), call.now), calls);
         }
 
-        // sign a phone out with its web view, whose client would open the next session
+        // revoke the browser or phone the session runs on
         const { client: linked } = call.target;
-        const phone =
+        const device =
             linked === null
                 ? undefined
                 : await call.read(client).findFirst({
                       where: {
                           id: client.identifier(linked.id),
-                          kind: "mobile",
+                          kind: { in: ["browser", "mobile"] },
                           revokedAt: { isNull: true },
                       },
                   });
-        if (phone !== undefined) {
-            await call.mutate(call.caller, [client.call("revoke", client.target(phone))]);
+        if (device !== undefined) {
+            await call.mutate(call.caller, [client.call("revoke", client.target(device))]);
         }
 
         return revoked;
