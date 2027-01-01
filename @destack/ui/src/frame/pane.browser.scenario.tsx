@@ -59,6 +59,7 @@ const DENIED = Failure.http("FORBIDDEN", "view 'board' is forbidden");
 /** A shell that does nothing for its apps. */
 const QUIET: FrameShell = {
     isOwn: false,
+    send: () => undefined,
     add: async () => await Promise.resolve(false),
     page: null,
     navigate: () => {},

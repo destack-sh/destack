@@ -237,6 +237,10 @@ export function PaletteWindow(properties: {
             present(navigation, "the page's object navigation").show(location, placement);
         },
         run: (action, input) => palette.start(action, focus(), input),
+        send: () =>
+            reportError(
+                ViewError.of("ACTION_DENIED", "transfer is forbidden: the palette sends nothing"),
+            ),
         blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
         prompt: async (question) => await actions.ask(question),
         actions: async () => await palette.actions(focus()),

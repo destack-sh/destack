@@ -123,6 +123,7 @@ function showBoard(
     // show the board under the page's mount
     const frame = new Frame({
         isOwn: false,
+        send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,
         navigate: () => {},

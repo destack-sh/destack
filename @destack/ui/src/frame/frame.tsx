@@ -434,6 +434,13 @@ function FramePanels(properties: {
                 traverse: (delta) => navigation.go(delta),
                 leave: (url, history) =>
                     history === "push" ? navigation.assign(url) : navigation.replace(url),
+                send: () =>
+                    reportError(
+                        ViewError.of(
+                            "ACTION_DENIED",
+                            "transfer is forbidden: the page has no shell that sends it",
+                        ),
+                    ),
                 prompt: async (question) => await actions.ask(question),
                 open: (object) => {
                     // log the panel's open, then show the object
