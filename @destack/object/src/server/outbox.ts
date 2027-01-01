@@ -493,7 +493,8 @@ export class Outbox {
             const type = this.#store.typeOf(call);
 
             return (
-                type?.hasMethod(call.method) === true && type.method(call.method).isBackground === true
+                type?.hasMethod(call.method) === true &&
+                type.method(call.method).isBackground === true
             );
         };
 
