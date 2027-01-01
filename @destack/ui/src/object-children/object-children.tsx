@@ -1,7 +1,6 @@
 import { argument, type Message, t } from "@destack/locale";
 import { type Action, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import { present } from "@destack/schema";
-import type * as style from "@destack/style";
 import {
     createContext,
     createUniqueId,
@@ -114,17 +113,13 @@ export function ObjectChildrenHeader(properties: {
     readonly rows: readonly ObjectRow[];
     /** Whether the objects are whole, which their number waits for. */
     readonly status: QueryStatus;
-    /** The styles of the heading's title, those of a section's by default. */
-    readonly xstyle?: style.Styles;
 }): JSX.Element {
     const { title } = useObjectChildren();
     const locale = useLocale();
 
     return (
         <SectionHeader>
-            <SectionTitle xstyle={properties.xstyle}>
-                {locale().capitalize(locale().render(title, { count: 2 }))}
-            </SectionTitle>
+            <SectionTitle>{locale().capitalize(locale().render(title, { count: 2 }))}</SectionTitle>
             <Show when={properties.status !== "pending"}>
                 <ObjectChildrenCount rows={properties.rows} />
             </Show>
@@ -243,8 +238,6 @@ export interface ObjectChildrenItemProperties {
     readonly row: ObjectRow;
     /** What shows after its title, such as its fields, nothing by default. */
     readonly children?: JSX.Element;
-    /** The styles of its row, those of a list by default. */
-    readonly xstyle?: style.Styles;
 }
 
 /** Render one object: its icon and title, linking its page. */
@@ -267,7 +260,6 @@ export function ObjectChildrenItem(properties: ObjectChildrenItemProperties): JS
             <LinkListItem
                 ref={place(() => Place.current(reference()))}
                 choice={{ value: properties.row.id, ...appearance(properties.row) }}
-                xstyle={properties.xstyle}
             >
                 <LinkListItemTitle link={navigation?.link(reference())}>
                     <LineText text={appearance(properties.row).title} />
