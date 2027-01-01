@@ -24,6 +24,7 @@ import {
     omit,
     Show,
     type StatusEntry,
+    type StatusTone,
     untrack,
     useContext,
 } from "@destack/view";
@@ -32,7 +33,7 @@ import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
 import { Icon } from "../icon/index.ts";
-import { EmblemContext, type EmblemState } from "../emblem/index.ts";
+import { Emblem, EmblemContext, type EmblemState } from "../emblem/index.ts";
 import { CounterBadge } from "../counter-badge/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -75,7 +76,18 @@ const breathe = style.keyframes({
 const PANEL_WIDTH = `calc(8 * ${size[3]})`;
 
 /** How much each tone of status asks for attention, the most urgent shown on the tile. */
-const URGENCY = { danger: 3, warning: 2, default: 0 } as const;
+const URGENCY = { danger: 3, warning: 2, success: 1, default: 0 } as const;
+
+/** The color of a status's tile for each tone. */
+const TONE_COLORS = {
+    danger: "red",
+    warning: "yellow",
+    success: "green",
+    default: "blue",
+} as const satisfies Record<StatusTone, SwatchName>;
+
+/** The state of an emblem that moves on arrival. */
+const ARRIVING: EmblemState = { isOpen: () => false, count: () => 0, isAlone: true };
 
 /** The room between the rail's edge and its tiles on every side, which the pill stands in. */
 const EDGE = space[3];
@@ -289,18 +301,14 @@ const styles = style.create({
     // fill the dot with a color
     dot: (fill: string) => ({ backgroundColor: fill }),
     // tone the dot as the status asks
+    statusSuccess: {
+        backgroundColor: swatch.successMark,
+    },
     statusWarning: {
         backgroundColor: swatch.warningMark,
     },
     statusDanger: {
         backgroundColor: swatch.destructiveMark,
-    },
-    // tone the icon of statuses in a place of their own
-    iconWarning: {
-        color: swatch.warningMark,
-    },
-    iconDanger: {
-        color: swatch.destructiveMark,
     },
     // breathe while work is under way
     statusWorking: {
@@ -693,25 +701,31 @@ export function RailTile(properties: RailElementProperties<HTMLDivElement>): JSX
     return renderElement("div", "rail-tile", properties, styles.tile);
 }
 
-/** Render statuses as a place of their own: the most urgent one's icon, the panels on a click. */
+/** Render statuses as one tile: the most urgent emblem, and the panels on a click. */
 export function RailStatusItem(properties: RailStatusProperties): JSX.Element {
     const urgent = () => urgentOf(properties.entries);
 
     return (
         <Popover>
-            {/* Icon */}
+            {/* Emblem, in the color of the tone */}
             <PopoverTrigger
                 render={(attributes) => (
-                    <RailAction {...attributes} aria-label={urgent().content.text}>
-                        <Icon
-                            icon={urgent().content.icon ?? "refresh-cw"}
-                            xstyle={[
-                                urgent().content.tone === "warning" && styles.iconWarning,
-                                urgent().content.tone === "danger" && styles.iconDanger,
-                                urgent().content.progress !== undefined && styles.statusWorking,
-                            ]}
-                        />
-                    </RailAction>
+                    <RailItem
+                        {...attributes}
+                        aria-label={urgent().content.text}
+                        color={TONE_COLORS[urgent().content.tone ?? "default"]}
+                    >
+                        <EmblemContext value={ARRIVING}>
+                            <Show when={urgent().content.icon ?? "bell"} keyed>
+                                {(name) => (
+                                    <Emblem
+                                        icon={name}
+                                        isBusy={urgent().content.progress !== undefined}
+                                    />
+                                )}
+                            </Show>
+                        </EmblemContext>
+                    </RailItem>
                 )}
             />
 
@@ -768,6 +782,7 @@ export function RailStatus(properties: RailStatusProperties): JSX.Element {
                                 data-slot="rail-status"
                                 {...style.attrs(
                                     styles.status,
+                                    urgent().content.tone === "success" && styles.statusSuccess,
                                     urgent().content.tone === "warning" && styles.statusWarning,
                                     urgent().content.tone === "danger" && styles.statusDanger,
                                     urgent().content.progress !== undefined && styles.statusWorking,

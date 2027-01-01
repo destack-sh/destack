@@ -67,7 +67,7 @@ test("show outdated rows", async () => {
     await expect.poll(shown).toEqual([
         {
             text: "New changes are delayed",
-            icon: "triangle-exclamation-point",
+            icon: "siren",
             tone: "warning",
             rows: [{ text: "Not available right now", detail: "Trying again…" }],
         },
@@ -83,13 +83,15 @@ test("show unsaved changes of a starting space", async () => {
 
     await expect
         .poll(shown)
-        .toEqual([{ text: "1 change not saved yet", icon: "cloud-off", tone: "warning" }]);
+        .toEqual([{ text: "1 change not saved yet", icon: "plug", tone: "warning" }]);
 });
 
 test("show a starting space", async () => {
     const { shown } = await renderStatuses({ connection: ObjectConnectionState.offline(STARTING) });
 
-    await expect.poll(shown).toEqual([{ text: "Starting", progress: "indeterminate" }]);
+    await expect
+        .poll(shown)
+        .toEqual([{ text: "Starting", icon: "satellite-dish", progress: "indeterminate" }]);
 });
 
 test("offer a reload after the device failed", async () => {
@@ -104,7 +106,7 @@ test("offer a reload after the device failed", async () => {
     await expect.poll(shown).toEqual([
         {
             text: "Not available right now",
-            icon: "triangle-exclamation-point",
+            icon: "siren",
             tone: "warning",
             rows: [
                 {
@@ -138,7 +140,7 @@ test("discard and retry equal refusals", async () => {
     await expect.poll(shown).toEqual([
         {
             text: "4 changes not saved",
-            icon: "triangle-exclamation-point",
+            icon: "siren",
             tone: "danger",
             rows: [
                 row("New setting", REFUSED, "×3"),

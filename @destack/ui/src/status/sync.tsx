@@ -201,7 +201,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(
                     t`${plural(refusals.length, { one: "# change not saved", other: "# changes not saved" })}`,
                 ),
-                icon: "triangle-exclamation-point",
+                icon: "siren",
                 tone: "danger",
                 rows: [...rows.values()].map((each) => refusedRow(nth(each, 0), each.length)),
             };
@@ -212,7 +212,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(
                     t`${plural(Math.max(count, 1), { one: "# change not saved yet", other: "# changes not saved yet" })}`,
                 ),
-                icon: "triangle-exclamation-point",
+                icon: "siren",
                 tone: "warning",
                 rows: [failingRow(state.push.failing)],
             };
@@ -226,7 +226,7 @@ export function SyncStatus(): JSX.Element {
 
             return {
                 text,
-                icon: "triangle-exclamation-point",
+                icon: "siren",
                 tone: "warning",
                 ...(description === null ? {} : { rows: [{ text: locale().render(description) }] }),
             };
@@ -242,7 +242,7 @@ export function SyncStatus(): JSX.Element {
 
             return {
                 text: locale().render(title),
-                icon: "triangle-exclamation-point",
+                icon: "siren",
                 tone: "warning",
                 rows: [
                     {
@@ -263,7 +263,7 @@ export function SyncStatus(): JSX.Element {
                 text: locale().render(
                     t`${plural(count, { one: "# change not saved yet", other: "# changes not saved yet" })}`,
                 ),
-                icon: "cloud-off",
+                icon: "plug",
                 tone: "warning",
             };
         }
@@ -274,6 +274,7 @@ export function SyncStatus(): JSX.Element {
         ) {
             return {
                 text: locale().render(ViewState.describe("starting").title),
+                icon: "satellite-dish",
                 progress: "indeterminate",
             };
         }
@@ -281,7 +282,7 @@ export function SyncStatus(): JSX.Element {
         else if (connection === "offline") {
             return {
                 text: locale().render(t.context("label")`Offline`),
-                icon: "cloud-off",
+                icon: "plug",
                 tone: "warning",
             };
         }
@@ -295,7 +296,7 @@ export function SyncStatus(): JSX.Element {
 
             return {
                 text: locale().render(t`New changes are delayed`),
-                icon: "triangle-exclamation-point",
+                icon: "siren",
                 tone: "warning",
                 rows: [
                     {
@@ -309,6 +310,7 @@ export function SyncStatus(): JSX.Element {
         else if (connection === "connecting") {
             return {
                 text: locale().render(t.context("label")`Connecting`),
+                icon: "satellite-dish",
                 progress: "indeterminate",
             };
         }
