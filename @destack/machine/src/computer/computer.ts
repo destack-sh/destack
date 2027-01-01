@@ -69,7 +69,7 @@ import {
     type MachineOptions,
 } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
-import { ComputerDevice } from "./device/device.ts";
+import { ComputerDevice, MACHINE_KEYS } from "./device/device.ts";
 import { MachineError } from "../error/index.ts";
 import {
     SpaceOrigin,
@@ -119,9 +119,6 @@ const DEVICE_BLOBS_DIRECTORY = "device-blobs";
 
 /** The identifier schema of machines, whose partitions answer remote callers. */
 const MACHINE_IDENTIFIER = schema.identifier("machine");
-
-/** The keychain service of machine keys, by machine. */
-export const MACHINE_KEYS = "app.destack.machine";
 
 /** The keychain service of a machine's root keys, by machine. */
 export const ROOT_KEYS = "app.destack.root";

@@ -47,7 +47,8 @@ import { TEST_UNIVERSE } from "@destack/universe/test";
 import { TUNNEL_PATH } from "@destack/tunnel";
 import type { MachineEnrollment } from "../device/object/index.ts";
 import machinePackage from "../../package.ts";
-import { Computer, type ComputerOptions, MACHINE_KEYS } from "../computer.ts";
+import { Computer, type ComputerOptions } from "../computer.ts";
+import { MACHINE_KEYS } from "../device/device.ts";
 import {
     LoopbackEndpoint,
     ENDPOINT_FILE,
