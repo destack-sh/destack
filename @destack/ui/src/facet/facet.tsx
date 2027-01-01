@@ -28,7 +28,7 @@ import {
     useMount,
     useObjectTypes,
 } from "@destack/view";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { ObjectAvatar, ObjectTitle, ReferenceIcon } from "../avatar/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
@@ -556,11 +556,21 @@ export function FacetIcon(): JSX.Element {
     const choice = useChoice();
     const reference = useReference();
 
+    // show a principal by its avatar
+    const { object: type, name } = untrack(() => state.facet);
+    const isPerson = type.field(name)?.valueType.kind === "person";
+
     return (
         <Show when={state.hasIcons}>
             <ItemMedia xstyle={styles.icon}>
                 <Show when={reference()} fallback={<ChoiceIcon choice={choice()} />}>
-                    {(object) => <ObjectAvatar reference={object()} size="xs" />}
+                    {(object) =>
+                        isPerson ? (
+                            <ObjectAvatar reference={object()} size="xs" />
+                        ) : (
+                            <ReferenceIcon reference={object()} />
+                        )
+                    }
                 </Show>
             </ItemMedia>
         </Show>
