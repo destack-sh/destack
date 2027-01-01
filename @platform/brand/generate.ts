@@ -62,6 +62,15 @@ const directory = import.meta.dirname;
 /** The desktop's native directory, which compiles its own copies of the artwork. */
 const DESKTOP = `${directory}/../../@destack/desktop/native`;
 
+/** The phone app's asset catalog, which compiles its own copies of the artwork. */
+const MOBILE = `${directory}/../../@destack/mobile/apple/Destack/Assets.xcassets`;
+
+/** The scales phones draw at. */
+const MOBILE_SCALES = [1, 2, 3] as const;
+
+/** The width of the planet on the phone's sign-in, in points. */
+const MOBILE_PLANET_WIDTH = 240;
+
 /** The company page's directory, which serves a copy of the icon. */
 const COMPANY = `${directory}/../company/public`;
 
@@ -155,6 +164,63 @@ async function generateDesktop(): Promise<void> {
     await render(tray, `${DESKTOP}/icons/tray.png`, 44);
 }
 
+/** Render an image of the phone app at each scale. */
+async function generateMobileImage(name: string, svg: string, points: number): Promise<void> {
+    // render each scale
+    const set = `${MOBILE}/${name}.imageset`;
+    await files.mkdir(set, { recursive: true });
+    const images = [];
+    for (const scale of MOBILE_SCALES) {
+        const filename = `${name.toLowerCase()}-${scale}.png`;
+        await render(svg, `${set}/${filename}`, points * scale);
+        images.push({ idiom: "universal", scale: `${scale}x`, filename });
+    }
+
+    // list them
+    const contents = { images, info: { author: "xcode", version: 1 } };
+    await files.writeTextFile(`${set}/Contents.json`, `${JSON.stringify(contents, null, 2)}\n`);
+}
+
+/** Copy the phone app's icon, render its planet, and write the brand's colors. */
+async function generateMobile(): Promise<void> {
+    // copy the icon, which iOS cuts round
+    await files.copyFile(`${directory}/icon/icon.png`, `${MOBILE}/AppIcon.appiconset/icon.png`);
+
+    // render the planet alone
+    const inks = { ring: brand.cream, globe: brand.signal, night: brand.space };
+    const mark = planet.draw({
+        size: "large",
+        place: "alone",
+        state: "whole",
+        ...inks,
+        id: "mark",
+    });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${mark}</svg>`;
+    await generateMobileImage("Planet", svg, MOBILE_PLANET_WIDTH);
+
+    // write each color its screens use
+    for (const [name, value] of [
+        ["Space", brand.space],
+        ["Signal", brand.signal],
+        ["Cream", brand.cream],
+    ] as const) {
+        const [red, green, blue] = Uint8Array.fromHex(value.slice(1));
+        const components = Object.fromEntries(
+            Object.entries({ red, green, blue }).map(([key, level]) => [key, String(level)]),
+        );
+        const color = { "color-space": "srgb", components: { ...components, alpha: "1.000" } };
+        const contents = {
+            colors: [{ idiom: "universal", color }],
+            info: { author: "xcode", version: 1 },
+        };
+        await files.mkdir(`${MOBILE}/${name}.colorset`, { recursive: true });
+        await files.writeTextFile(
+            `${MOBILE}/${name}.colorset/Contents.json`,
+            `${JSON.stringify(contents, null, 2)}\n`,
+        );
+    }
+}
+
 /** Draw the favicon, lighter in a dark browser, and render it at the sizes browsers ask for. */
 async function generateFavicon(): Promise<void> {
     // draw the vector for a tab
@@ -190,6 +256,7 @@ for (const channel of ["", "-local"] as const) {
     await generateMacosIcon(channel);
 }
 await generateDesktop();
+await generateMobile();
 await files.copyFile(`${directory}/icon/icon-rounded.svg`, `${COMPANY}/destack.svg`);
 await files.copyFile(`${directory}/icon/icon-rounded-180.png`, `${SITE}/icon.png`);
 await generateFavicon();
