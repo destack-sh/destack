@@ -835,6 +835,11 @@
             "locations": ["src/object/agent.ts"],
             "translation": "Nuevo agente"
         },
+        "j3m8une82ztc": {
+            "source": "Denied in your browser.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Denegado en tu navegador."
+        },
         "jcwrye8q41h8": {
             "source": "Passkey",
             "context": "option",

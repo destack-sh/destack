@@ -53,8 +53,8 @@ const TYPES: readonly ObjectType[] = [
 export interface SessionConsent {
     /** Decide a grant a call needs, absent to answer the call's consent error. */
     readonly decide?: (detail: ConsentRequest) => Promise<ConsentDecision>;
-    /** Sign the person in again as a step-up asks, and read their new session. */
-    readonly elevate?: (stepUp: StepUp) => Promise<Session<UserIdentity>>;
+    /** Sign the person in again as a refused call asks, and read their new session. */
+    readonly elevate?: (denial: AssuranceDenial) => Promise<Session<UserIdentity>>;
 }
 
 /** Where a package answers: the universe, or a partition whose packages mount under a root. */
@@ -288,10 +288,11 @@ export class Session<Principal extends Credential = Credential> {
         // sign the person in again as a step-up asks
         const { decide, elevate } = consent;
         if (refusal.reason === "ASSURANCE_UNAUTHENTICATED" && elevate !== undefined) {
-            const { assurance, maxAge } = AssuranceDenial.parse(refusal.data);
+            const denial = AssuranceDenial.parse(refusal.data);
+            const { assurance, maxAge } = denial;
             const stepUp: StepUp = { assurance, ...(maxAge === undefined ? {} : { maxAge }) };
 
-            return { session: await elevate(stepUp), stepUp };
+            return { session: await elevate(denial), stepUp };
         }
 
         // skip a refusal without a grant

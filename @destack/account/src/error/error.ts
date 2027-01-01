@@ -110,6 +110,7 @@ export const AccountError = defineErrorFamily({
         PARTITION_DENIED: {},
         PERSONAL_PERMISSION_DENIED: {},
         SESSION_DENIED: {},
+        SIGN_IN_DENIED: { description: t`Denied in your browser.` },
         UNIVERSE_PERMISSIONS_DENIED: {},
         USER_DENIED: {},
 

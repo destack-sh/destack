@@ -1,7 +1,8 @@
 import type { SpaceAddress, UniverseOrigin } from "../address/address.ts";
 import type { AuthContext } from "better-auth";
 import { type AssertionVerifier, Pkce } from "@destack/access/token";
-import { Grant, type GrantPermission, principal } from "@destack/access";
+import { Denial, Grant, type GrantPermission, principal } from "@destack/access";
+import type { Authorizer } from "@destack/access/authorizer";
 import { Directory } from "../client/directory.ts";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -20,6 +21,7 @@ import {
     AuthorizationRequestReview,
     type ConsentDecision,
     ConsentRequest,
+    type Requester,
 } from "../authentication/request.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { Session, type UserSession } from "../object/session.ts";
@@ -32,7 +34,8 @@ import {
     authorizationRequest,
     Prompt,
 } from "../object/authorization-request.ts";
-import { Client } from "../object/client.ts";
+import { Client, client } from "../object/client.ts";
+import { machine } from "../object/machine.ts";
 import { OAuthConsent, oauthConsent } from "../object/oauth-consent.ts";
 import { ClientAuthentication, OAuthClient } from "./party.ts";
 import { TokenResource } from "./resource.ts";
@@ -132,7 +135,9 @@ export interface AuthorizationOptions {
     readonly consent: URL;
     /** Read the session a browser's request signs in, none for a signed-out browser. */
     readonly session: (headers: Headers) => Promise<string | undefined>;
-    /** Verify the request objects installations' spaces sign (RFC 9101). */
+    /** The policies deciding which space a page shows its person. */
+    readonly authorizer: Pick<Authorizer, "permits">;
+    /** Verify the request objects spaces and machines sign (RFC 9101). */
     readonly requests: Pick<AssertionVerifier, "verify">;
 }
 
@@ -148,8 +153,20 @@ export interface AuthorizationReview {
     readonly isLoginDue: boolean;
     /** What the person must consent to, null without a grant asked. */
     readonly due: ConsentRequest | null;
-    /** The title of the space asking, null for another client or a signed-out person. */
+    /** The title of the space asking or acted in, null for one the person may not read. */
     readonly space: string | null;
+    /** What sends the person. */
+    readonly requester: Requester;
+}
+
+/** What a signed request states beside its parameters. */
+interface RequestStatement {
+    /** The grant an installation asks for. */
+    readonly grant?: ConsentRequest | undefined;
+    /** The refused call a computer's person confirms. */
+    readonly denial?: Denial | undefined;
+    /** The computer that signed it. */
+    readonly machine?: Subject | undefined;
 }
 
 /** The authorization endpoint: send a person to sign in and consent, then back (RFC 6749 3.1). */
@@ -199,18 +216,21 @@ export class AuthorizationEndpoint {
                 ? undefined
                 : await this.#standing(session, request.grant.delegate);
 
-        // find the space asking, which only a signed-in person reads
+        // find the space asking or acted in, which only a signed-in person reads
         const { registration } = party;
         const asking =
-            session === undefined || registration.kind !== "installation"
+            session === undefined
                 ? null
-                : await this.#titled(registration.space);
+                : registration.kind === "installation"
+                  ? await this.#titled(registration.space)
+                  : await this.#acted(request, session);
 
         return {
             request,
             party,
             session,
             space: asking,
+            requester: await this.#requester(request, party, session),
             isLoginDue: live === undefined || this.#isLoginDue(request, live),
             due:
                 request.grant === null
@@ -230,6 +250,66 @@ export class AuthorizationEndpoint {
                 : await snapshot.read(space.table).findFirst({ where: { id: reference.id } });
 
         return row?.title ?? null;
+    }
+
+    /** Read the title of the space a refused call acts in, null for one the person may not read. */
+    async #acted(request: AuthorizationRequest, session: Session): Promise<string | null> {
+        // read the space the call acts on, else the one it acts in
+        const { denial } = request;
+        if (denial === null) {
+            return null;
+        }
+        const { permission, scope, objectId } = denial;
+        const { packageId, type } = space.typeReference;
+        const isSpace = permission.packageId === packageId && permission.type === type;
+        const id = schema.identifier("space").safeParse(isSpace ? objectId : scope);
+        const snapshot = this.#options.database.snapshot();
+        const row = id.success
+            ? await snapshot.read(space.table).findFirst({ where: { id: id.data } })
+            : undefined;
+        if (row === undefined) {
+            return null;
+        }
+
+        // show the title to a person who may read the space
+        const isReadable = await this.#options.authorizer.permits(
+            snapshot,
+            principal.user.reference(Scope.universe.id, session.user.id),
+            space.permission("read"),
+            space.reference(row.scope, row.id),
+            this.#options.environment.clock.now(),
+        );
+
+        return isReadable ? row.title : null;
+    }
+
+    /** Read what sends the person: a page, a computer they signed in on, or an unknown program. */
+    async #requester(
+        request: AuthorizationRequest,
+        party: OAuthClient,
+        session: Session | undefined,
+    ): Promise<Requester> {
+        // leave a page, whose client the review names
+        if (party.registration.kind !== "device") {
+            return { kind: "page" };
+        } else if (request.machine === null || session === undefined) {
+            return { kind: "unknown" };
+        }
+
+        // find a client of the person on the computer
+        const snapshot = this.#options.database.snapshot();
+        const id = machine.identifier(request.machine.id);
+        const known = await snapshot.read(client.table).findFirst({
+            where: { scope: session.user.id, machine: { id }, revokedAt: { isNull: true } },
+        });
+        const row =
+            known === undefined
+                ? undefined
+                : await snapshot.read(machine.table).findFirst({ where: { id } });
+
+        return row === undefined
+            ? { kind: "unknown" }
+            : { kind: "computer", name: row.name, platform: row.platform };
     }
 
     /** Read what a grant asked needs a person's consent for, beyond what they granted. */
@@ -255,9 +335,18 @@ export class AuthorizationEndpoint {
 
     /** Decide a stored request as its person, answering the redirect with a code or a denial. */
     async decide(requestUri: string, headers: Headers, decision: ConsentDecision): Promise<string> {
-        // refuse a decision without a session that meets the request
+        // return a signed-in person's denial to the client
         const { request, party, session, isLoginDue } = await this.review(requestUri, headers);
-        if (session === undefined || isLoginDue) {
+        if (session !== undefined && decision === "deny") {
+            await this.#spend(request);
+
+            return this.#location(request, {
+                error: "access_denied",
+                error_description: "the person denied access",
+            });
+        }
+        // refuse an approval without a session that meets the request
+        else if (session === undefined || isLoginDue) {
             throw AccountError.of(
                 "SIGN_IN_UNAUTHENTICATED",
                 "authentication required: the person is not signed in",
@@ -279,15 +368,6 @@ export class AuthorizationEndpoint {
                 "REQUEST_INVALID",
                 "request is invalid: only a first grant can last for this sign-in",
             );
-        }
-        // return a denial to the client
-        else if (decision === "deny") {
-            await this.#spend(request);
-
-            return this.#location(request, {
-                error: "access_denied",
-                error_description: "the person denied access",
-            });
         }
 
         // register a device's client for the person, grant the client the scopes and return the code, in one commit
@@ -359,14 +439,12 @@ export class AuthorizationEndpoint {
                 "request is invalid: an installation's origin signs its requests",
             );
         }
-        const { parameters, grant: asked } =
-            signed === null
-                ? { parameters: form, grant: undefined }
-                : await this.#unsign(signed, party);
+        const { parameters, ...stated } =
+            signed === null ? { parameters: form } : await this.#unsign(signed, party);
 
         // store the request, then answer its reference and its lifetime
         const redirectUri = AuthorizationEndpoint.#redirect(parameters, party);
-        const stored = await this.#push(parameters, party, redirectUri, asked);
+        const stored = await this.#push(parameters, party, redirectUri, stated);
         const lifetime = stored.expiresAt - this.#options.environment.clock.now();
         const pushed = {
             request_uri: `${REQUEST_URI}${stored.id}`,
@@ -406,8 +484,8 @@ export class AuthorizationEndpoint {
 
         // check a new request's redirect, then store the request, returning its refusal to the redirect
         const redirectUri = AuthorizationEndpoint.#redirect(query, party);
-        const stored = await this.#push(query, party, redirectUri, undefined).catch(
-            (error: unknown) => this.#refuse({ redirectUri, state: query.get("state") }, error),
+        const stored = await this.#push(query, party, redirectUri, {}).catch((error: unknown) =>
+            this.#refuse({ redirectUri, state: query.get("state") }, error),
         );
 
         return stored instanceof Response ? stored : { party, stored };
@@ -443,15 +521,12 @@ export class AuthorizationEndpoint {
         return redirectUri;
     }
 
-    /** Read a request object its client's space signed: parameters and grant (RFC 9101). */
+    /** Read a request object its client's space or computer signed (RFC 9101). */
     async #unsign(
         signed: string,
         party: OAuthClient,
-    ): Promise<{
-        readonly parameters: URLSearchParams;
-        readonly grant: ConsentRequest | undefined;
-    }> {
-        // verify it as signed by a space for this issuer
+    ): Promise<RequestStatement & { readonly parameters: URLSearchParams }> {
+        // verify it as signed for this issuer
         const { registration } = party;
         const { environment, database, requests } = this.#options;
         const { authentication, claims } = await requests
@@ -466,26 +541,42 @@ export class AuthorizationEndpoint {
                 );
             });
 
-        // require the space of the client's own origin to sign it, for that client
+        // read its parameters
+        const parameters = new URLSearchParams(
+            Object.entries(claims).filter(
+                (entry): entry is [string, string] => typeof entry[1] === "string",
+            ),
+        );
+
+        // read the refused call from the computer of a device's client
         const signer = authentication.caller.subject;
+        const isOwn = claims["client_id"] === party.clientId;
+        if (registration.kind === "device" && principal.machine.is(signer) && isOwn) {
+            const denial = Denial.exactOptional().safeParse(claims["denial"]);
+            if (!denial.success) {
+                throw OAuthError.of(
+                    "REQUEST_OBJECT_INVALID",
+                    "request object is invalid: its denial is invalid",
+                );
+            }
+
+            return { parameters, machine: signer, denial: denial.data };
+        }
+
+        // require the space of the client's own origin to sign it, for that client
         const signerSpace = principal.space.is(signer) ? signer.id : signer.scope;
         const named =
             registration.kind === "installation"
                 ? await new Directory(database.snapshot()).find(space, registration.space)
                 : undefined;
-        if (named?.id !== signerSpace || claims["client_id"] !== party.clientId) {
+        if (named?.id !== signerSpace || !isOwn) {
             throw OAuthError.of(
                 "REQUEST_OBJECT_INVALID",
                 "request object is invalid: another client's",
             );
         }
 
-        // read its parameters, and the one grant it asks for the signing installation
-        const parameters = new URLSearchParams(
-            Object.entries(claims).filter(
-                (entry): entry is [string, string] => typeof entry[1] === "string",
-            ),
-        );
+        // read the one grant it asks for the signing installation
         const details = claims["authorization_details"];
         const asked = details === undefined ? undefined : AuthorizationDetails.safeParse(details);
         if (asked !== undefined && !asked.success) {
@@ -641,7 +732,7 @@ export class AuthorizationEndpoint {
         query: URLSearchParams,
         party: OAuthClient,
         redirectUri: string,
-        requested: ConsentRequest | undefined,
+        stated: RequestStatement,
     ): Promise<AuthorizationRequest> {
         // refuse another flow than the code's with S256 (RFC 7636 4.4.1)
         const parsed = AuthorizationQuery.safeParse(Object.fromEntries(query));
@@ -707,8 +798,10 @@ export class AuthorizationEndpoint {
                     packageId:
                         party.registration.kind === "installation"
                             ? (asked.package_id ?? null)
-                            : null,
-                    grant: requested ?? null,
+                            : (stated.denial?.permission.packageId ?? null),
+                    denial: stated.denial ?? null,
+                    machine: stated.machine ?? null,
+                    grant: stated.grant ?? null,
                     expiresAt: environment.clock.now() + REQUEST_MILLISECONDS,
                 }),
             ],
@@ -962,6 +1055,8 @@ export class AuthorizationRequestEndpoint {
                     grant: review.due,
                     packageId: review.request.packageId,
                     space: review.space,
+                    requester: review.requester,
+                    permission: review.request.denial?.permission ?? null,
                 }),
             );
         }
