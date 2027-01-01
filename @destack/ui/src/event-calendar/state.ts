@@ -56,7 +56,13 @@ import {
     VIEW_ACTIONS,
 } from "./actions.ts";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
-import type { DragManager, DragOperation, DragSource, DragTarget } from "../drag/index.ts";
+import type {
+    DragItem,
+    DragManager,
+    DragOperation,
+    DragSource,
+    DragTarget,
+} from "../drag/index.ts";
 import { HoverCardState } from "../hover-card/index.ts";
 import { createNarrow } from "../position/index.ts";
 import type { InteractionEvent } from "../interaction/index.ts";
@@ -254,6 +260,8 @@ export interface CalendarDrop {
     readonly item: string;
     /** The kind of item, one of the calendar's drop types. */
     readonly type: string;
+    /** What a drag of the browser brings, empty for an item of the page. */
+    readonly items: readonly DragItem[];
     /** Where it landed: an instant in the time grid, or a day. */
     readonly start: number | PlainDate;
     /** The resource whose column it landed in, none without resources. */
@@ -1112,7 +1120,7 @@ export class EventCalendarState {
         // hand an item of another view on with the time or day it landed on
         const { target } = operation;
         if (operation.type !== EVENT_TYPE) {
-            this.#receive(operation.item, operation.type, target);
+            this.#receive(operation, target);
         }
         // add copies where the person dropped them with Alt held, with the selected events
         else if (
@@ -1131,7 +1139,7 @@ export class EventCalendarState {
     }
 
     /** Hand an item of another view on with the time or day it landed on and its resource. */
-    #receive(item: string, type: string, target: DragTarget): void {
+    #receive({ item, type, items }: DragOperation, target: DragTarget): void {
         // refuse a target that is neither a time nor a day
         const start =
             target.kind === "time" ? target.at : target.kind === "cell" ? target.key : undefined;
@@ -1143,6 +1151,7 @@ export class EventCalendarState {
         this.options.onReceive?.({
             item,
             type,
+            items,
             start,
             ...(resource === undefined ? {} : { resource }),
         });

@@ -129,6 +129,16 @@ export const CalendarEvent = {
         return shifterOf(event, timeZone)(minutes);
     },
 
+    /** Move an event to a time, or to a day at the same wall time. */
+    startAt(event: CalendarEvent, start: number | PlainDate, timeZone: string): CalendarEvent {
+        if (typeof start === "number") {
+            return CalendarEvent.timedAt(event, start);
+        }
+        const days = PlainDate.daysUntil(CalendarEvent.first(event, timeZone), start);
+
+        return CalendarEvent.shift(event, days * DAY_MINUTES, timeZone);
+    },
+
     /** Read a series' repeat on one of its dates. */
     repeatOn(event: CalendarEvent, date: PlainDate, timeZone: string): CalendarEvent {
         // move the series to the date at its wall times

@@ -81,6 +81,7 @@ import {
 import { AsyncBoundary } from "../boundary/index.ts";
 import * as board from "../board/index.ts";
 import {
+    type CalendarDrop,
     CalendarEvent,
     CalendarRepeatChange,
     type CalendarRepeatExtent,
@@ -1513,6 +1514,67 @@ class CalendarPlacement {
         }
     }
 
+    /** Write the period of a new object, else the day or the time of the start. */
+    over(span: TimeScale, moment: Moment): JsonObject {
+        const start = this.isDaily ? TimeZone.date(moment.timeZone, span.start) : span.start;
+
+        return this.times?.place(span, moment) ?? { [this.by]: start };
+    }
+
+    /** Write the hour of a new object at a time, or the whole day where the type takes one. */
+    starting(start: number | PlainDate, moment: Moment): JsonObject {
+        // take the hour at a time
+        if (typeof start === "number") {
+            return this.over({ start, end: start + HOUR }, moment);
+        }
+
+        // take the day, as the kind of whole days where the type has one
+        const next = PlainDate.add(start, { days: 1 });
+        const day = {
+            start: TimeZone.instant(moment.timeZone, start, "00:00"),
+            end: TimeZone.instant(moment.timeZone, next, "00:00"),
+        };
+        const field = this.times?.field;
+        const kind = this.times?.kind(true);
+
+        return this.times === undefined || field === undefined || kind === undefined
+            ? this.over(day, moment)
+            : this.times.values({ [field]: { kind } }, day, moment);
+    }
+
+    /** Place an object from a day or a time on, as long as before, with the repeat. */
+    from(
+        row: ObjectRow,
+        looks: CalendarLooks,
+        start: number | PlainDate,
+        moment: Moment,
+    ): CalendarEvent {
+        // place an object without a time for an hour, or on the day
+        const { timeZone } = moment;
+        const [event] = this.event(row, looks, moment);
+        if (event === undefined) {
+            const { title } = looks;
+
+            return typeof start === "number"
+                ? { key: row.id, title, start, end: start + HOUR }
+                : { key: row.id, title, start, end: start };
+        }
+
+        // move the event
+        const moved = CalendarEvent.startAt(event, start, timeZone);
+
+        // move every repeat as the first
+        return event.repeat === undefined
+            ? moved
+            : new CalendarRepeatChange(
+                  event,
+                  CalendarEvent.first(event, timeZone),
+                  event,
+                  moved,
+                  timeZone,
+              ).all();
+    }
+
     /** Write the change that moves an object: an update of its period, else its field's setter. */
     change(
         row: ObjectRow,
@@ -1735,12 +1797,13 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
 
     // move an object to a time, or plan a time for one of whole days
     let element: HTMLDivElement | undefined;
-    const onEventChange = (event: CalendarEvent) => {
-        const { placement, row, looks } = objectOf(event.key);
+    const onEventChange = (event: CalendarEvent, moved = objectOf(event.key)) => {
+        const { placement, row, looks } = moved;
         const { onPlan } = properties;
         if (CalendarEvent.isTimed(event) && placement.isDaily && onPlan !== undefined) {
             const { start, end } = event;
-            onPlan({ reference: reference(event.key), title: looks.title, period: { start, end } });
+            const target = placement.type.reference(row.scope, row.id);
+            onPlan({ reference: target, title: looks.title, period: { start, end } });
         } else {
             const { action, values } = placement.change(row, event, moment());
             actions.start(action, element ?? null, values);
@@ -1897,13 +1960,38 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
 
     // create an object over the span the person sweeps
     const creation = object.creation();
-    const onCreate = (span: TimeScale) => {
-        // write the period, else the day or the time it starts
-        const { timeZone } = moment();
-        const placement = placed();
-        const start = placement.isDaily ? TimeZone.date(timeZone, span.start) : span.start;
-        const values = placement.times?.place(span, moment()) ?? { [by()]: start };
-        actions.start(present(creation, "the creation"), element ?? null, values);
+    const onCreate = (span: TimeScale) =>
+        actions.start(
+            present(creation, "the creation"),
+            element ?? null,
+            placed().over(span, moment()),
+        );
+
+    // move the type's objects dropped from elsewhere, and create one from others
+    const client = useClient({ objects: object });
+    const { scheduler } = useEnvironment();
+    const move = async (moved: readonly ObjectReference[], start: number | PlainDate) => {
+        for (const { id } of moved) {
+            // read an object the calendar does not show
+            const shownObject = objects().get(id);
+            const found = shownObject?.row ?? (await client.objects.findFirst({ where: { id } }));
+            const row = ROW.parse(present(found, `the dropped object '${id}'`));
+            const placement = placed();
+            const looks = { title: appearance(row).title };
+            const each = { placement, row, looks };
+            onEventChange(placement.from(row, looks, start, moment()), each);
+        }
+    };
+    const drop = useObjectLayoutDrop(object, untrack(placed).isMovable);
+    const onReceive = ({ items, start }: CalendarDrop) => {
+        drop?.({
+            items,
+            values: placed().starting(start, moment()),
+            element: element ?? null,
+            onMove: (moved) => {
+                scheduler.task(async () => move(moved, start)).catch(reportError);
+            },
+        });
     };
 
     // take the changes and the deletion of the repeat a card shows
@@ -2001,6 +2089,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                 reference={reference}
                 onAction={onAction}
                 {...(creation === undefined ? {} : { onCreate })}
+                {...(drop === undefined ? {} : { dropTypes: [LINK_TYPE], onReceive })}
                 onEventChange={onEventChange}
                 onRepeatChange={setChange}
                 onEventRemove={onEventRemove}

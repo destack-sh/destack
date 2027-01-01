@@ -1780,7 +1780,9 @@ test("take items from other views", () => {
     }
 
     // the card lands on the third day of the month grid's third week
-    expect(received).toEqual([{ item: "copy", type: "card", start: days[16]?.dataset["date"] }]);
+    expect(received).toEqual([
+        { item: "copy", type: "card", items: [], start: days[16]?.dataset["date"] },
+    ]);
 });
 
 test("act by calendar keys", () => {
