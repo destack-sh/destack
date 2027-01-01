@@ -2432,10 +2432,10 @@ export class ActionRegistry {
         }
     }
 
-    /** Find where an action runs for an element: there, else where the person last was. */
-    placeOf(action: Action, element: Element): Element | null {
+    /** Find where an action runs with values: at an element, else where the person last was. */
+    placeOf(action: Action, element: Element, given: JsonObject = {}): Element | null {
         // run it there, following where the person last was only when it does not apply there
-        if (this.has(action, element)) {
+        if (this.has(action, element, given)) {
             return element;
         }
         const last = this.last();
