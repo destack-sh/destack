@@ -124,7 +124,7 @@ import { TransferHandoff } from "../transfer/handoff.ts";
 import type { MachineEnrollment } from "./enrollment.ts";
 import { MachineAlarm } from "./alarm.ts";
 import { SpaceFollower } from "./follower.ts";
-import { BuildCache } from "./builds.ts";
+import { BuildCache, type BuildImageRevision } from "./builds.ts";
 import { type ActivationPolicy, DEFAULT_IDLE_MILLISECONDS, SpacePool } from "../space/pool.ts";
 import { SpaceLookup, Space, SpaceDatabase, SocketRegistry, SpaceRequest } from "../space/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -187,6 +187,8 @@ export type MachineOptions = Pick<
     readonly instances: SocketDelivery;
     /** The object types each image declares, shared by the machines of one process. */
     readonly types: Cache<readonly ObjectType[]>;
+    /** The revision specs each image declares, shared by the machines of one process. */
+    readonly revisions?: Cache<BuildImageRevision>;
     /** Open the memory of the instances this machine runs in its process, by partition. */
     readonly memory: (partition: string | undefined) => EphemeralHost;
     /** Read the machine's enrollment, through a controller's view when given. */
@@ -528,6 +530,13 @@ export class Machine implements AsyncDisposable {
         return BuildCache.typeCache(telemetry);
     }
 
+    /** Create the cache of image revisions, which machines of one process share. */
+    static revisionCache(
+        telemetry: Pick<Telemetry, "meters" | "finalizers">,
+    ): Cache<BuildImageRevision> {
+        return BuildCache.revisionCache(telemetry);
+    }
+
     /** Serve spaces with a machine's identity, its storage and its runtimes. */
     constructor(options: MachineOptions) {
         // set the machine's identity and its storage
@@ -619,6 +628,7 @@ export class Machine implements AsyncDisposable {
             targets: packageRuntime.RUNTIMES,
             destack: this.destack,
             types: options.types,
+            ...(options.revisions === undefined ? {} : { revisions: options.revisions }),
             scope: this.scope,
             directory: this.directory,
             publishers: options.publishers,

@@ -22,6 +22,7 @@ test("read an image once for the machines of an isolate", async () => {
         distribution: new Distribution([], new Set()),
         targets: ["browser"] as const,
         destack: "2026.12.0",
+        revisions: BuildCache.revisionCache(world.telemetry),
         scope: TelemetryScope.of(import.meta.destack.package, world.telemetry),
         directory,
         publishers: [] as const,
@@ -76,5 +77,60 @@ test("read an image once for the machines of an isolate", async () => {
     expect({ reads, answers }).toEqual({
         reads: ["revision", "link", "import map"],
         answers: [answer, answer],
+    });
+});
+
+test("load concurrent revision describes once", async () => {
+    // create a build cache and a pending revision describe
+    await using simulation = testSimulation({ start: Date.UTC(2026, 11, 28) });
+    const world = simulation.environment("machine");
+    await using store = await testStore();
+    const storage = await TestDatabase.create([], { environment: world });
+    onTestFinished(() => storage.close());
+    const cache = new BuildCache({
+        store,
+        distribution: new Distribution([], new Set()),
+        targets: ["browser"] as const,
+        destack: "2026.12.0",
+        scope: TelemetryScope.of(import.meta.destack.package, world.telemetry),
+        directory: new Directory(storage.database.snapshot()),
+        publishers: [] as const,
+        now: () => world.clock.now(),
+        importModule: async () => undefined,
+        session: async () => {
+            throw new Error("unused");
+        },
+        fetch: () => {
+            throw new Error("unused");
+        },
+    });
+    const image = await Digest.json("image-concurrent", world.crypto);
+    const declarations = await BlobUpload.json({ ok: true }, world.crypto);
+    const revision: BuildImageRevision = {
+        dependencies: [],
+        states: [],
+        release: "2026.12.211",
+        declarations,
+    };
+
+    // run two describes for the same image at the same time
+    let calls = 0;
+    const gate = Promise.withResolvers<void>();
+    const describe = async () => {
+        calls += 1;
+        await gate.promise;
+
+        return revision;
+    };
+    const pending = Promise.all([
+        cache.image(image).revision(describe),
+        cache.image(image).revision(describe),
+    ]);
+    gate.resolve();
+    const answers = await pending;
+
+    expect({ calls, answers }).toEqual({
+        calls: 1,
+        answers: [revision, revision],
     });
 });

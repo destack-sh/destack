@@ -486,6 +486,7 @@ export class Computer implements AsyncDisposable {
                             ),
                         builds,
                         types: Machine.typeCache(options.environment.telemetry),
+                        revisions: Machine.revisionCache(options.environment.telemetry),
                         publishers: options.publishers,
                         roles: options.roles ?? ["host", "runner"],
                         isEnforcingEntitlements: options.entitlements === "enforce",

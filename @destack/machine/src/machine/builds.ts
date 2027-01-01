@@ -50,8 +50,11 @@ import { VIEW_EXPORT } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 import { findOwnerHome } from "./registry.ts";
 
-/** The declarations of images a machine keeps, the least recently used dropped first. */
-const DECLARED_IMAGES = 16;
+/** Cached image handles: 64 holds about twice a 30-image working set across rollovers. */
+const DECLARED_IMAGES = 64;
+
+/** The most revision blob bytes a machine caches across images: 16 MiB. */
+const REVISION_CACHE_BYTES = 16 * 1024 * 1024;
 
 /** The versions and images of releases a machine caches, about 200 bytes each. */
 const CACHED_RELEASES = 256;
@@ -88,6 +91,8 @@ class BuildImageEntry {
     readonly #digest: Digest;
     /** The values read from files, an image being one. */
     readonly #fileCache: BuildFileCache;
+    /** The revision specs of images, bounded separately from raw file reads. */
+    readonly #revisions: Cache<BuildImageRevision>;
     /** The image's non-builtin object descriptions while being read, joining concurrent reads. */
     #objects: Promise<BuildImageObjects> | undefined;
     /** The image's root build reader while opening, joining concurrent opens. */
@@ -95,10 +100,11 @@ class BuildImageEntry {
     /** The image's dependency build readers while opening, joining concurrent opens. */
     #readers: Promise<readonly BuildReader[]> | undefined;
 
-    /** Read an image through the machine's file cache. */
-    constructor(digest: Digest, fileCache: BuildFileCache) {
+    /** Read an image through the machine's file and revision caches. */
+    constructor(digest: Digest, fileCache: BuildFileCache, revisions: Cache<BuildImageRevision>) {
         this.#digest = digest;
         this.#fileCache = fileCache;
+        this.#revisions = revisions;
     }
 
     /** Load an image's non-builtin object descriptions, joining a read in flight. */
@@ -115,12 +121,9 @@ class BuildImageEntry {
         return this.#derive("required settings", read);
     }
 
-    /** Describe the image's revision once, weighed with its blobs. */
+    /** Describe the image's revision once, joining a describe in flight. */
     revision(describe: () => Promise<BuildImageRevision>): Promise<BuildImageRevision> {
-        const size = ({ declarations, states }: BuildImageRevision) =>
-            states.reduce((bytes, [, blob]) => bytes + blob.size, declarations.size);
-
-        return this.#fileCache.derive({ digest: this.#digest, size }, "revision", describe);
+        return this.#revisions.load(this.#digest, describe);
     }
 
     /** Resolve the image's installable dependencies once. */
@@ -176,6 +179,8 @@ export interface BuildCacheOptions {
     readonly destack: string;
     /** The shared type cache, created when omitted. */
     readonly types?: Cache<readonly ObjectType[]>;
+    /** The shared revision cache, created when omitted. */
+    readonly revisions?: Cache<BuildImageRevision>;
     /** The machine's telemetry scope. */
     readonly scope: TelemetryScope;
     /** The machine's directory replica. */
@@ -208,6 +213,19 @@ export class BuildCache {
         });
     }
 
+    /** Create an empty revision cache shared across a process or isolate. */
+    static revisionCache(
+        telemetry: Pick<Telemetry, "meters" | "finalizers">,
+    ): Cache<BuildImageRevision> {
+        return new Cache({
+            name: "machine_revisions",
+            capacity: REVISION_CACHE_BYTES,
+            weigh: (_key, { declarations, states }) =>
+                states.reduce((bytes, [, blob]) => bytes + blob.size, declarations.size),
+            telemetry,
+        });
+    }
+
     /** The machine's build store. */
     readonly store: BuildStore;
     /** The machine's shipped distribution. */
@@ -218,6 +236,8 @@ export class BuildCache {
     readonly destack: string;
     /** The shared declared-type cache. */
     readonly #types: Cache<readonly ObjectType[]>;
+    /** The shared revision spec cache. */
+    readonly #revisions: Cache<BuildImageRevision>;
     /** Cached per-digest build image metadata. */
     readonly #images: Cache<BuildImageEntry>;
     /** Cached dependency resolutions by manifest digest. */
@@ -247,6 +267,7 @@ export class BuildCache {
         this.destack = options.destack;
         const { telemetry } = options.store.environment;
         this.#types = options.types ?? BuildCache.typeCache(telemetry);
+        this.#revisions = options.revisions ?? BuildCache.revisionCache(telemetry);
         this.#images = new Cache({
             name: "machine_images",
             capacity: DECLARED_IMAGES,
@@ -615,7 +636,10 @@ export class BuildCache {
 
     /** Return the cached metadata entry for an immutable image digest. */
     image(digest: Digest): BuildImageEntry {
-        return this.#images.take(digest, () => new BuildImageEntry(digest, this.store.fileCache));
+        return this.#images.take(
+            digest,
+            () => new BuildImageEntry(digest, this.store.fileCache, this.#revisions),
+        );
     }
 
     /** Read an image's object descriptions and root package from a store once. */

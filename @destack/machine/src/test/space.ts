@@ -1565,6 +1565,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 socketRegistry,
                 builds,
                 types: Machine.typeCache(simulation.environment(test.id).telemetry),
+                revisions: Machine.revisionCache(simulation.environment(test.id).telemetry),
                 publishers: [FIXTURE_ACCOUNT.handle],
                 roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,
