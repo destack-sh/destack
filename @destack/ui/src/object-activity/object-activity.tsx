@@ -1,3 +1,4 @@
+import { Caller } from "@destack/access";
 import { t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
 import {
@@ -193,9 +194,15 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
             : threadRows().filter(({ first }) => isOn(first.selection, selected));
     };
 
-    // list the sessions of the whole object, and what an app adds
+    // list the sessions of the whole object, skipping a creation by an app
     const isWhole = () => properties.selected === undefined;
-    const changes = () => (isWhole() ? sessions() : []);
+    const changes = () =>
+        isWhole()
+            ? sessions().filter(
+                  ({ kind, caller }) =>
+                      kind !== "create" || !Caller.isSoftware({ subject: caller }),
+              )
+            : [];
     const others = () => (isWhole() ? (properties.others?.entries() ?? []) : []);
 
     // place each thread at its first comment, and each session at its start
