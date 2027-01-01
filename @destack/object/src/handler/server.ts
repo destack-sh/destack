@@ -7,6 +7,7 @@ import {
     Key,
     OrderBy,
     type Row,
+    Scalar,
     TABLE,
     Table,
     RelationalQueryBuilder,
@@ -229,6 +230,15 @@ export class ObjectHandlerServer implements NonNullable<WorkloadImplementation["
             reveal: (table) =>
                 this.#query(run, table, "all", (row) =>
                     Table.complete(table, Table.parse(table, JsonValue.object(row))),
+                ),
+            rollups: async (table, names, ids) =>
+                schema.array(schema.record(schema.string(), Scalar)).parse(
+                    await this.#request(run, {
+                        kind: "rollups",
+                        table: table[TABLE].sqlName,
+                        names: [...names],
+                        ids: [...ids],
+                    }),
                 ),
             events: (table, read) =>
                 this.#request(run, { kind: "events", table: table[TABLE].sqlName, read }),

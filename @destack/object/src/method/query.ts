@@ -16,14 +16,16 @@ import {
     type Table,
     TABLE,
 } from "@destack/db";
-import { present } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { included, type Item, Node, type Query, Tally } from "@destack/sync";
 import { ObjectQuery, Subscription } from "../client/query.ts";
 import type { FindResult } from "../query/item.ts";
+import { rollupValue } from "../query/list.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/collection.ts";
 import { ObjectError } from "../error/error.ts";
 import type { RelationGraph } from "../query/query.ts";
 import type { ObjectType } from "../object/object.ts";
+import type { RollupReader, RollupRow } from "./reader.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import { Observable } from "../client/observable.ts";
 import { ObjectConnectionState } from "../replica/remote.ts";
@@ -48,6 +50,8 @@ export class ViewSource implements ObjectSource {
     readonly #relations: RelationGraph;
     /** Read a table's rows in the view. */
     readonly #read: TableReader;
+    /** Compute declared rollups elsewhere, absent where the view reads their rows itself. */
+    readonly #rollups: RollupReader | undefined;
     /** Refuse a call, as a method's reads change nothing. */
     readonly call: ObjectSource["call"];
     /** Refuse a reading call, as a method reads its home's rows directly. */
@@ -56,24 +60,23 @@ export class ViewSource implements ObjectSource {
     readonly upload: ObjectSource["upload"];
 
     /** Follow queries of some related object types through a view's table reads. */
-    constructor(relations: RelationGraph, read: TableReader) {
+    constructor(relations: RelationGraph, read: TableReader, rollups?: RollupReader) {
         // read through the view, refusing every method call
         const { call, ask, upload } = ObjectSource.readOnly("a method's read");
         this.#relations = relations;
         this.#read = read;
+        this.#rollups = rollups;
         this.call = call;
         this.ask = ask;
         this.upload = upload;
     }
 
-    /** Read each of some object types in a view, by key, as clients read them over a graph. */
-    static collections<const Objects extends Readonly<Record<string, ObjectType>>>(
+    /** Read each of some object types in the view, by key, as clients read them over a graph. */
+    collections<const Objects extends Readonly<Record<string, ObjectType>>>(
         objects: Objects,
-        relations: RelationGraph,
-        read: TableReader,
         context: () => ActionContext,
     ): ObjectClient<Objects> {
-        return ObjectCollection.each(new ViewSource(relations, read), objects, context);
+        return ObjectCollection.each(this, objects, context);
     }
 
     /** Follow a query's objects in the view, which a call reads once. */
@@ -124,6 +127,45 @@ export class ViewSource implements ObjectSource {
         return Subscription.read(this.rows(object, query));
     }
 
+    /** Compute some of a type's rollups for objects in the view, in the objects' order. */
+    async rollups(
+        object: ObjectType,
+        names: readonly string[],
+        ids: readonly string[],
+    ): Promise<RollupRow[]> {
+        // refuse a name the type does not declare as a rollup
+        const unknown = names.find((name) => !Object.hasOwn(object.rollups, name));
+        if (unknown !== undefined) {
+            throw ObjectError.of(
+                "READ_INVALID",
+                `rollup '${unknown}' of '${object.name}' is invalid: not declared by the type`,
+            );
+        }
+
+        // read the objects with these rollups
+        const { table, rollups } = object;
+        const items = await this.#items(
+            {
+                table,
+                relations: this.#relations.relations,
+                scopes: "every",
+                extras: Object.fromEntries(
+                    names.map((name) => [name, present(rollups[name], `rollup '${name}'`)]),
+                ),
+            },
+            table[TABLE].condition({ id: { in: ids } }),
+        );
+
+        // select the values of each object
+        const rows = new Map(items.map(({ row }) => [row["id"], row]));
+
+        return ids.map((id) => {
+            const row = present(rows.get(id), `object '${id}'`);
+
+            return Object.fromEntries(names.map((name) => [name, rollupValue(row[name])]));
+        });
+    }
+
     /** Refuse an aggregate, which a call's reads measure nothing for. */
     measure(): never {
         return this.results();
@@ -160,18 +202,23 @@ export class ViewSource implements ObjectSource {
         }
 
         // meet stored conditions in the view, and conditions on computed values in memory after
-        const formulas = Object.entries(query.extras ?? {});
+        const extras = Object.entries(query.extras ?? {});
         const fields = Namespace.fields(query.table, { extras: query.extras ?? {} });
         const order = Order.of(query.orderBy ?? {});
-        const names = new Set(formulas.map(([name]) => name));
+        const names = new Set(extras.map(([name]) => name));
         const { stored, computed } = ViewSource.#split(query.where ?? {}, fields, names);
         const isComputed = computed.length > 0 || ViewSource.#compares(order, names);
         // NOTE #Performance: meeting computed values reads every row meeting the stored conditions
-        const rows = isComputed
+        const records = isComputed
             ? await this.#rows({ table: query.table }, ViewSource.#joined([...stored, condition]))
             : await this.#rows(query, condition);
 
-        // measure the relations the values and the computed conditions read, as clients do
+        // read the type's own rollups where they are computed elsewhere
+        const declared = this.#declared(query, extras);
+        const rows = await this.#withRollups(query.table, declared, records);
+
+        // measure the relations the other values and the computed conditions read, as clients do
+        const formulas = extras.filter(([name]) => !declared.includes(name));
         const reads = formulas.flatMap(([, expression]) => ViewSource.#reads(expression));
         const node =
             reads.length === 0 && computed.length === 0
@@ -209,6 +256,39 @@ export class ViewSource implements ObjectSource {
         }
 
         return items;
+    }
+
+    /** List the values of a level that are its type's own rollups and computed elsewhere. */
+    #declared(query: Query, extras: readonly (readonly [string, Expression])[]): string[] {
+        if (this.#rollups === undefined) {
+            return [];
+        }
+        const type = this.#relations.objects.find(({ table }) => table === query.table);
+
+        return extras
+            .filter(([name, expression]) => type?.rollups[name] === expression)
+            .map(([name]) => name);
+    }
+
+    /** Add rollups computed elsewhere to their rows, one read for all rows. */
+    async #withRollups(
+        table: Table,
+        names: readonly string[],
+        rows: readonly Row[],
+    ): Promise<readonly Row[]> {
+        // pass rows without such rollups as they are
+        if (this.#rollups === undefined || names.length === 0 || rows.length === 0) {
+            return rows;
+        }
+
+        // join each row's values by position
+        const ids = rows.map((row) => schema.string().parse(row["id"]));
+        const values = await this.#rollups(table, names, ids);
+
+        return rows.map((row, index) => ({
+            ...row,
+            ...present(values[index], "the rollups of a row"),
+        }));
     }
 
     /** Read a level's rows meeting its condition and a condition too, ordered and limited. */

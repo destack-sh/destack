@@ -244,17 +244,14 @@ test("read a page's term with its definition as a method does", async () => {
     });
 
     // read the page with its term through the store's view, as a method's reads do
-    const reads = ViewSource.collections(
-        { page },
-        store.graph(page),
-        (table) => store.database.snapshot().read(table),
-        () => ({
-            subject: undefined,
-            scope,
-            installation: undefined,
-            moment: { now: 0, timeZone: "UTC" },
-        }),
-    );
+    const reads = new ViewSource(store.graph(page), (table) =>
+        store.database.snapshot().read(table),
+    ).collections({ page }, () => ({
+        subject: undefined,
+        scope,
+        installation: undefined,
+        moment: { now: 0, timeZone: "UTC" },
+    }));
     const found = await reads.page.findMany({ where: { id: incidents.id }, with: page.extended });
 
     // read the term's definition as its text, never as its chunks

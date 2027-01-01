@@ -336,6 +336,16 @@ export const StoreRequest = schema.object({
             ...FIND,
         }),
         schema.object({
+            /** Compute declared rollups of objects of a type of the handler's package. */
+            kind: schema.literal("rollups"),
+            /** The type's table SQL name. */
+            table: schema.string().min(1),
+            /** The names of the type's rollups. */
+            names: schema.array(schema.string().min(1)),
+            /** The objects' identifiers. */
+            ids: schema.array(schema.string().min(1)),
+        }),
+        schema.object({
             /** Read events of a type of the handler's package. */
             kind: schema.literal("events"),
             /** The event type's table SQL name. */

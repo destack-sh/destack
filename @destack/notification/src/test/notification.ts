@@ -572,17 +572,14 @@ export class TestNotification implements AsyncDisposable {
         const { space } = await this.home(person);
         const { database } = space;
         const store = await space.store();
-        const collections = ViewSource.collections(
-            { notification, notice, receipt },
-            store.relations,
-            (table) => database.snapshot().read(table),
-            () => ({
-                subject: space.owner.subject,
-                scope: space.id,
-                moment: { now: this.clock.now(), timeZone: "UTC" },
-                installation: undefined,
-            }),
-        );
+        const collections = new ViewSource(store.relations, (table) =>
+            database.snapshot().read(table),
+        ).collections({ notification, notice, receipt }, () => ({
+            subject: space.owner.subject,
+            scope: space.id,
+            moment: { now: this.clock.now(), timeZone: "UTC" },
+            installation: undefined,
+        }));
         const rows = await collections.notification.findMany({ with: { notice: true } });
         const receipts = await collections.receipt.findMany({});
 

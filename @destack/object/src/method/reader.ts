@@ -1,4 +1,4 @@
-import type { SelectRecord, Table, RelationalQueryBuilder } from "@destack/db";
+import type { Scalar, SelectRecord, Table, RelationalQueryBuilder } from "@destack/db";
 import type { PermissionReference, Decision } from "@destack/access";
 import type { JsonObject, JsonValue } from "@destack/schema";
 import type * as sync from "@destack/sync";
@@ -8,6 +8,16 @@ import type { BranchWrite } from "../branch/write.ts";
 
 /** The columns a read returns: the logged ones, or every one with the sensitive ones. */
 export type ReadColumns = "logged" | "all";
+
+/** The values of some of an object's rollups, by name. */
+export type RollupRow = Readonly<Record<string, Scalar>>;
+
+/** Compute declared rollups of a type's objects by their identifiers, in the objects' order. */
+export type RollupReader = (
+    table: Table,
+    names: readonly string[],
+    ids: readonly string[],
+) => Promise<readonly RollupRow[]>;
 
 /** A hook's session with its store in its mutation: reads, decisions, sends and positions. */
 export interface Session {
@@ -19,6 +29,8 @@ export interface Session {
     readonly reveal: <Definition extends Table>(
         table: Definition,
     ) => RelationalQueryBuilder<Definition, SelectRecord<Definition>>;
+    /** Compute declared rollups of a type's objects in the mutation, in the objects' order. */
+    readonly rollups: RollupReader;
     /** Read events of a type of the hook's package, answered as JSON. */
     readonly events: (table: Table, read: EventRequest) => Promise<JsonValue>;
     /** Decide whether the hook's caller has a permission on an object. */

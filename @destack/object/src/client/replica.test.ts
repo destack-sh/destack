@@ -3278,17 +3278,14 @@ test("read with limited includes", async () => {
     await file("Ideas");
 
     // read both directions of the notebook relation through the live view, as a method does
-    const queries = ViewSource.collections(
-        { notebook, note },
-        relations,
-        (table) => database.snapshot().read(table),
-        () => ({
-            subject: undefined,
-            scope: "space-1",
-            installation: undefined,
-            moment: { now: 0, timeZone: "UTC" },
-        }),
-    );
+    const queries = new ViewSource(relations, (table) =>
+        database.snapshot().read(table),
+    ).collections({ notebook, note }, () => ({
+        subject: undefined,
+        scope: "space-1",
+        installation: undefined,
+        moment: { now: 0, timeZone: "UTC" },
+    }));
     const books = await queries.notebook.findMany({
         orderBy: { name: "asc" },
         with: { notes: { orderBy: { title: "asc" } } },
@@ -3399,17 +3396,14 @@ test("compute rollups in method reads as clients do", async () => {
         either: columns(await queries.books(either), "name"),
         notes: columns(await queries.notes(looked), "title", "book"),
     });
-    const method = ViewSource.collections(
-        { notebook, note },
-        relations,
-        (table) => database.snapshot().read(table),
-        () => ({
-            subject: undefined,
-            scope: "space-1",
-            installation: undefined,
-            moment: { now: 0, timeZone: "UTC" },
-        }),
-    );
+    const method = new ViewSource(relations, (table) =>
+        database.snapshot().read(table),
+    ).collections({ notebook, note }, () => ({
+        subject: undefined,
+        scope: "space-1",
+        installation: undefined,
+        moment: { now: 0, timeZone: "UTC" },
+    }));
 
     // read the same values in a method as clients do, leaving the trashed note out
     const expected = {

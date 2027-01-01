@@ -77,7 +77,7 @@ import type { SettlementContext } from "./settlement.ts";
 import type { IsSum, ScopeSelection } from "./builder.ts";
 import type { list } from "../query/list.ts";
 import type { ParentValue } from "./procedure.ts";
-import type { Session } from "./reader.ts";
+import type { RollupRow, Session } from "./reader.ts";
 import type { Shape } from "../replica/shape.ts";
 import { EventView } from "../query/event.ts";
 import type { Execution } from "./execution.ts";
@@ -946,22 +946,32 @@ export class MethodCall<
         }
         // read several object types with their relations as clients do, by key
         else if (MethodCall.#isKeyed(source)) {
-            return ViewSource.collections(
-                source,
-                this.relations,
-                (table) => this.read(table),
-                this.#context,
-            );
+            return this.#view().collections(source, this.#context);
         }
         // read one object type with its relations as clients do
         else {
-            return ViewSource.collections(
-                { object: source },
-                this.relations,
-                (table) => this.read(table),
-                this.#context,
-            ).object;
+            return this.#view().collections({ object: source }, this.#context).object;
         }
+    }
+
+    /** Compute some of a type's rollups for objects in the call's view, in the objects' order. */
+    rollups(
+        type: ObjectType,
+        names: readonly string[],
+        ids: readonly string[],
+    ): Promise<RollupRow[]> {
+        return this.#view().rollups(type, names, ids);
+    }
+
+    /** View the call's tables as objects, a sandbox's rollups computed in its store. */
+    #view(): ViewSource {
+        const location = this.#location;
+
+        return new ViewSource(
+            this.relations,
+            (table) => this.read(table),
+            location.kind === "sandbox" ? location.session.rollups : undefined,
+        );
     }
 
     /** Decide whether a read names object types by key: a plain record, unlike an object type. */

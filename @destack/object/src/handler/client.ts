@@ -157,6 +157,10 @@ export class ObjectHandlerClient {
 
             return (await reader.findMany(query)).map(encode);
         }
+        // compute rollups a type of the installation declares
+        else if (asked.kind === "rollups") {
+            return await context.rollups(this.#type(asked.table), asked.names, asked.ids);
+        }
         // read events of a type the installation serves
         else if (asked.kind === "events") {
             return ObjectHandlerClient.#events(

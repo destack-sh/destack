@@ -1,12 +1,13 @@
 import { principal, relation } from "@destack/access";
 import { type RelationalQueryBuilder, TABLE, type Table } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { graph } from "@destack/package";
+import { graph, PackageVersion } from "@destack/package";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import {
     Answer,
+    comment,
     defineHandler,
     defineObject,
     definePackage,
@@ -24,12 +25,21 @@ import {
     RICH_TEXT,
     StoreRequest,
     textChunk,
+    tracked,
     trashable,
 } from "../index.ts";
 import { describePackage } from "../inspect/index.ts";
+import objectPackage from "../package.ts";
 import { testIdentity, TestObjectStore, testServerContext, testSimulation } from "../test/index.ts";
 import { note, notesPackage } from "../test/note.ts";
 import { users } from "../../tests/fixture/user.ts";
+
+/** The package of the lists. */
+const LISTS_PACKAGE = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000b4",
+    name: "@example/lists",
+    version: "2027.1.0",
+});
 
 /** The space. */
 const SPACE = principal.space.reference(
@@ -66,6 +76,7 @@ const list = defineObject(
             output: schema.record(schema.string(), schema.json()),
         }),
     }),
+    { package: LISTS_PACKAGE },
 );
 
 /** Tasks in a list, some blocked by another one. */
@@ -81,16 +92,29 @@ const task = defineObject(
             rank: field.integer().labeled(t.context("label")`rank`),
             token: field.string().sensitive().hidden(),
             notes: field.text(RICH_TEXT).labeled(t.context("label")`notes`),
+            commentCount: field.rollup("count", "comments").hidden(),
             blocker: field
                 .reference((): ObjectType => task)
                 .optional()
                 .labeled(t.context("label")`blocker`),
         },
-        access: OWNED,
-        traits: [nested({ in: list, add: "write", delete: "cascade" }), trashable({ by: "write" })],
+        access: {
+            permissions: { ...OWNED.permissions, comment: relation("owner") },
+            reserved: ["comment"],
+        },
+        attachments: [comment.attach({ by: "comment" })],
+        traits: [
+            tracked({ by: "read" }),
+            nested({ in: list, add: "write", delete: "cascade" }),
+            trashable({ by: "write" }),
+        ],
     },
     (method) => ({ create: method.create(), update: method.update() }),
+    { package: LISTS_PACKAGE },
 );
+
+/** The lists and their tasks. */
+const lists = definePackage({ ...testIdentity, objects: [list, task] }, { package: LISTS_PACKAGE });
 
 /** The identifiers of two lists. */
 const LISTS = [1, 2].map((each) =>
@@ -166,6 +190,16 @@ async function inspect(call: MethodCall): Promise<Record<string, JsonValue>> {
         }
     }
 
+    // read them by how many comments each has
+    const commented = await type.findMany({ where: { commentCount: { gt: 0 } } });
+    const busiest = await type.findMany({
+        orderBy: { commentCount: "desc", rank: "asc" },
+        limit: 2,
+    });
+    found["comments"] = [commented, busiest].map((rows) =>
+        rows.map((row) => [row.id, row.commentCount]),
+    );
+
     // read their notes in the order of their text
     const chunks = await call.read(textChunk).findMany({
         where: { parent: { id: { in: TASKS } }, field: "notes" },
@@ -181,7 +215,6 @@ async function open(isIsolated: boolean) {
     // describe the package as its build does
     const simulation = testSimulation();
     const environment = simulation.environment("store");
-    const lists = definePackage({ ...testIdentity, objects: [list, task] });
     const handler = defineHandler(
         list,
         {
@@ -232,7 +265,7 @@ async function open(isIsolated: boolean) {
         simulation,
         scope: SPACE,
         tables: isIsolated ? tables : [],
-        packages: isIsolated ? [notesPackage] : [notesPackage, lists],
+        packages: [objectPackage, notesPackage, ...(isIsolated ? [] : [lists])],
         handlers: isIsolated ? [] : [handler],
         ...(isIsolated ? { handlerClients: [client] } : {}),
     });
@@ -258,6 +291,13 @@ async function open(isIsolated: boolean) {
         });
     }
     await alice.task.delete({ scope, id: present(TASKS[3], "a task") });
+
+    // comment twice on the third task and once on the first
+    for (const index of [2, 2, 0]) {
+        const parent = task.reference(scope, present(TASKS[index], "a task"));
+        const body = [{ text: "Looks good" }];
+        await objects.as(users.alice).client(objectPackage).comment.create({ scope, parent, body });
+    }
     const read = async () => await alice.list.inspect({ scope, id: present(LISTS[0], "a list") });
 
     return {
@@ -289,6 +329,16 @@ test("read the same in an isolate as in the store's process", async () => {
             .map(([name]) => name),
     ).toEqual(["table, key and column", "type, key and column", "whole, key and column"]);
     expect(found).toEqual(expected);
+    expect(found["comments"]).toEqual([
+        [
+            [TASKS[0], 1],
+            [TASKS[2], 2],
+        ],
+        [
+            [TASKS[2], 2],
+            [TASKS[0], 1],
+        ],
+    ]);
     expect(found["texts"]).toEqual(TASKS.map((id, index) => [id, "notes", `notes ${index}`]));
 });
 
@@ -317,9 +367,7 @@ test("read only the texts of the installation's own types", async () => {
     );
 
     // delete a list with its tasks for good, once none of them blocks another list's
-    const alice = objects
-        .as(users.alice)
-        .client(definePackage({ ...testIdentity, objects: [list, task] }));
+    const alice = objects.as(users.alice).client(lists);
     await alice.task.update({ scope, id: present(TASKS[2], "a task"), blocker: null });
     await alice.list.delete({ scope, id: present(LISTS[1], "a list") });
 
@@ -367,9 +415,7 @@ test("finish a call while its client is replaced", async () => {
     await using _ = objects;
     const { scope } = objects;
     const id = present(LISTS[0], "a list");
-    const alice = objects
-        .as(users.alice)
-        .client(definePackage({ ...testIdentity, objects: [list, task] }));
+    const alice = objects.as(users.alice).client(lists);
     during(async () => {
         replace();
     });
@@ -420,4 +466,27 @@ test("refuse a request for what a query never offers", async () => {
         "another package": `table '${note.table[TABLE].sqlName}' is forbidden: handlers can only read tables of their installation's types`,
         logged: false,
     });
+});
+
+test("refuse an undeclared rollup", async () => {
+    // ask the store for a declared rollup and a plain field while a handler runs
+    const { objects, client, read, during } = await open(true);
+    await using _ = objects;
+    const answers: unknown[] = [];
+    during(async ({ run }) => {
+        for (const name of ["commentCount", "rank"]) {
+            const table = task.table[TABLE].sqlName;
+            const request = { kind: "rollups", table, names: [name], ids: [TASKS[2]] };
+            const answer = await objects.store.handlerHost.answer(
+                client.subject,
+                StoreRequest.parse({ run, request }),
+            );
+            answers.push("error" in answer ? answer.error.message : answer.result);
+        }
+    });
+    await read();
+    expect(answers).toEqual([
+        [{ commentCount: 2 }],
+        "rollup 'rank' of 'task' is invalid: not declared by the type",
+    ]);
 });
