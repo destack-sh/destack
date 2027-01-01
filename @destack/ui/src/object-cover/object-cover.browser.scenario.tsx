@@ -79,7 +79,7 @@ export const objectCoverKinds = defineScenario({
                 "",
                 "AcceptedAnything that breaks the product for people, until it is fixed.",
                 `Proposed${PRESS_KIT}`,
-                "Wed, 7 Oct17:0018:00Send the invitations",
+                "Wed, 7 Oct1718Send the invitations",
             ],
         },
     ],

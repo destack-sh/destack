@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { Hue, type SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { color, radius, shadow, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     CoverCaptureContext,
     For,
@@ -47,6 +47,12 @@ const DAY_HOURS = 3;
 /** The hours written on a cover at most, as many lines as its sheet has room for. */
 const DAY_TICKS = 5;
 
+/** A day with less than three lines of text for its hours, as on a card in a row of five. */
+const LOW_DAY = "@container (height < 4.5rem)";
+
+/** The width of an hour such as "10 AM". */
+const HOUR_WIDTH = `calc(${space[8]} + ${space[2]})`;
+
 /** The share of a cover's day at each end without an hour: half a line of its some 90 pixels. */
 const DAY_EDGE = 0.1;
 
@@ -61,8 +67,6 @@ const styles = style.create({
         boxSizing: "border-box",
         inlineSize: "100%",
         blockSize: "100%",
-        paddingBlockStart: space[4],
-        paddingInline: space[4],
         overflow: "hidden",
         pointerEvents: "none",
         [icons.size]: space[4],
@@ -72,17 +76,22 @@ const styles = style.create({
     waiting: {
         backgroundColor: color.muted,
     },
-    ground: (tint: string) => ({
-        backgroundColor: tint,
-    }),
     // show what it is in the middle where it has nothing else to show
     mark: (tone: string) => ({
         [icons.size]: space[8],
         placeItems: "center",
-        padding: 0,
+        backgroundColor: color.muted,
         color: tone,
     }),
-    // stand a sheet of paper on the lower edge
+    // set the state's icon over the word
+    state: {
+        display: "grid",
+        justifyItems: "center",
+        gap: space[2],
+        color: color.foreground,
+        fontWeight: weight.medium,
+    },
+    // fade what does not fit out at the lower edge
     sheet: {
         display: "flex",
         flexDirection: "column",
@@ -90,12 +99,11 @@ const styles = style.create({
         minInlineSize: 0,
         minBlockSize: 0,
         overflow: "hidden",
-        backgroundColor: color.card,
         color: color.foreground,
-        borderStartStartRadius: radius[3],
-        borderStartEndRadius: radius[3],
-        boxShadow: shadow.raised,
+        maskImage: `linear-gradient(to top, transparent, black ${space[8]})`,
     },
+    // end at the edge, as a day shows whole
+    whole: { maskImage: "none" },
     // set what matters most on one line, ruled off
     header: {
         display: "flex",
@@ -103,12 +111,19 @@ const styles = style.create({
         justifyContent: "space-between",
         gap: space[2],
         flexShrink: 0,
-        paddingBlock: space[2],
-        paddingInline: space[3],
+        paddingBlockStart: space[3],
+        paddingBlockEnd: space[2],
+        paddingInline: space[4],
         borderBlockEndWidth: stroke.border,
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
         fontWeight: weight.medium,
+    },
+    // set the state above a text or the other fields
+    plain: {
+        paddingBlockEnd: 0,
+        borderBlockEndWidth: 0,
+        fontWeight: weight.regular,
     },
     end: {
         flexShrink: 0,
@@ -120,8 +135,8 @@ const styles = style.create({
         display: { default: "flex", ":empty": "none" },
         flexDirection: "column",
         gap: space[2],
-        paddingBlockStart: space[2],
-        paddingInline: space[3],
+        paddingBlockStart: { default: space[3], ":not(:first-child)": space[2] },
+        paddingInline: space[4],
     },
     fact: {
         display: "flex",
@@ -160,13 +175,16 @@ const styles = style.create({
     // rule each hour across, its time at the start
     day: {
         flexGrow: 1,
+        marginBlockStart: space[2],
         position: "relative",
         overflow: "hidden",
+        containerType: "size",
     },
     place: (place: string) => ({ insetBlockStart: place }),
     line: {
         position: "absolute",
-        insetInlineStart: `calc(${space[8]} + ${space[2]})`,
+        display: { default: "block", [LOW_DAY]: "none" },
+        insetInlineStart: `calc(${HOUR_WIDTH} + ${space[2]})`,
         insetInlineEnd: 0,
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
@@ -176,19 +194,21 @@ const styles = style.create({
         borderBlockStartColor: swatch.redSolid,
     },
     time: {
+        display: { default: "block", [LOW_DAY]: "none" },
         position: "absolute",
         insetInlineStart: 0,
-        inlineSize: space[8],
+        inlineSize: HOUR_WIDTH,
         color: color.mutedForeground,
         textAlign: "end",
+        whiteSpace: "nowrap",
         transform: "translateY(-50%)",
         fontVariantNumeric: "tabular-nums",
     },
-    // set the event over the hours it takes
+    // set the event over the hours it takes, alone in a low day
     event: {
         position: "absolute",
-        insetInlineStart: `calc(${space[8]} + ${space[3]})`,
-        insetInlineEnd: space[3],
+        insetInlineStart: { default: `calc(${HOUR_WIDTH} + ${space[3]})`, [LOW_DAY]: space[4] },
+        insetInlineEnd: { default: space[3], [LOW_DAY]: space[4] },
         boxSizing: "border-box",
         overflow: "hidden",
         paddingBlock: space[1],
@@ -196,12 +216,12 @@ const styles = style.create({
         borderInlineStartWidth: stroke.mark,
         borderInlineStartStyle: "solid",
         borderRadius: radius[1],
-        fontWeight: weight.semibold,
+        fontWeight: weight.medium,
         whiteSpace: "nowrap",
     },
     block: (place: string, length: string, solid: string) => ({
-        insetBlockStart: place,
-        blockSize: length,
+        insetBlockStart: { default: place, [LOW_DAY]: 0 },
+        blockSize: { default: length, [LOW_DAY]: `calc(100% - ${space[3]})` },
         minBlockSize: `calc(1lh + 2 * ${space[1]})`,
         backgroundColor: `color-mix(in oklab, ${solid} 16%, ${color.card})`,
         borderInlineStartColor: solid,
@@ -212,8 +232,6 @@ const styles = style.create({
 export interface ObjectCoverProperties {
     /** The object. */
     readonly object: LookupObject;
-    /** The field it leaves out, as its card shows it below, none by default. */
-    readonly without?: string | undefined;
 }
 
 /** Render an object's cover: its picture, else one from its state. */
@@ -266,14 +284,14 @@ function ObjectCoverMark(properties: {
         <span
             data-slot="object-cover"
             aria-hidden="true"
-            {...style.attrs(styles.cover, styles.ground(shades().tint), styles.mark(shades().text))}
+            {...style.attrs(styles.cover, styles.mark(shades().text))}
         >
             {properties.children}
         </span>
     );
 }
 
-/** Render a sheet with an object's state, person and contents on its color, else its icon. */
+/** Render an object's state, person and contents, else its icon. */
 function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
     // read when it takes place within a day
     const locale = useLocale();
@@ -309,7 +327,7 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
         const { type, row } = properties.object;
 
         return type.properties
-            .filter((name) => name !== properties.without && !type.text.includes(name))
+            .filter((name) => !type.text.includes(name))
             .filter((name) => isTelling(type, row, name));
     };
 
@@ -325,6 +343,12 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
     const person = () =>
         facts().find((name) => properties.object.type.valueType(name).kind === "person");
     const date = () => facts().find((name) => name === properties.object.type.timed?.property);
+    const isHeaded = () =>
+        LookupObject.isPerson(properties.object) ||
+        event() !== undefined ||
+        Presentation.progress(properties.object.type.presentation, properties.object.row) !==
+            undefined ||
+        [state(), person(), date()].some((name) => name !== undefined);
     const others = () =>
         facts().filter((name) => name !== state() && name !== person() && name !== date());
     const fields = () => (
@@ -337,15 +361,15 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
         </For>
     );
 
-    // read what is in it, and whether anything but its state tells of it
+    // read the contents, and whether hours, progress or a list follow the header
     const contents = useObjectContents(() => properties.object, CONTENTS);
-    const isTold = () =>
+    const isRuled = () =>
         event() !== undefined ||
-        words() !== undefined ||
-        facts().some((name) => name !== state()) ||
         Presentation.progress(properties.object.type.presentation, properties.object.row) !==
             undefined ||
         contents().length > 0;
+    const isTold = () =>
+        isRuled() || words() !== undefined || facts().some((name) => name !== state());
 
     // stand for an object without any by its face, its own icon or its type's
     const isFace = () => LookupObject.isPerson(properties.object);
@@ -360,6 +384,13 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                 <Match when={isFace()}>
                     <ObjectAvatar reference={reference()} size="lg" />
                 </Match>
+                <Match when={isState() && state()}>
+                    {(name) => (
+                        <span {...style.attrs(text.sm, styles.state)}>
+                            <ObjectCoverValue object={properties.object} name={name()} />
+                        </span>
+                    )}
+                </Match>
                 <Match when={isState()}>
                     <Icon icon={properties.object.type.declared.icon ?? "box"} />
                 </Match>
@@ -369,32 +400,40 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
 
     return (
         <Show when={isTold()} fallback={mark()}>
-            <span
-                data-slot="object-cover"
-                aria-hidden="true"
-                {...style.attrs(styles.cover, styles.ground(swatches[colors.ground()].tint))}
-            >
-                <span {...style.attrs(text.sm, styles.sheet)}>
+            <span data-slot="object-cover" aria-hidden="true" {...style.attrs(styles.cover)}>
+                <span
+                    {...style.attrs(text.sm, styles.sheet, event() !== undefined && styles.whole)}
+                >
                     {/* State, date and person */}
-                    <span {...style.attrs(styles.header)}>
-                        <ObjectCoverLead
-                            object={properties.object}
-                            occurrence={event()}
-                            state={state()}
-                        />
-                        <span {...style.attrs(styles.fact, styles.end)}>
-                            <Show when={event() === undefined ? date() : undefined}>
-                                {(name) => (
-                                    <ObjectCoverValue object={properties.object} name={name()} />
-                                )}
-                            </Show>
-                            <Show when={person()}>
-                                {(name) => (
-                                    <ObjectCoverFace object={properties.object} name={name()} />
-                                )}
-                            </Show>
+                    <Show when={isHeaded()}>
+                        <span
+                            {...style.attrs(
+                                styles.header,
+                                (!isRuled() || event() !== undefined) && styles.plain,
+                            )}
+                        >
+                            <ObjectCoverLead
+                                object={properties.object}
+                                occurrence={event()}
+                                state={state()}
+                            />
+                            <span {...style.attrs(styles.fact, styles.end)}>
+                                <Show when={event() === undefined ? date() : undefined}>
+                                    {(name) => (
+                                        <ObjectCoverValue
+                                            object={properties.object}
+                                            name={name()}
+                                        />
+                                    )}
+                                </Show>
+                                <Show when={person()}>
+                                    {(name) => (
+                                        <ObjectCoverFace object={properties.object} name={name()} />
+                                    )}
+                                </Show>
+                            </span>
                         </span>
-                    </span>
+                    </Show>
 
                     {/* Hours, else text and the other fields */}
                     <Show
@@ -640,7 +679,7 @@ function ObjectCoverDay(properties: {
                 {(at) => (
                     <>
                         <span {...style.attrs(styles.time, styles.place(place(at)))}>
-                            {locale().date(at, { hour: "numeric", minute: "2-digit" })}
+                            {locale().date(at, { hour: "numeric" })}
                         </span>
                         <span {...style.attrs(styles.line, styles.place(place(at)))} />
                     </>
