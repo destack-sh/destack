@@ -20,7 +20,11 @@ import { checkout } from "./checkout/index.ts";
 import type { PackageConfigurator } from "./checkout/server/checkout.ts";
 export type { PackageConfigurator };
 import { defineDatabase, TABLE } from "@destack/db";
-import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
+import {
+    LOCAL_BUILD_STORE_TABLES,
+    LocalBuildStore,
+    type LocalBuildStoreOptions,
+} from "@destack/build/store";
 import { join } from "node:path";
 import type { Bucket } from "@destack/bucket";
 import { Install } from "@destack/update";
@@ -31,7 +35,7 @@ import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { LocalBlobStorage } from "@destack/bucket/file";
-import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
+import type { CompilerPool } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
 import { AesColumnCipher, BlobStore, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
@@ -78,8 +82,7 @@ import {
     MachineAddress,
     MachineOrigin,
 } from "@destack/account/address";
-import { Browser } from "./browser.ts";
-import { ScenarioPool } from "./scenarios.ts";
+import type { ScenarioPool } from "./scenarios.ts";
 import { ComputerServer } from "./server/index.ts";
 import { computer, type MachineEnrollment } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./process/index.ts";
@@ -217,6 +220,8 @@ export interface ComputerOptions {
             device: ComputerDevice<NativeClient>,
         ) => Promise<Response>;
     };
+    /** Open the scenario servers of a local checkout, absent on a server without a desktop. */
+    readonly scenarios?: (...options: ConstructorParameters<typeof ScenarioPool>) => ScenarioPool;
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
 }
@@ -249,12 +254,8 @@ export class Computer implements AsyncDisposable {
     readonly authenticator: Authenticator;
     /** The events of this machine's own calls and telemetry. */
     readonly events: EventStore;
-    /** The warm compilers compiling the builds. */
-    readonly compilers: CompilerPool;
-    /** The lazy headless Chromium shared across local scenario runs. */
-    readonly browser: Browser;
-    /** The warm scenario servers for local checkouts. */
-    readonly scenarios: ScenarioPool;
+    /** The warm compilers compiling the builds, opened on first use. */
+    readonly compilers: () => Promise<CompilerPool>;
     /** The machine's local store of every build, which its builds compile into with their trees. */
     readonly packages: LocalBuildStore;
     /** The runtime of the spaces' instances. */
@@ -276,6 +277,8 @@ export class Computer implements AsyncDisposable {
     readonly #partitionObjects: () => ObjectStore | undefined;
     /** Serve loopback CLI requests on this computer, absent when disabled. */
     readonly #command: ComputerOptions["command"];
+    /** The scenario servers of local checkouts, absent on a server without a desktop. */
+    readonly #scenarios: ScenarioPool | undefined;
 
     /** Take a composed machine and what closes it. */
     private constructor(
@@ -289,6 +292,7 @@ export class Computer implements AsyncDisposable {
                 packageId: string,
             ) => Pick<Server, "fetch"> | undefined;
             readonly command?: ComputerOptions["command"];
+            readonly scenarios?: ScenarioPool;
         },
         stack: AsyncDisposableStack,
     ) {
@@ -298,8 +302,6 @@ export class Computer implements AsyncDisposable {
         this.authenticator = fields.authenticator;
         this.events = fields.events;
         this.compilers = fields.compilers;
-        this.browser = fields.browser;
-        this.scenarios = fields.scenarios;
         this.packages = fields.packages;
         this.runtime = fields.runtime;
         this.sockets = fields.sockets;
@@ -309,6 +311,7 @@ export class Computer implements AsyncDisposable {
         this.#stack = stack;
         this.#partitionObjects = fields.partitionObjects;
         this.#command = fields.command;
+        this.#scenarios = fields.scenarios;
     }
 
     /** Compose and start the machine over its state directory. */
@@ -404,8 +407,18 @@ export class Computer implements AsyncDisposable {
                         ),
                     options.environment.process.loader,
                 );
-                const compilers = await CompilerPool.open(builds, options.toolchain);
-                stack.defer(() => compilers[Symbol.asyncDispose]());
+                // open the warm compilers on the first build, as a server that only serves loads no compiler
+                const pool = new Once<CompilerPool>();
+                const compilers = () =>
+                    pool.get(async () => {
+                        const { CompilerPool } = await import("@destack/build");
+
+                        return await CompilerPool.open(builds, options.toolchain);
+                    });
+                stack.defer(async () => {
+                    const opened = await pool.current();
+                    await opened?.[Symbol.asyncDispose]();
+                });
 
                 // run the spaces' instances, their WebSockets open through the runtime, and load trusted servers through the Bun processes' builds
                 const { runtime, processes } = Computer.#startRuntime(
@@ -602,11 +615,11 @@ export class Computer implements AsyncDisposable {
                     await announced;
                 });
 
-                // own the lazy headless browser and warm scenario servers, disposed on shutdown
-                const browser = stack.use(new Browser(options.environment));
-                const scenarios = stack.use(
-                    new ScenarioPool(builds, compilers, options.environment),
-                );
+                // open the scenario servers of a local computer
+                const scenarios =
+                    options.scenarios === undefined
+                        ? undefined
+                        : stack.use(options.scenarios(builds, compilers, options.environment));
 
                 // close the connections of the forwarded commands
                 stack.use(options.command);
@@ -620,12 +633,11 @@ export class Computer implements AsyncDisposable {
                         authenticator,
                         events,
                         compilers,
-                        browser,
-                        scenarios,
                         packages: builds,
                         runtime,
                         sockets: machine.sockets,
                         ...(options.command === undefined ? {} : { command: options.command }),
+                        ...(scenarios === undefined ? {} : { scenarios }),
                     },
                     stack.move(),
                 );
@@ -1053,7 +1065,7 @@ export class Computer implements AsyncDisposable {
     /** Create the machine package's server over this machine's state, handing each store back. */
     static #server(
         options: ComputerOptions,
-        opened: Pick<Computer, "machine" | "device" | "events" | "compilers"> & {
+        opened: Pick<Computer, "machine" | "device" | "events" | "compilers" | "packages"> & {
             readonly runner: MachineRunner;
         },
         deviceEvents: EventStore,
@@ -1069,6 +1081,7 @@ export class Computer implements AsyncDisposable {
             runner: opened.runner,
             shutdown: () => options.shutdown(),
             build: {
+                builds: opened.packages,
                 compilers: opened.compilers,
                 host: options.environment,
                 configure: options.configure,
@@ -1351,7 +1364,7 @@ export class Computer implements AsyncDisposable {
     static async run(
         bundle: Pick<
             ComputerOptions,
-            "localObjects" | "configure" | "command" | "bucket" | "keyring"
+            "localObjects" | "configure" | "command" | "scenarios" | "bucket" | "keyring"
         >,
         base: ComputerOptions["environment"],
         configuration: ReturnType<typeof Computer.configure> & {
@@ -1556,9 +1569,16 @@ export class Computer implements AsyncDisposable {
 
             return await this.#command.fetch(request, this.device);
         }
-        // serve local development browser and scenario endpoints to the computer's owner
+        // serve the browser and the scenario previews to the computer's owner
         else if (isLoopback && url.pathname.startsWith("/__dev/")) {
-            return await this.#serveDev(request, url);
+            if (request.headers.get("authorization") !== `Bearer ${this.authenticator.token}`) {
+                return new Response(null, { status: 401 });
+            }
+            if (this.#scenarios === undefined) {
+                return new Response(null, { status: 404 });
+            }
+
+            return await this.#scenarios.fetch(request, url);
         }
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
         else if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
@@ -1592,47 +1612,6 @@ export class Computer implements AsyncDisposable {
         const isBucket = S3Origin.parse(hostname, LOOPBACK_DOMAIN) !== undefined;
 
         return isLoopback || isEndpoint || isSpace || isBucket;
-    }
-
-    /** Serve authenticated loopback development endpoints for browser and scenario reuse. */
-    async #serveDev(request: Request, url: URL): Promise<Response> {
-        // require the owner's loopback bearer token
-        if (request.headers.get("authorization") !== `Bearer ${this.authenticator.token}`) {
-            return new Response(null, { status: 401 });
-        }
-
-        // dispatch the local development action
-        try {
-            if (request.method === "POST" && url.pathname === "/__dev/browser") {
-                return Response.json({ endpoint: await this.browser.endpoint() });
-            } else if (request.method === "GET" && url.pathname === "/__dev/scenarios") {
-                return Response.json({ entries: this.scenarios.list() });
-            } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/open") {
-                const input = schema
-                    .object({
-                        directory: schema.string(),
-                        scenarios: schema.array(schema.string()).exactOptional(),
-                    })
-                    .parse(await request.json());
-
-                return Response.json(
-                    await this.scenarios.open({
-                        directory: input.directory,
-                        ...(input.scenarios === undefined ? {} : { scenarios: input.scenarios }),
-                    }),
-                );
-            } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/stop") {
-                const input = schema
-                    .object({ directory: schema.string().exactOptional() })
-                    .parse(await request.json());
-
-                return Response.json({ stopped: await this.scenarios.stop(input.directory) });
-            }
-
-            return new Response(null, { status: 404 });
-        } catch (error) {
-            return CallError.response(error, this.machine.environment.telemetry);
-        }
     }
 
     /** Route a request the relay forwards through this machine's tunnel. */

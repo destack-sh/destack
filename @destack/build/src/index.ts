@@ -4,4 +4,3 @@ export { BuildLinker } from "./bundle/link.ts";
 export * from "./dependency/index.ts";
 export * from "./error/index.ts";
 export { readDependencies } from "./source/dependency.ts";
-export { LocalBuildStore, type LocalBuildStoreOptions } from "./store/local.ts";

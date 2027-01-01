@@ -3,7 +3,7 @@ import type { FileSystem } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
 import { Resolver } from "@destack/package/resolver";
 import { testSimulation } from "../test/world.ts";
-import { BuildTree } from "../dependency/index.ts";
+import { BuildTree } from "../dependency/tree.ts";
 import { join } from "node:path";
 import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";

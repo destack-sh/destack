@@ -1,7 +1,8 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { nth, present, schema, Version } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import { BuildLinker, Workspace, CompilerPool, type LocalBuildStore } from "@destack/build";
+import { BuildLinker, Workspace, CompilerPool } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { testStore, testSimulation } from "@destack/build/test";
 import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";

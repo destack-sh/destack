@@ -1,16 +1,14 @@
+import { Once } from "@destack/environment";
 import { checkout } from "../computer/checkout/index.ts";
 import { Git } from "../computer/checkout/server/index.ts";
 import { eq, type SelectRecord } from "@destack/db";
 import { type GitEnvironment, GitLease } from "@destack/git/host";
 import { join } from "node:path";
-import {
-    type CompilerPool,
-    type DevelopmentServer,
-    BuildLinker,
-    outputsOf,
-    Workspace,
-    type WorkspaceMemberOptions,
-    type WorkspacePackage,
+import type {
+    CompilerPool,
+    DevelopmentServer,
+    WorkspaceMemberOptions,
+    WorkspacePackage,
     WorkspaceRegistry,
 } from "@destack/build";
 import type { PackageVersion } from "@destack/package";
@@ -43,10 +41,10 @@ type SourceDirectory = { readonly directory: string } & AsyncDisposable;
 export class Builder {
     /** The machine whose store keeps the builds. */
     readonly #machine: Machine;
-    /** The registry of its machine's universe, which builds resolve Destack packages from. */
-    readonly registry: WorkspaceRegistry;
-    /** The warm compilers. */
-    readonly #compilers: CompilerPool;
+    /** The registry of its machine's universe, created on the first build. */
+    readonly #registry = new Once<WorkspaceRegistry>();
+    /** The warm compilers, opened on first build. */
+    readonly #compilers: () => Promise<CompilerPool>;
     /** Host builtin images pulled on demand, cached per package name. */
     readonly #images = new Map<string, Promise<BuildImage>>();
     /** The host the working trees are checked out on. */
@@ -55,15 +53,27 @@ export class Builder {
     readonly #trees = new Map<string, Promise<void>>();
 
     /** Build on a machine with warm compilers and its spaces' repository trees. */
-    constructor(machine: Machine, compilers: CompilerPool, environment: GitEnvironment) {
-        // set the machine, its universe's registry, its compilers and the host
+    constructor(
+        machine: Machine,
+        compilers: () => Promise<CompilerPool>,
+        environment: GitEnvironment,
+    ) {
+        // set the machine, its compilers and the host
         this.#machine = machine;
-        this.registry = new WorkspaceRegistry(
-            () => machine.npm(),
-            (request) => machine.send(request),
-        );
         this.#compilers = compilers;
         this.#environment = environment;
+    }
+
+    /** Read the registry of the machine's universe, which builds resolve Destack packages from. */
+    registry(): Promise<WorkspaceRegistry> {
+        return this.#registry.get(async () => {
+            const { WorkspaceRegistry } = await import("@destack/build");
+
+            return new WorkspaceRegistry(
+                () => this.#machine.npm(),
+                (request) => this.#machine.send(request),
+            );
+        });
     }
 
     /** Compile a build and push it to its space, answering its image. */
@@ -83,6 +93,10 @@ export class Builder {
 
         // open the source and its workspace, unreleased code in development and a version in release
         await using opened = await this.#open(input, signal);
+        const [{ BuildLinker, outputsOf }, compilers] = await Promise.all([
+            import("@destack/build"),
+            this.#compilers(),
+        ]);
         const mode = input.version === null ? "development" : "release";
         const workspacePackage = await this.#package(opened.directory, mode);
         const implied = outputsOf(workspacePackage.root.packageJson);
@@ -103,12 +117,12 @@ export class Builder {
         const image = await workspacePackage.image(root, stamping, "root");
 
         // link the app's bundles
-        await new BuildLinker(this.#compilers.store, mode).app(image, this.#machine.builds);
+        await new BuildLinker(compilers.store, mode).app(image, this.#machine.builds);
 
         // push it to the space
         const endpoint = await this.#machine.options(installationPackage, input.scope);
         const pushing = new RemoteBuildStore(`${endpoint.url}${PUSH_PATH}/`, endpoint.fetch);
-        await pushing.push(this.#compilers.store, [image], signal);
+        await pushing.push(compilers.store, [image], signal);
 
         return { image, outputs: [...outputs] };
     }
@@ -120,7 +134,10 @@ export class Builder {
 
     /** Compile every output of a package directory as unreleased code. */
     async compile(directory: string, signal: AbortSignal): Promise<void> {
-        const workspacePackage = await this.#package(directory, "development");
+        const [{ outputsOf }, workspacePackage] = await Promise.all([
+            import("@destack/build"),
+            this.#package(directory, "development"),
+        ]);
         await workspacePackage.build({
             outputs: outputsOf(workspacePackage.root.packageJson),
             signal,
@@ -130,14 +147,18 @@ export class Builder {
     /** Open a package directory's workspace with its publisher's members, in a mode. */
     async #package(directory: string, mode: BundleMode): Promise<WorkspacePackage> {
         // open the engine of the compilers' toolchain, at the versions the distribution ships
-        const toolchain = await this.#compilers.toolchain();
+        const [{ Workspace }, compilers] = await Promise.all([
+            import("@destack/build"),
+            this.#compilers(),
+        ]);
+        const toolchain = await compilers.toolchain();
         const resolver = await toolchain.engine(
-            this.#compilers.store.environment.files,
+            compilers.store.environment.files,
             this.#machine.distribution.versions(),
         );
 
         // open the workspace on it
-        const workspace = await Workspace.open(directory, this.#compilers, {
+        const workspace = await Workspace.open(directory, compilers, {
             pull: (dependency) => this.#release(dependency),
             selection: "account",
             host: (name) => this.#builtin(name),
@@ -328,10 +349,14 @@ export class Builder {
         // switch it and install every time, so the build reads the commit's dependencies
         try {
             const tree = await switchTree();
+            const [{ Workspace }, registry] = await Promise.all([
+                import("@destack/build"),
+                this.registry(),
+            ]);
             await Workspace.install(tree, this.#environment, {
                 isFrozen,
                 signal,
-                registry: this.registry,
+                registry,
             });
 
             return {

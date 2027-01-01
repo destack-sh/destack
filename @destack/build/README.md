@@ -17,7 +17,7 @@ For example, this is how you build a package, store it, and make an image of it 
 
 ```ts
 import { CompilerPool, outputsOf, Workspace } from "@destack/build";
-import type { LocalBuildStore } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { Toolchain } from "@destack/check/toolchain";
 
 /** Build a checkout's package, and make an image of it with its dependencies. */
@@ -238,7 +238,7 @@ A `RemoteBuildStore` is a build store another host serves over HTTP, and `Remote
 
 ```ts
 import { BuildOrigin, RemoteBuildStore } from "@destack/build/store";
-import type { LocalBuildStore } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import type { PackageId } from "@destack/package";
 import type { Digest } from "@destack/schema";
 

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { LocalBuildStore } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import { CatalogueStorage } from "@destack/bucket/catalogue";
 import { type Database, DatabaseDescription } from "@destack/db";
 import { compareDatabase, describeDatabase } from "@destack/db/inspect";

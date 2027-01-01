@@ -1,5 +1,5 @@
 import { PackageId } from "@destack/package";
-import { LocalBuildStore } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import { testHost } from "@destack/test/host";
 import { TestPlan } from "@destack/finance/test/plan";
 import { type FeatureGrant } from "@destack/finance/feature";

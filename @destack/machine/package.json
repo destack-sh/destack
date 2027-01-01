@@ -17,7 +17,8 @@
         "./test": "./src/test/index.ts",
         "./computer/test": "./src/computer/test/index.ts",
         "./computer/test/setup": "./src/computer/test/setup.ts",
-        "./scenario": "./src/scenario/index.ts"
+        "./scenario": "./src/scenario/index.ts",
+        "./scenario/pool": "./src/computer/scenarios.ts"
     },
     "dependencies": {
         "@destack/access": "workspace:*",

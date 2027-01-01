@@ -1,5 +1,5 @@
 import { Deadline, waitAborted } from "@destack/environment";
-import { LocalBuildStore } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import { BuildImage, BuildLayer } from "@destack/package/manifest";
 import type { InstanceExit } from "../runtime/runtime.ts";
 import { Program } from "@destack/package/bun";
