@@ -152,6 +152,45 @@ test("read only once the text takes no more edits", () => {
     ]);
 });
 
+test("leave files to the zone around", () => {
+    // drop and paste a file in a text without files, and in one with files
+    stubPopovers();
+    const file = new File(["plan"], "plan.txt", { type: "text/plain" });
+    const send = (onFiles?: (files: readonly File[]) => void) => {
+        const { container } = render(() => (
+            <TextEditor
+                text={new LocalTextBuffer(TextSchema.of(...RICH_TEXT))}
+                kinds={TEXT_EDITOR_BLOCKS}
+                marks={TEXT_EDITOR_MARKS}
+            >
+                <TextEditorContent
+                    aria-label="Notes"
+                    {...(onFiles === undefined ? {} : { onFiles })}
+                />
+            </TextEditor>
+        ));
+        const transfer = { files: [file], types: ["Files"], getData: () => "" };
+
+        return [
+            ["drop", "dataTransfer"],
+            ["paste", "clipboardData"],
+        ].map(([type = "", key = ""]) => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, key, { value: transfer });
+            contentOf(container).dispatchEvent(event);
+
+            return event.defaultPrevented;
+        });
+    };
+    const onFiles = vi.fn();
+
+    expect([send(), send(onFiles), onFiles.mock.calls]).toEqual([
+        [false, false],
+        [true, true],
+        [[[file]], [[file]]],
+    ]);
+});
+
 test("hide the grips once the text ends", () => {
     // point at the line, then end the edits and point at it again
     stubPopovers();

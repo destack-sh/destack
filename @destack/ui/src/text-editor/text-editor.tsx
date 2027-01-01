@@ -214,10 +214,10 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
           }
         | undefined;
 
-    // give files to their taker, else paste the transfer as text
+    // pass files on, else paste the transfer as text
     const take = (transfer: DataTransfer) => {
         const files = [...transfer.files];
-        // give the files
+        // pass the files on
         if (properties.onFiles !== undefined && files.length > 0) {
             properties.onFiles(files);
         }
@@ -658,6 +658,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         }
     };
     const paste = (event: ClipboardEvent) => {
+        // leave files without a text to the zone around
+        const { files = [] } = event.clipboardData ?? {};
+        const isText = (event.clipboardData?.getData("text/plain") ?? "") !== "";
+        if (properties.onFiles === undefined && files.length > 0 && !isText) {
+            return;
+        }
+
+        // paste at the caret
         follow();
         event.preventDefault();
         if (event.clipboardData !== null) {
@@ -670,9 +678,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         { readonly line: number | undefined; readonly box: AnchorBox } | undefined
     >(undefined, { ownedWrite: true });
     const aim = (event: DragEvent) => {
-        // leave other drags to the input they become
+        // leave text to the editor and files to the zone around
         const element = untrack(editor.content);
-        if (!hasFiles(event) || element === undefined) {
+        if (!hasFiles(event) || element === undefined || properties.onFiles === undefined) {
             return;
         }
         event.preventDefault();
@@ -705,10 +713,11 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
 
     // take dropped files at the mark
     const drop = (event: DragEvent) => {
-        // leave other drops to the input they become
+        // leave text to the editor and files to the zone around
         const place = untrack(target);
         setTarget(undefined);
-        if (!hasFiles(event) || event.dataTransfer === null) {
+        const { onFiles } = properties;
+        if (!hasFiles(event) || event.dataTransfer === null || onFiles === undefined) {
             return;
         }
         event.preventDefault();
