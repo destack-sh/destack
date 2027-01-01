@@ -7751,3 +7751,116 @@ test("skip known types", async () => {
         upgradedVersion: "2099.1.0",
     });
 });
+
+test("settle batched ChannelReplica.$declare calls independently when one type is unknown", async () => {
+    // open a tab over a device serving notes
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const objects = { draft };
+    const memory = await WasmClient.memory(environment);
+    const worker = deviceWorker({
+        database: connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+            name: "notes",
+            environment,
+        }),
+        objects,
+        caller,
+        device: browser,
+        remote: (scope: string) => connection(alice).at(scope),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
+        actor: undefined,
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+
+    // declare one known type and one unknown type in the same microtask
+    const unknown = { packageId: notesPackage.id, type: "nonexistent" };
+    const [good, bad] = await Promise.allSettled([
+        tab.$declare([note.typeReference]),
+        tab.$declare([unknown]),
+    ]);
+
+    expect({
+        good: good.status,
+        hasNote: tab.$objects.value.some((each) => each.isTypeOf(note.typeReference)),
+        bad: bad.status === "rejected" && ObjectError.is(bad.reason, "TYPE_NOT_FOUND"),
+    }).toEqual({
+        good: "fulfilled",
+        hasNote: true,
+        bad: true,
+    });
+});
+
+test("coalesce six concurrent ChannelReplica.$declare calls into one remote declare", async () => {
+    // open a tab over a device serving notes
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const objects = { draft };
+    const memory = await WasmClient.memory(environment);
+    const worker = deviceWorker({
+        database: connectWasmSqlite(memory, DeviceReplica.tables(objects), {
+            name: "notes",
+            environment,
+        }),
+        objects,
+        caller,
+        device: browser,
+        remote: (scope: string) => connection(alice).at(scope),
+        environment,
+    });
+    const tab = ChannelReplica.open({
+        package: import.meta.destack.package.id,
+        actor: undefined,
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    onTestFinished(() => tab.$close());
+    await tab.$ready;
+
+    // issue six concurrent $declare calls in one microtask and count remote declare RPCs
+    const remoteDeclare = vi.spyOn(ObjectChannel.prototype, "declare");
+    onTestFinished(() => remoteDeclare.mockRestore());
+    await Promise.all([
+        tab.$declare([note.typeReference]),
+        tab.$declare([notebook.typeReference]),
+        tab.$declare([edit.typeReference]),
+        tab.$declare([note.typeReference]),
+        tab.$declare([notebook.typeReference]),
+        tab.$declare([edit.typeReference]),
+    ]);
+
+    expect({
+        remoteDeclareCalls: remoteDeclare.mock.calls.length,
+        hasNote: tab.$objects.value.some((each) => each.isTypeOf(note.typeReference)),
+        hasNotebook: tab.$objects.value.some((each) => each.isTypeOf(notebook.typeReference)),
+        hasEdit: tab.$objects.value.some((each) => each.isTypeOf(edit.typeReference)),
+    }).toEqual({
+        remoteDeclareCalls: 1,
+        hasNote: true,
+        hasNotebook: true,
+        hasEdit: true,
+    });
+});

@@ -72,6 +72,13 @@ export class ChannelReplica<
     readonly #locked: Promise<void>;
     /** The tab's last declaration. */
     #declaration: Promise<void> = Promise.resolve();
+    /** Lacking types queued for the tab's next declaration batch. */
+    #pending:
+        | {
+              readonly types: Map<string, ObjectTypeReference>;
+              readonly promise: Promise<void>;
+          }
+        | undefined;
 
     /** The device's sync: its connection and the changes it pushes. */
     get $sync(): Observable<ObjectSync> {
@@ -366,13 +373,39 @@ export class ChannelReplica<
     }
 
     /** Hold more object types in the tab's scope, as the device's home describes them. */
-    $declare(types: readonly ObjectTypeReference[]): Promise<void> {
-        // declare the bare types after the declarations before, so each type is added once
+    async $declare(types: readonly ObjectTypeReference[]): Promise<void> {
+        // return once prior declarations settle when the tab already holds every requested type
         const bare = types.map((type) => ObjectTypeReference.of(type));
-        const declaration = this.#declaration.then(async () => await this.#declare(bare));
-        this.#declaration = declaration.catch(() => undefined);
+        const lacking = this.#lacking(bare);
+        if (lacking.length === 0 && this.#pending === undefined) {
+            await this.#declaration;
 
-        return declaration;
+            return;
+        }
+
+        // coalesce concurrent declarations on the tab into one batch per microtask
+        if (this.#pending === undefined) {
+            const queued = new Map<string, ObjectTypeReference>();
+            const promise = this.#declaration.then(async () => {
+                this.#pending = undefined;
+                await this.#declare([...queued.values()]);
+            });
+            this.#declaration = promise.catch(() => undefined);
+            this.#pending = { types: queued, promise };
+        }
+        for (const type of lacking) {
+            this.#pending.types.set(ObjectTypeReference.key(type), type);
+        }
+        await this.#pending.promise;
+
+        // refuse only when one of this caller's own types is missing after the batch completes
+        const [unknown] = this.#lacking(bare);
+        if (unknown !== undefined) {
+            throw ObjectError.of(
+                "TYPE_NOT_FOUND",
+                `object type ${unknown.type} of '${unknown.packageId}' not found`,
+            );
+        }
     }
 
     /** Hold the given types the tab lacks. */
@@ -417,15 +450,6 @@ export class ChannelReplica<
         const objects = RelationGraph.withExtensions([...known, ...added]);
         this.#relations = new RelationGraph(objects);
         this.$objects.set(objects);
-
-        // refuse a type the home lacks
-        const [unknown] = this.#lacking(lacking);
-        if (unknown !== undefined) {
-            throw ObjectError.of(
-                "TYPE_NOT_FOUND",
-                `object type ${unknown.type} of '${unknown.packageId}' not found`,
-            );
-        }
     }
 
     /** Open a scope's tab over this one's party, acting as this one by default. */

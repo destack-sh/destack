@@ -234,7 +234,15 @@ export class ObjectChannelServer {
                 party.add(send.scope, send.types);
                 await party.ready(send.scope);
                 const replica = await this.#replicas(send.scope);
-                await party.declare(send.scope, replica);
+
+                // declare every found type in the batch, leaving missing ones for each caller to refuse
+                try {
+                    await party.declare(send.scope, replica);
+                } catch (error) {
+                    if (!ObjectError.is(error, "TYPE_NOT_FOUND")) {
+                        throw error;
+                    }
+                }
                 const value = await this.#scope.span(
                     "destack.object.describe",
                     {
