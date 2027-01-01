@@ -240,6 +240,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly isDestructive?: boolean;
     /** Whether it takes its objects out of view, its kind's by default. */
     readonly isRemoval?: boolean;
+    /** Whether the sync status leaves its waiting calls out, as for the tabs a window shows. */
+    readonly isSilent?: boolean;
     /** The permission the caller needs on the target. */
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */

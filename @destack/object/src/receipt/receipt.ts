@@ -39,6 +39,7 @@ export const receipt = defineObject(
         /** Mark an object read when a person opens it. */
         open: method.create({
             isUndoable: false,
+            isSilent: true,
             onConflict: { key: "owner", update: ["readAt"] },
         }),
         list: method.list(),

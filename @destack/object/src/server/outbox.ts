@@ -125,8 +125,8 @@ export class Outbox {
     readonly #results = new Map<string, JsonValue>();
     /** The steps of the requests each queued undo reverses, by the undo's mutation. */
     readonly undos = new Map<string, ReadonlyMap<string, readonly StoredStep[]>>();
-    /** The mutations waiting for their homes. */
-    readonly #unsent = new Set<string>();
+    /** The calls of each mutation waiting for its home, by the mutation's identifier. */
+    readonly #unsent = new Map<string, readonly sync.Call[]>();
     /** How many mutations wait for their homes, followed while the outbox pushes. */
     readonly waiting = new Observable<number>(0);
     /** The mutations their homes refused, followed while the outbox pushes until dismissed. */
@@ -431,7 +431,7 @@ export class Outbox {
         // append a newly queued mutation
         if (event.kind === "added") {
             if (!this.#unsent.has(event.id)) {
-                this.#unsent.add(event.id);
+                this.#unsent.set(event.id, event.calls);
                 this.#count();
             }
         }
@@ -487,12 +487,25 @@ export class Outbox {
         this.waiting.set(size);
     }
 
+    /** Count the waiting mutations with a call that is not silent, by the types served now. */
+    unsaved(): number {
+        const isSilent = (call: sync.Call): boolean => {
+            const type = this.#store.typeOf(call);
+
+            return (
+                type?.hasMethod(call.method) === true && type.method(call.method).isSilent === true
+            );
+        };
+
+        return [...this.#unsent.values()].filter((calls) => !calls.every(isSilent)).length;
+    }
+
     /** Read persisted waiting and refused mutations into their signals. */
     async #refresh(): Promise<void> {
-        // read the refused ones first, as a refused one counts until it is listed
+        // read the waiting ones first, as one refused meanwhile then counts in both
         const { database } = this.#store;
-        const { pending: waiting, rejected } = await this.prediction.inspect(database);
-        const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
+        const waiting = await this.prediction.pending(database);
+        const refusals = await this.prediction.refused(database);
         const current = this.refusals.value;
         const isSameRefused =
             refusals.length === current.length &&
@@ -506,11 +519,11 @@ export class Outbox {
 
         // list the waiting mutations, as one can replace another
         const isSameWaiting =
-            waiting.length === this.#unsent.size && waiting.every((id) => this.#unsent.has(id));
+            waiting.length === this.#unsent.size && waiting.every(({ id }) => this.#unsent.has(id));
         if (!isSameWaiting) {
             this.#unsent.clear();
-            for (const id of waiting) {
-                this.#unsent.add(id);
+            for (const { id, calls } of waiting) {
+                this.#unsent.set(id, calls);
             }
             this.#count();
         }

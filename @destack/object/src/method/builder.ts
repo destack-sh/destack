@@ -105,6 +105,8 @@ export interface CreateOptions<
     readonly isPredicted?: boolean;
     /** Whether undo takes the creation back, true by default. */
     readonly isUndoable?: boolean;
+    /** Whether the sync status leaves its waiting calls out, as for the tabs a window shows. */
+    readonly isSilent?: boolean;
     /** The input fields each release computes from earlier input, by introducing release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */
@@ -147,6 +149,8 @@ export interface UpdateOptions<
     readonly isPredicted?: boolean;
     /** Whether undo takes the update back, true by default. */
     readonly isUndoable?: boolean;
+    /** Whether the sync status leaves its waiting calls out, as for the tabs a window shows. */
+    readonly isSilent?: boolean;
     /** The input fields each release computes from earlier input, by introducing release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */
@@ -340,6 +344,8 @@ export interface CustomDefinition<
     readonly isPredicted?: boolean;
     /** Whether undo takes the method back through its inverse, true by default. */
     readonly isUndoable?: boolean;
+    /** Whether the sync status leaves its waiting calls out, as for the tabs a window shows. */
+    readonly isSilent?: boolean;
 }
 
 /** The procedure each record method derives. */
