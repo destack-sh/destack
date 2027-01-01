@@ -11,6 +11,7 @@
         "./package": "./src/package.ts",
         "./checkout": "./src/computer/checkout/index.ts",
         "./computer": "./src/computer/index.ts",
+        "./development": "./src/computer/development.ts",
         "./device": "./src/computer/device/index.ts",
         "./process": "./src/computer/process/index.ts",
         "./home": "./src/computer/process/home.ts",

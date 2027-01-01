@@ -78,8 +78,6 @@ import {
     MachineAddress,
     MachineOrigin,
 } from "@destack/account/address";
-import { Browser } from "./browser.ts";
-import { ScenarioPool } from "./scenarios.ts";
 import { ComputerServer } from "./server/index.ts";
 import { computer, type MachineEnrollment } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./process/index.ts";
@@ -214,6 +212,14 @@ export interface ComputerOptions {
             device: ComputerDevice<NativeClient>,
         ) => Promise<Response>;
     };
+    /** Serve local development endpoints until it closes, absent on headless servers. */
+    readonly development?: (
+        builds: LocalBuildStore,
+        compilers: CompilerPool,
+        environment: ComputerOptions["environment"],
+    ) => AsyncDisposable & {
+        readonly fetch: (request: Request, url: URL) => Promise<Response>;
+    };
     /** Stop the machine at a client's request. */
     readonly shutdown: () => void;
 }
@@ -248,10 +254,6 @@ export class Computer implements AsyncDisposable {
     readonly events: EventStore;
     /** The warm compilers compiling the builds. */
     readonly compilers: CompilerPool;
-    /** The lazy headless Chromium shared across local scenario runs. */
-    readonly browser: Browser;
-    /** The warm scenario servers for local checkouts. */
-    readonly scenarios: ScenarioPool;
     /** The machine's local store of every build, which its builds compile into with their trees. */
     readonly packages: LocalBuildStore;
     /** The runtime of the spaces' instances. */
@@ -273,6 +275,8 @@ export class Computer implements AsyncDisposable {
     readonly #partitionObjects: () => ObjectStore | undefined;
     /** Serve loopback CLI requests on this computer, absent when disabled. */
     readonly #command: ComputerOptions["command"];
+    /** The local development endpoints on this computer, absent on headless servers. */
+    readonly #development: ReturnType<NonNullable<ComputerOptions["development"]>> | undefined;
 
     /** Take a composed machine and what closes it. */
     private constructor(
@@ -286,6 +290,7 @@ export class Computer implements AsyncDisposable {
                 packageId: string,
             ) => Pick<Server, "fetch"> | undefined;
             readonly command?: ComputerOptions["command"];
+            readonly development?: ReturnType<NonNullable<ComputerOptions["development"]>>;
         },
         stack: AsyncDisposableStack,
     ) {
@@ -295,8 +300,6 @@ export class Computer implements AsyncDisposable {
         this.authenticator = fields.authenticator;
         this.events = fields.events;
         this.compilers = fields.compilers;
-        this.browser = fields.browser;
-        this.scenarios = fields.scenarios;
         this.packages = fields.packages;
         this.runtime = fields.runtime;
         this.sockets = fields.sockets;
@@ -306,6 +309,7 @@ export class Computer implements AsyncDisposable {
         this.#stack = stack;
         this.#partitionObjects = fields.partitionObjects;
         this.#command = fields.command;
+        this.#development = fields.development;
     }
 
     /** Compose and start the machine over its state directory. */
@@ -599,11 +603,11 @@ export class Computer implements AsyncDisposable {
                     await announced;
                 });
 
-                // own the lazy headless browser and warm scenario servers, disposed on shutdown
-                const browser = stack.use(new Browser(options.environment));
-                const scenarios = stack.use(
-                    new ScenarioPool(builds, compilers, options.environment),
-                );
+                // open the development endpoints of a local machine
+                const development =
+                    options.development === undefined
+                        ? undefined
+                        : stack.use(options.development(builds, compilers, options.environment));
 
                 // close the connections of the forwarded commands
                 stack.use(options.command);
@@ -617,12 +621,11 @@ export class Computer implements AsyncDisposable {
                         authenticator,
                         events,
                         compilers,
-                        browser,
-                        scenarios,
                         packages: builds,
                         runtime,
                         sockets: machine.sockets,
                         ...(options.command === undefined ? {} : { command: options.command }),
+                        ...(development === undefined ? {} : { development }),
                     },
                     stack.move(),
                 );
@@ -1348,7 +1351,7 @@ export class Computer implements AsyncDisposable {
     static async run(
         bundle: Pick<
             ComputerOptions,
-            "localObjects" | "configure" | "command" | "bucket" | "keyring"
+            "localObjects" | "configure" | "command" | "development" | "bucket" | "keyring"
         >,
         base: ComputerOptions["environment"],
         configuration: ReturnType<typeof Computer.configure> & {
@@ -1555,7 +1558,14 @@ export class Computer implements AsyncDisposable {
         }
         // serve local development browser and scenario endpoints to the computer's owner
         else if (isLoopback && url.pathname.startsWith("/__dev/")) {
-            return await this.#serveDev(request, url);
+            if (request.headers.get("authorization") !== `Bearer ${this.authenticator.token}`) {
+                return new Response(null, { status: 401 });
+            }
+            if (this.#development === undefined) {
+                return new Response(null, { status: 404 });
+            }
+
+            return await this.#development.fetch(request, url);
         }
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
         else if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
@@ -1589,47 +1599,6 @@ export class Computer implements AsyncDisposable {
         const isBucket = S3Origin.parse(hostname, LOOPBACK_DOMAIN) !== undefined;
 
         return isLoopback || isEndpoint || isSpace || isBucket;
-    }
-
-    /** Serve authenticated loopback development endpoints for browser and scenario reuse. */
-    async #serveDev(request: Request, url: URL): Promise<Response> {
-        // require the owner's loopback bearer token
-        if (request.headers.get("authorization") !== `Bearer ${this.authenticator.token}`) {
-            return new Response(null, { status: 401 });
-        }
-
-        // dispatch the local development action
-        try {
-            if (request.method === "POST" && url.pathname === "/__dev/browser") {
-                return Response.json({ endpoint: await this.browser.endpoint() });
-            } else if (request.method === "GET" && url.pathname === "/__dev/scenarios") {
-                return Response.json({ entries: this.scenarios.list() });
-            } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/open") {
-                const input = schema
-                    .object({
-                        directory: schema.string(),
-                        scenarios: schema.array(schema.string()).exactOptional(),
-                    })
-                    .parse(await request.json());
-
-                return Response.json(
-                    await this.scenarios.open({
-                        directory: input.directory,
-                        ...(input.scenarios === undefined ? {} : { scenarios: input.scenarios }),
-                    }),
-                );
-            } else if (request.method === "POST" && url.pathname === "/__dev/scenarios/stop") {
-                const input = schema
-                    .object({ directory: schema.string().exactOptional() })
-                    .parse(await request.json());
-
-                return Response.json({ stopped: await this.scenarios.stop(input.directory) });
-            }
-
-            return new Response(null, { status: 404 });
-        } catch (error) {
-            return CallError.response(error, this.machine.environment.telemetry);
-        }
     }
 
     /** Route a request the relay forwards through this machine's tunnel. */
