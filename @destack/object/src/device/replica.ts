@@ -2869,12 +2869,20 @@ export class DeviceReplica<
         const values = isField ? { [named]: text } : input;
         const type = this.$store.typeOf(call);
 
+        // read only the strings of a call of another edition
+        const isCurrent =
+            type?.hasMethod(call.method) === true &&
+            type.inputEdition(call.method) === call.edition;
+
         return Object.entries(values).flatMap(([name, value]) => {
             const field = type?.fields[name]?.valueType;
+            if (field?.kind !== "text" || value === null || value === undefined) {
+                return [];
+            } else if (!isCurrent) {
+                return typeof value === "string" ? [value] : [];
+            }
 
-            return field?.kind === "text" && value !== null && value !== undefined
-                ? [ValueType.text(field, value, SOURCE_LOCALIZATION)]
-                : [];
+            return [ValueType.text(field, value, SOURCE_LOCALIZATION)];
         });
     }
 

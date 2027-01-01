@@ -6994,6 +6994,55 @@ test("empty a refused table alone under open lists", async () => {
     });
 });
 
+test("send past a refused call of an earlier edition", async () => {
+    // follow a box on a device, then change it and add another without sending them
+    const [former, later] = [sizedBox(LANES, false), sizedBox(LANES_NEXT, true)];
+    const { simulation, client, link, tasks, served, settle, release } = await openReleases(
+        [former],
+        [later],
+    );
+    const home = served
+        .as(users.alice)
+        .client(definePackage({ ...testIdentity, objects: [former] }, { package: LANES }));
+    const { id } = await simulation.wait(home.box.create({ spaceId, title: "One", size: 1 }));
+    const boxes = client.$collection(former);
+    await simulation.wait(boxes.findMany());
+    await settle();
+    link.disconnect();
+    const changed = boxes.update({ spaceId, id, title: "One here", size: 5 });
+    await simulation.wait(changed.predicted);
+    const added = boxes.create({ spaceId, title: "Two", size: 2 });
+    await simulation.wait(added.predicted);
+    const outcomes = Promise.allSettled([changed, added]);
+
+    // delete the box at the home, then update the app at the home and on the device
+    await simulation.wait(home.box.delete({ spaceId, id }));
+    await release();
+    await simulation.wait(
+        client.$upgrade(
+            [later, ...ObjectType.dependencies([later])].map((type) => ObjectDescription.of(type)),
+        ),
+    );
+
+    // send both changes
+    link.reconnect();
+    tasks.run((signal) => client.$push(signal));
+    await settle();
+
+    // expect the first refused with its text, and the second at the home
+    const { waiting, refusals } = client.$sync.value.push;
+    const current = served
+        .as(users.alice)
+        .client(definePackage({ ...testIdentity, objects: [later] }, { package: LANES_NEXT }));
+    const sent = await simulation.wait(current.box.findMany({ scope: spaceId }));
+    expect({
+        waiting: Object.values(waiting),
+        refusals: refusals.map(({ text }) => text),
+        sent: sent.map(({ title, size }) => [title, size]),
+    }).toEqual({ waiting: [], refusals: ["One here"], sent: [["Two", "small"]] });
+    await simulation.wait(outcomes);
+});
+
 test("end queries of removed fields", async () => {
     // follow lanes by an estimate, by a note and by title, then leave the estimate and the note
     const opened = await openReleases([estimatedLane], [effortLane]);
