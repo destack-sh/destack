@@ -258,7 +258,12 @@ function TitleEditor(properties: {
     readonly onEnd: (() => void) | undefined;
 }): JSX.Element {
     // read the object's type and its title field, which stay for the editor's lifetime
-    const { object, source, isAutofocus, onEnd } = untrack(() => ({ ...properties }));
+    const { object, source, isAutofocus, onEnd } = untrack(() => ({
+        object: properties.object,
+        source: properties.source,
+        isAutofocus: properties.isAutofocus,
+        onEnd: properties.onEnd,
+    }));
     const { clock } = useEnvironment();
     const locale = useLocale();
 
