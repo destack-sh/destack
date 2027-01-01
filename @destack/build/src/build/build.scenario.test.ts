@@ -1,7 +1,8 @@
 import { testSimulation } from "../test/world.ts";
 import { refusal, test, expect } from "@destack/test";
 import { join, relative } from "node:path";
-import { BuildCopy, CompilerPool, BuildTree, Workspace } from "../index.ts";
+import { BuildCopy, CompilerPool, Workspace } from "../index.ts";
+import { BuildTree } from "../dependency/tree.ts";
 import { COMPILER_CACHE_KEY } from "../cache/fingerprint.ts";
 import { present, schema } from "@destack/schema";
 import {

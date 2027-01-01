@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { LocalBuildStore } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import { connectPostgres, PostgresPool } from "@destack/db/postgres";
 import { TestDatabase } from "@destack/db/test";
 import { LocalKeyring } from "@destack/identity";

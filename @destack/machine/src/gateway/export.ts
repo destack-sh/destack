@@ -1,6 +1,6 @@
 import { PackageModule } from "@destack/package";
 import { dirname, extname, join } from "node:path";
-import type { LocalBuildStore } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { BuildBundle } from "@destack/build/bundle";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { FileResponse, MediaType, type PackageFile } from "@destack/package/file";

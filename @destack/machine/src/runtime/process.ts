@@ -3,7 +3,7 @@ import { Answer, RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
 import { dirname, join } from "node:path";
 import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
-import { BuildTree, type LocalBuildStore } from "@destack/build";
+import { BuildTree, type LocalBuildStore } from "@destack/build/store";
 import { DependencyName } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";

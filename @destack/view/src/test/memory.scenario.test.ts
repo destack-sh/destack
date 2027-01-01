@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { CompilerPool, type LocalBuildStore } from "@destack/build";
+import { CompilerPool } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { testStore } from "@destack/build/test";
 import { Toolchain } from "@destack/check/toolchain";
 import { OriginPath } from "@destack/package";

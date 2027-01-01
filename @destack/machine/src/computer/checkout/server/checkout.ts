@@ -27,7 +27,7 @@ import {
     type WorkingTreeSource,
 } from "../object/index.ts";
 import { Git } from "./git.ts";
-import { type CompilerPool, type DevelopmentServer, Workspace } from "@destack/build";
+import type { CompilerPool, DevelopmentServer } from "@destack/build";
 import {
     EVERY_SCOPE,
     ObjectController,
@@ -39,7 +39,6 @@ import {
 } from "@destack/object";
 import { type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { Failure } from "@destack/error";
-import { Template } from "@destack/build/template";
 import type { Toolchain } from "@destack/package/toolchain";
 import type { Machine } from "../../../machine/index.ts";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -79,8 +78,8 @@ export type PackageConfigurator = (
 export class CheckoutServer {
     /** The machine registering the checkouts. */
     readonly machine: Machine;
-    /** The machine's warm compilers, released with a checkout's working tree. */
-    readonly compilers: CompilerPool;
+    /** The machine's warm compilers, opened on first use and released with a working tree. */
+    readonly compilers: () => Promise<CompilerPool>;
     /** The host the working trees live on: its files, Git and platform. */
     readonly host: CommandHost;
     /** The builder compiling developed working trees. */
@@ -157,12 +156,16 @@ export class CheckoutServer {
                 },
                 delete: {
                     prepare: async (context) => context.target.directory,
-                    // close the warm compilers of the unregistered working tree and of its mirror, then remove the mirror
+                    // release what the machine runs for the working tree
                     confirm: async (_call, prepared) => {
-                        await compilers.release(prepared);
+                        // close the warm compilers of the unregistered working tree
+                        const opened = await compilers();
+                        await opened.release(prepared);
+
+                        // remove its mirror, whose warm compilers close first
                         const mirror = await new Git(host).removeMirror(prepared);
                         if (mirror !== undefined) {
-                            await compilers.release(mirror);
+                            await opened.release(mirror);
                         }
                     },
                 },
@@ -464,15 +467,21 @@ export class CheckoutServer {
                     await this.machine.scope.span(
                         "destack.checkout.install",
                         attributes,
-                        async () =>
-                            Workspace.install(directory, this.host, {
+                        async () => {
+                            const [{ Workspace }, registry] = await Promise.all([
+                                import("@destack/build"),
+                                this.builder.registry(),
+                            ]);
+
+                            return await Workspace.install(directory, this.host, {
                                 isFrozen: false,
                                 signal: AbortSignal.any([
                                     signal,
                                     this.host.clock.timeout(INSTALL_MILLISECONDS),
                                 ]),
-                                registry: this.builder.registry,
-                            }),
+                                registry,
+                            });
+                        },
                     );
                     dependencies = await this.#manifests(row.directory, directory);
                 }
@@ -739,10 +748,14 @@ export class CheckoutServer {
     async #introduce(root: string, source: TemplateSource): Promise<void> {
         // install the dependencies, which writes the lockfile a frozen install reads
         const { host } = this;
+        const [{ Workspace }, registry] = await Promise.all([
+            import("@destack/build"),
+            this.builder.registry(),
+        ]);
         await Workspace.install(root, host, {
             isFrozen: false,
             signal: host.clock.timeout(INSTALL_MILLISECONDS),
-            registry: this.builder.registry,
+            registry,
         });
 
         // write the tool settings, which read the roles of the installed dependencies
@@ -755,7 +768,7 @@ export class CheckoutServer {
         }
 
         // run the configurator as long work, since its native tools run outside the world's effects
-        const toolchain = await this.compilers.toolchain();
+        const toolchain = await (await this.compilers()).toolchain();
         await host.scheduler.run(() => configure(root, toolchain, host.files), { isLong: true });
 
         // commit everything as the person
@@ -825,6 +838,7 @@ export class CheckoutServer {
                 async (file) => [file.path, await reader.load(file.path)] as const,
             ),
         );
+        const { Template } = await import("@destack/build/template");
         const template = new Template(new Map(files));
 
         // make the package, selecting the template's own dependencies at their released versions
@@ -835,7 +849,7 @@ export class CheckoutServer {
             dependencies: Object.fromEntries(selected),
             versions: Object.fromEntries(linked.map(([name, each]) => [name, each.version])),
         };
-        const toolchain = await compilers.toolchain();
+        const toolchain = await (await compilers()).toolchain();
         await host.scheduler.run(
             () => template.write(directory, parameters, toolchain, host.files),
             { isLong: true },

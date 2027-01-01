@@ -20,7 +20,11 @@ import { checkout } from "./checkout/index.ts";
 import type { PackageConfigurator } from "./checkout/server/checkout.ts";
 export type { PackageConfigurator };
 import { defineDatabase, TABLE } from "@destack/db";
-import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
+import {
+    LOCAL_BUILD_STORE_TABLES,
+    LocalBuildStore,
+    type LocalBuildStoreOptions,
+} from "@destack/build/store";
 import { join } from "node:path";
 import type { Bucket } from "@destack/bucket";
 import { Install } from "@destack/update";
@@ -31,7 +35,7 @@ import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
 import { LocalBlobStorage } from "@destack/bucket/file";
-import { CompilerPool, LocalBuildStore, type LocalBuildStoreOptions } from "@destack/build";
+import type { CompilerPool } from "@destack/build";
 import { BuildLayer } from "@destack/package/manifest";
 import { AesColumnCipher, BlobStore, type Snapshot } from "@destack/db/database";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
@@ -215,7 +219,7 @@ export interface ComputerOptions {
     /** Serve local development endpoints until it closes, absent on headless servers. */
     readonly development?: (
         builds: LocalBuildStore,
-        compilers: CompilerPool,
+        compilers: () => Promise<CompilerPool>,
         environment: ComputerOptions["environment"],
     ) => AsyncDisposable & {
         readonly fetch: (request: Request, url: URL) => Promise<Response>;
@@ -252,8 +256,8 @@ export class Computer implements AsyncDisposable {
     readonly authenticator: Authenticator;
     /** The events of this machine's own calls and telemetry. */
     readonly events: EventStore;
-    /** The warm compilers compiling the builds. */
-    readonly compilers: CompilerPool;
+    /** The warm compilers compiling the builds, opened on first use. */
+    readonly compilers: () => Promise<CompilerPool>;
     /** The machine's local store of every build, which its builds compile into with their trees. */
     readonly packages: LocalBuildStore;
     /** The runtime of the spaces' instances. */
@@ -405,8 +409,18 @@ export class Computer implements AsyncDisposable {
                         ),
                     options.environment.process.loader,
                 );
-                const compilers = await CompilerPool.open(builds, options.toolchain);
-                stack.defer(() => compilers[Symbol.asyncDispose]());
+                // open the warm compilers on the first build, as a server that only serves loads no compiler
+                const pool = new Once<CompilerPool>();
+                const compilers = () =>
+                    pool.get(async () => {
+                        const { CompilerPool } = await import("@destack/build");
+
+                        return await CompilerPool.open(builds, options.toolchain);
+                    });
+                stack.defer(async () => {
+                    const opened = await pool.current();
+                    await opened?.[Symbol.asyncDispose]();
+                });
 
                 // run the spaces' instances, their WebSockets open through the runtime, and load trusted servers through the Bun processes' builds
                 const { runtime, processes } = Computer.#startRuntime(
@@ -1053,7 +1067,7 @@ export class Computer implements AsyncDisposable {
     /** Create the machine package's server over this machine's state, handing each store back. */
     static #server(
         options: ComputerOptions,
-        opened: Pick<Computer, "machine" | "device" | "events" | "compilers"> & {
+        opened: Pick<Computer, "machine" | "device" | "events" | "compilers" | "packages"> & {
             readonly runner: MachineRunner;
         },
         deviceEvents: EventStore,
@@ -1069,6 +1083,7 @@ export class Computer implements AsyncDisposable {
             runner: opened.runner,
             shutdown: () => options.shutdown(),
             build: {
+                builds: opened.packages,
                 compilers: opened.compilers,
                 host: options.environment,
                 configure: options.configure,

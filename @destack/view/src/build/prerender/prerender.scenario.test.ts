@@ -1,13 +1,8 @@
 import { expect, refusal, test, afterAll, beforeAll, onTestFinished } from "@destack/test";
 import { present } from "@destack/schema";
 import { fileURLToPath } from "node:url";
-import {
-    BuildEngine,
-    Workspace,
-    CompilerPool,
-    type LocalBuildStore,
-    type PackageBuildOptions,
-} from "@destack/build";
+import { BuildEngine, Workspace, CompilerPool, type PackageBuildOptions } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { copySource, testStore, testSimulation } from "@destack/build/test";
 import type { BuildReader } from "@destack/package/manifest";
 import { HEAD_PLACEHOLDER } from "../../declare/render.ts";

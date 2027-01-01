@@ -1,4 +1,5 @@
-import { CompilerPool, LocalBuildStore } from "@destack/build";
+import { CompilerPool } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import type { CheckResult } from "@destack/check/diagnostic";
 import type { TestMode } from "@destack/check/project";
 import { MachineError } from "@destack/machine/error";

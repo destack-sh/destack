@@ -1,12 +1,7 @@
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Caller } from "@destack/access";
-import {
-    CompilerPool,
-    BuildLinker,
-    type LocalBuildStore,
-    outputsOf,
-    Workspace,
-} from "@destack/build";
+import { CompilerPool, BuildLinker, outputsOf, Workspace } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { BuildBundle } from "@destack/build/bundle";
 import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";

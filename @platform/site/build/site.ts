@@ -1,4 +1,5 @@
-import { CompilerPool, LocalBuildStore, outputsOf, Workspace } from "@destack/build";
+import { CompilerPool, outputsOf, Workspace } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import { Toolchain } from "@destack/package/toolchain";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { fileURLToPath } from "node:url";

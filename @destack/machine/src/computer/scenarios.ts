@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import type { CompilerPool, LocalBuildStore } from "@destack/build";
+import type { CompilerPool } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import { type Environment, FileSystemError } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -70,8 +71,8 @@ interface ScenarioEntry {
 export class ScenarioPool implements AsyncDisposable {
     /** The machine's build store. */
     readonly #store: LocalBuildStore;
-    /** The machine's warm compiler pool. */
-    readonly #compilers: CompilerPool;
+    /** The machine's warm compiler pool, opened on first use. */
+    readonly #compilers: () => Promise<CompilerPool>;
     /** The machine's environment for files, HTTP server, process, and clock. */
     readonly #environment: Environment<"files" | "server" | "process">;
     /** Active warm scenario entries, by real package directory. */
@@ -82,7 +83,7 @@ export class ScenarioPool implements AsyncDisposable {
     /** Manage warm scenario servers over the machine's build store and compilers. */
     constructor(
         store: LocalBuildStore,
-        compilers: CompilerPool,
+        compilers: () => Promise<CompilerPool>,
         environment: Environment<"files" | "server" | "process">,
     ) {
         this.#store = store;
@@ -175,7 +176,7 @@ export class ScenarioPool implements AsyncDisposable {
         const served = await ScenarioOrigin.open({
             root: directory,
             store: this.#store,
-            compilers: this.#compilers,
+            compilers: await this.#compilers(),
             environment: this.#environment,
             isWarm: true,
             ...(scenarios === undefined ? {} : { scenarios }),

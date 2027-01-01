@@ -1,4 +1,5 @@
-import type { CompilerPool, LocalBuildStore } from "@destack/build";
+import type { CompilerPool } from "@destack/build";
+import type { LocalBuildStore } from "@destack/build/store";
 import type { ComputerOptions } from "./computer.ts";
 import { CallError } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -17,7 +18,7 @@ export class DevelopmentEndpoints implements AsyncDisposable {
     /** Create local development endpoints over a machine's build store and compilers. */
     constructor(
         builds: LocalBuildStore,
-        compilers: CompilerPool,
+        compilers: () => Promise<CompilerPool>,
         environment: ComputerOptions["environment"],
     ) {
         this.#browser = new Browser(environment);

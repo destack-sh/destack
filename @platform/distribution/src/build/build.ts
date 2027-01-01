@@ -6,7 +6,6 @@ import { AccountError } from "@destack/account/error";
 import { LATEST_CHANNEL, Claim, PackageMount } from "@destack/object";
 import {
     CompilerPool,
-    LocalBuildStore,
     Workspace,
     type WorkspacePackage,
     type WorkspaceGraphMode,
@@ -15,6 +14,7 @@ import {
     BUNDLE_RUNTIMES,
     BuildLinker,
 } from "@destack/build";
+import { LocalBuildStore } from "@destack/build/store";
 import type { BundleMode } from "@destack/package/build";
 import { BuildError } from "@destack/build/error";
 import { Backoff, type Environment, RetryPolicy } from "@destack/environment";

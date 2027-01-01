@@ -38,6 +38,7 @@ import { SignInController } from "./sign-in.ts";
 import { ScopeReceiver } from "./scope.ts";
 import { MachineRunner } from "../../machine/runner.ts";
 import machinePackage from "../../package.ts";
+import type { LocalBuildStore } from "@destack/build/store";
 import { CheckoutServer } from "../checkout/server/index.ts";
 import { installation } from "@destack/installation/object";
 import { job } from "@destack/workflow";
@@ -70,7 +71,9 @@ export class ComputerServer {
     /** The runner of the steps placed on this machine. */
     readonly runner: MachineRunner;
     /** What the development workflow builds with. */
-    readonly build: Pick<CheckoutServer, "compilers" | "host" | "configure">;
+    readonly build: Pick<CheckoutServer, "compilers" | "host" | "configure"> & {
+        readonly builds: LocalBuildStore;
+    };
     /** This computer's device, whose partition stores the computer's record and distribution. */
     readonly device: ComputerDevice<NativeClient>;
     /** The key sensitive call inputs are fingerprinted under in the journal. */
@@ -260,7 +263,7 @@ export class ComputerServer {
                     },
                     ...this.runner.controllers(store),
                     checkouts.controller(store),
-                    this.build.compilers.store.cache.controller(),
+                    this.build.builds.cache.controller(),
                 ],
                 projections: [],
                 cursors: [],
