@@ -81,7 +81,9 @@ export class GridLayout implements Layout {
 
     /** Place each item in a width, in pixels. */
     place(ratios: readonly number[], width: number): readonly Box[] {
-        const columns = columnsOf(width, this.#minimum, this.gap);
+        // fit two columns at least
+        const minimum = Math.min(this.#minimum, (width - this.gap) / 2);
+        const columns = columnsOf(width, minimum, this.gap);
         const height = columns.width / this.#ratio;
 
         return ratios.map((_ratio, i) => ({
