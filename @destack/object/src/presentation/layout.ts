@@ -217,10 +217,19 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
 
     /** Arrange a layout as a person did, replacing all of its own arrangement. */
     apply(layout: Layout, arrangement: LayoutArrangement): Layout {
-        const { name, title, icon, description, where, badge } = layout;
+        const { name, title, icon, description, where, badge, isStart } = layout;
 
         return layoutSchema.parse(
-            schema.defined({ name, title, icon, description, where, badge, ...arrangement }),
+            schema.defined({
+                name,
+                title,
+                icon,
+                description,
+                where,
+                badge,
+                isStart,
+                ...arrangement,
+            }),
         );
     },
 });

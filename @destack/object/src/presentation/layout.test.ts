@@ -81,6 +81,7 @@ test("arrange a layout in place of its own arrangement", () => {
         title: t`Active`,
         where: { status: "todo" },
         badge: {},
+        isStart: true,
         groupBy: ["status"],
         collapsed: ['"done"'],
         display: { kind: "list" },
@@ -100,6 +101,7 @@ test("arrange a layout in place of its own arrangement", () => {
         title: layout.title,
         where: { status: "todo" },
         badge: {},
+        isStart: true,
         display: { kind: "table" },
     });
 });
