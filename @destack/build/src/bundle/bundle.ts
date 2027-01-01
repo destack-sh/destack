@@ -24,7 +24,7 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 6, oldest: 5 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 39;
+export const LINK_CACHE_KEY = 40;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =
@@ -180,6 +180,12 @@ type BundleFields = Pick<BuildBundle, BundleField>;
 /** The fields that identify a link. */
 type LinkField = "runtime" | "linkage" | "images";
 
+/** What identifies a link for cache lookup and attachment. */
+type LinkIdentity = Pick<BuildBundle, LinkField> & {
+    /** The page entry specifiers that narrow browser chunk splits. */
+    readonly pageEntries?: ReadonlySet<string> | undefined;
+};
+
 /** Where a bundle's blobs lie: in a link's memory, a layer or a store, verified on read. */
 type BundleBlobs =
     | {
@@ -329,13 +335,26 @@ export class BuildBundle {
 
     /** Read a link's cache key for direct lookup without attaching to an image. */
     static linkKey(
-        fields: Pick<BuildBundle, LinkField>,
+        fields: LinkIdentity,
         crypto: DigestCrypto,
         cacheKey = LINK_CACHE_KEY,
     ): Promise<Digest> {
-        const { runtime, linkage, images } = fields;
+        const { runtime, linkage, images, pageEntries } = fields;
+        const pages =
+            pageEntries === undefined || pageEntries.size === 0
+                ? undefined
+                : [...pageEntries].toSorted();
 
-        return Digest.json({ cacheKey, runtime, linkage, images }, crypto);
+        return Digest.json(
+            {
+                cacheKey,
+                runtime,
+                linkage,
+                images,
+                ...(pages === undefined ? {} : { pageEntries: pages }),
+            },
+            crypto,
+        );
     }
 
     /** Read a link's attachment directory at a link cache key. */
@@ -460,10 +479,7 @@ export class BuildBundle {
     }
 
     /** Find a link a store attached or cached, or a layer ships, at this code's link cache key. */
-    static async find(
-        fields: Pick<BuildBundle, LinkField>,
-        store: BuildStore,
-    ): Promise<BuildBundle | undefined> {
+    static async find(fields: LinkIdentity, store: BuildStore): Promise<BuildBundle | undefined> {
         // read an app image's attached bundle
         if (BuildBundle.#isAttached(fields)) {
             const directory = await BuildBundle.directory(fields, store.environment.crypto);
@@ -480,6 +496,11 @@ export class BuildBundle {
             if (cached !== undefined) {
                 return cached;
             }
+        }
+
+        // skip shipped layer fallback when caller-supplied page entries narrow the split
+        if (fields.pageEntries !== undefined && fields.pageEntries.size > 0) {
+            return undefined;
         }
 
         // else take the layer's by its link
@@ -1116,7 +1137,7 @@ export class BuildBundle {
     }
 
     /** Store the files the store lacks, then attach them to the first image. */
-    async attach(store: BuildStore): Promise<void> {
+    async attach(store: BuildStore, pageEntries?: ReadonlySet<string>): Promise<void> {
         // write the missing files once, as a registry skips the blobs it has
         const listed = this.files();
         const sizes = await store.sizes(listed.map((file) => file.digest));
@@ -1142,7 +1163,10 @@ export class BuildBundle {
             }));
             await store.attach(present(this.images[0], "an image"), attached);
         } else {
-            const key = await BuildBundle.linkKey(this, store.environment.crypto);
+            const key = await BuildBundle.linkKey(
+                { runtime: this.runtime, linkage: this.linkage, images: this.images, pageEntries },
+                store.environment.crypto,
+            );
             await this.cache(key, store);
         }
     }

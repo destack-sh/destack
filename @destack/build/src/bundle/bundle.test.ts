@@ -1790,3 +1790,138 @@ test("link @destack/view/service alone without shared chunk imports", async () =
         hasRelativeImport: false,
     });
 });
+
+test("keep page chunks apart from worker and server modules without chunk cycles", async () => {
+    // build a platform package with page entries and worker/server entries sharing modules above the chunk threshold
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const pad = "x".repeat(5_000);
+    const build = await stored(
+        store,
+        {
+            name: "@example/view",
+            version: "2026.9.0",
+            modules: {
+                "browser/common.js": `export const common = "COMMON_${pad}";\n`,
+                "browser/page-shared.js": `import { common } from "./common.js";\nexport const pageShared = common + "PAGE_SHARED_${pad}";\n`,
+                "browser/worker-only.js": `import { common } from "./common.js";\nexport const workerOnly = common + "WORKER_ONLY_MARKER_${pad}";\n`,
+                "browser/page-a.js":
+                    'import { pageShared } from "./page-shared.js";\nexport const pageA = pageShared + "PAGE_A_MARKER";\n',
+                "browser/page-b.js":
+                    'import { pageShared } from "./page-shared.js";\nexport const pageB = pageShared + "PAGE_B_MARKER";\n',
+                "browser/worker.js":
+                    'import { workerOnly } from "./worker-only.js";\nexport const worker = workerOnly + "WORKER_ENTRY_MARKER";\n',
+                "browser/server.js":
+                    'import { workerOnly } from "./worker-only.js";\nexport const server = workerOnly + "SERVER_ENTRY_MARKER";\n',
+            },
+            exports: {
+                "./page-a": "browser/page-a.js",
+                "./page-b": "browser/page-b.js",
+                "./worker": "browser/worker.js",
+                "./server": "browser/server.js",
+            },
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const pageEntries = new Set(["@example/view/page-a", "@example/view/page-b"]);
+    const host = await new BuildLinker(store, "release").link("browser", [image], "static", {
+        pageEntries,
+    });
+
+    // identify which modules landed in each chunk
+    const markers = [
+        ["common", "COMMON_"],
+        ["page-shared", "PAGE_SHARED_"],
+        ["worker-only", "WORKER_ONLY_MARKER_"],
+        ["page-a", "PAGE_A_MARKER"],
+        ["page-b", "PAGE_B_MARKER"],
+        ["worker", "WORKER_ENTRY_MARKER"],
+        ["server", "SERVER_ENTRY_MARKER"],
+    ] as const;
+    const modulesIn = async (digest: Digest): Promise<string[]> => {
+        const code = await host.code(digest);
+
+        return markers.filter(([, marker]) => code.includes(marker)).map(([name]) => name);
+    };
+    const reachable = (roots: readonly string[]): Set<Digest> => {
+        const reached = new Set<Digest>();
+        const queue = roots.map((name) => found(host.exports, name).chunk);
+        for (const digest of queue) {
+            reached.add(digest);
+        }
+        for (let index = 0; index < queue.length; index += 1) {
+            const chunk = found(host.chunks, nth(queue, index));
+            for (const imported of [...chunk.imports, ...chunk.dynamicImports]) {
+                if (!reached.has(imported)) {
+                    reached.add(imported);
+                    queue.push(imported);
+                }
+            }
+        }
+
+        return reached;
+    };
+
+    // collect module lists for page chunks and worker/server chunks
+    const pageChunks = reachable(["@example/view/page-a", "@example/view/page-b"]);
+    const nonPageChunks = reachable(["@example/view/worker", "@example/view/server"]);
+    const pageFiles = (await Promise.all([...pageChunks].map(modulesIn))).toSorted((left, right) =>
+        left.join(",").localeCompare(right.join(",")),
+    );
+    const nonPageFiles = (await Promise.all([...nonPageChunks].map(modulesIn))).toSorted(
+        (left, right) => left.join(",").localeCompare(right.join(",")),
+    );
+
+    // check the entire chunk graph for static import cycles
+    const state = new Map<Digest, "visiting" | "done">();
+    let hasCycle = false;
+    const visit = (digest: Digest): void => {
+        const current = state.get(digest);
+        if (current === "visiting") {
+            hasCycle = true;
+
+            return;
+        }
+        if (current === "done") {
+            return;
+        }
+        state.set(digest, "visiting");
+        for (const next of found(host.chunks, digest).imports) {
+            visit(next);
+        }
+        state.set(digest, "done");
+    };
+    for (const digest of host.chunks.keys()) {
+        visit(digest);
+    }
+
+    // verify direct cache lookup honors pageEntries without colliding with unsplit links
+    const cachedWithPages = await BuildBundle.find(
+        { runtime: "browser", linkage: "static", images: [image], pageEntries },
+        store,
+    );
+    const cachedWithoutPages = await BuildBundle.find(
+        { runtime: "browser", linkage: "static", images: [image] },
+        store,
+    );
+
+    expect({
+        pageFiles,
+        nonPageFiles,
+        hasCycle,
+        cachedWithPages: cachedWithPages?.digest,
+        cachedWithoutPages: cachedWithoutPages?.digest,
+    }).toEqual({
+        pageFiles: [["common", "page-shared"], ["page-a"], ["page-b"]],
+        nonPageFiles: [["common", "page-shared"], ["server"], ["worker"], ["worker-only"]],
+        hasCycle: false,
+        cachedWithPages: host.digest,
+        cachedWithoutPages: undefined,
+    });
+});

@@ -46,6 +46,9 @@ import {
  */
 const SHARE_COUNTS = [64, 16, 5, 2] as const;
 
+/** Priority offset above the largest share count, putting page groups first. */
+const PAGE_GROUP_PRIORITY = Math.max(...SHARE_COUNTS) + 1;
+
 /** The least bytes of a chunk that few entries share, about three network packets. */
 const MIN_CHUNK_SIZE = 4_096;
 
@@ -91,15 +94,20 @@ export class BuildLinker {
         runtime: BuildBundleRuntime,
         images: readonly Digest[],
         linkage: BuildBundleLinkage,
+        options?: { readonly pageEntries?: ReadonlySet<string> },
     ): Promise<BuildBundle> {
         // sort the images: a bundle is identified by its set of images
         const store = this.#store;
+        const pageEntries = options?.pageEntries ?? new Set<string>();
         images = [...new Set(images)].toSorted();
         const attributes = { "destack.build.link.runtime": runtime };
 
         return await store.scope.span("destack.build.link", attributes, async (span) => {
-            // reuse the images' bundle
-            const attached = await BuildBundle.find({ runtime, linkage, images }, store);
+            // reuse the images' bundle when already attached or cached for these page entries
+            const attached = await BuildBundle.find(
+                { runtime, linkage, images, pageEntries },
+                store,
+            );
             if (attached !== undefined) {
                 span.setAttributes({ "destack.build.link.cache": "attached" });
 
@@ -108,13 +116,15 @@ export class BuildLinker {
 
             // reuse a bundle of the same code, bound to these images
             const link = await store.scope.span("destack.build.link.open", {}, () =>
-                BuildLink.open(runtime, images, linkage, store, this.#mode),
+                BuildLink.open(runtime, images, linkage, store, this.#mode, pageEntries),
             );
             const key = await store.scope.span("destack.build.link.key", {}, () => link.key());
             span.setAttributes({ "destack.build.link.key": key });
             const cached = await BuildBundle.cached(key, images, store);
             if (cached !== undefined) {
-                await store.scope.span("destack.build.link.attach", {}, () => cached.attach(store));
+                await store.scope.span("destack.build.link.attach", {}, () =>
+                    cached.attach(store, pageEntries),
+                );
                 span.setAttributes({ "destack.build.link.cache": "cached" });
 
                 return cached;
@@ -127,7 +137,7 @@ export class BuildLinker {
             );
             span.setAttributes({ "destack.build.link.bytes": BuildBundle.bytes(code) });
             await store.scope.span("destack.build.link.attach", {}, async () => {
-                await bundle.attach(store);
+                await bundle.attach(store, pageEntries);
                 await bundle.cache(key, store);
             });
             span.setAttributes({ "destack.build.link.cache": "linked" });
@@ -154,12 +164,22 @@ export class BuildLinker {
         // link each runtime's platform and its apps concurrently across runtimes
         const groups = await Promise.all(
             runtimes.map(async (runtime) => {
-                const host = await this.link(runtime, platform, "static");
+                // collect the platform specifiers that installable app views import
+                const installable = images
+                    .map((image, index) => ({ image, root: nth(roots, index) }))
+                    .filter(({ root }) => BuildBundle.isInstallable(root, runtime));
+                const pageEntries =
+                    runtime === "browser"
+                        ? await this.#pageEntries(
+                              runtime,
+                              installable.map(({ image }) => image),
+                          )
+                        : new Set<string>();
+
+                // link the platform with those page entries, then bind each app to it
+                const host = await this.link(runtime, platform, "static", { pageEntries });
                 const apps = await Promise.all(
-                    images
-                        .map((image, index) => ({ image, root: nth(roots, index) }))
-                        .filter(({ root }) => BuildBundle.isInstallable(root, runtime))
-                        .map(({ image }) => this.#linkApp(runtime, image, host)),
+                    installable.map(({ image }) => this.#linkApp(runtime, image, host)),
                 );
 
                 return [host, ...apps];
@@ -167,6 +187,56 @@ export class BuildLinker {
         );
 
         return groups.flat();
+    }
+
+    /** Collect the bare specifiers that installable app views import statically or dynamically. */
+    async #pageEntries(
+        runtime: BuildBundleRuntime,
+        images: readonly Digest[],
+    ): Promise<ReadonlySet<string>> {
+        // walk each view's compiled modules, following imports alone so worker URLs stay out
+        const store = this.#store;
+        const specifiers = new Set<string>();
+        for (const image of images) {
+            const reader = await store.contents((await store.image(image)).root);
+            const outputs = BuildManifest.outputs(reader.manifest, runtime);
+            const queue = outputs.flatMap((output) =>
+                PackageOutput.pages({ views: output.views }).flatMap((page) => page.paths),
+            );
+            const seen = new Set<string>(queue);
+            for (let index = 0; index < queue.length; index += 1) {
+                const path = nth(queue, index);
+                if (!(await reader.has(path))) {
+                    continue;
+                }
+                const file = await reader.file(path);
+                if (file.mediaType !== MODULE_TYPE) {
+                    continue;
+                }
+                const code = new TextDecoder().decode(await reader.load(file.path));
+                const [imports] = await parseImports(code);
+                for (const imported of imports) {
+                    const { specifier } = imported;
+                    if (typeof specifier !== "string") {
+                        continue;
+                    }
+                    if (ImportMap.isBare(specifier)) {
+                        specifiers.add(specifier);
+                    } else if (specifier.startsWith("./") || specifier.startsWith("../")) {
+                        const resolved = new URL(
+                            specifier,
+                            `https://build.invalid/${path}`,
+                        ).pathname.slice(1);
+                        if (!seen.has(resolved)) {
+                            seen.add(resolved);
+                            queue.push(resolved);
+                        }
+                    }
+                }
+            }
+        }
+
+        return specifiers;
     }
 
     /** Link an app for each runtime a store's layer bundles, refusing one its platform lacks. */
@@ -234,6 +304,8 @@ class BuildLink {
     readonly #readers: ReadonlyMap<Digest, BuildReader>;
     /** The mode of the images, whose release bundles it minifies. */
     readonly mode: BundleMode;
+    /** Entry keys reached by pages, used to keep page chunks apart from worker and server code. */
+    readonly pageEntries: ReadonlySet<string>;
 
     /** Keep a link's images and what it reads of them. */
     private constructor(
@@ -249,6 +321,7 @@ class BuildLink {
         resolution: ModuleResolution | undefined,
         ids: ReadonlyMap<Digest, Digest>,
         readers: ReadonlyMap<Digest, BuildReader>,
+        pageEntries: ReadonlySet<string>,
     ) {
         // keep the fields
         this.mode = mode;
@@ -264,6 +337,7 @@ class BuildLink {
         this.resolution = resolution;
         this.#ids = ids;
         this.#readers = readers;
+        this.pageEntries = pageEntries;
     }
 
     /** Open a link of some images: their roots, import map, build ids and hosted modules. */
@@ -273,6 +347,7 @@ class BuildLink {
         linkage: BuildBundleLinkage,
         store: BuildStore,
         mode: BundleMode,
+        pageEntries: ReadonlySet<string> = new Set(),
     ): Promise<BuildLink> {
         // open every build of the images at once
         const opened = await Promise.all(images.map((image) => store.image(image)));
@@ -363,6 +438,7 @@ class BuildLink {
             resolution,
             ids,
             readers,
+            pageEntries,
         );
     }
 
@@ -545,6 +621,10 @@ class BuildLink {
         );
 
         // digest it with how it links the engine
+        const pageEntries = [...this.pageEntries].toSorted((left, right) =>
+            Ordinal.compare(left, right),
+        );
+
         return await Digest.json(
             {
                 cacheKey: LINK_CACHE_KEY,
@@ -555,6 +635,7 @@ class BuildLink {
                 read,
                 catalogs,
                 ...(this.linkage === "static" ? { versions } : {}),
+                ...(pageEntries.length === 0 ? {} : { pageEntries }),
             },
             this.store.environment.crypto,
         );
@@ -588,6 +669,7 @@ class BuildLink {
             }),
         );
         // export each page's files, omitting scenario pages from multi-image static platform bundles
+        const pageKeys = new Set(this.pageEntries);
         const hasScenarios = this.linkage === "dynamic" || this.images.length === 1;
         for (const value of members) {
             const { manifest: root } = await this.read(value.root);
@@ -608,6 +690,7 @@ class BuildLink {
                         );
                     }
                     entries.set(key, url);
+                    pageKeys.add(key);
                 }
             }
         }
@@ -627,6 +710,7 @@ class BuildLink {
             entries,
             installed,
             BuildLink.#reading(resolution, store),
+            pageKeys,
         );
     }
 
@@ -636,6 +720,7 @@ class BuildLink {
         entries: ReadonlyMap<string, string>,
         installed: ReadonlySet<string>,
         reading: ModuleReading,
+        pageEntries: ReadonlySet<string>,
     ): Promise<BuildBundle> {
         // leave the host's modules external
         const { images, store, hosted } = this;
@@ -676,6 +761,7 @@ class BuildLink {
             isExternal,
             isExposed,
             splitting: this.linkage === "static" ? "tiers" : "default",
+            pageEntries,
         });
 
         // find the packages whose catalogs translate each chunk
@@ -741,6 +827,7 @@ class BuildLink {
                 isExternal,
                 isExposed: async () => false,
                 splitting: "none",
+                pageEntries: new Set(),
             });
             const chunk = present(single.chunks[0], "the service worker chunk");
             const packages = await this.#packages(chunk, resolution);
@@ -799,6 +886,7 @@ class BuildLink {
                 resolved: string,
             ) => Promise<boolean>;
             readonly splitting: "tiers" | "default" | "none";
+            readonly pageEntries: ReadonlySet<string>;
         },
     ): Promise<{
         readonly chunks: OutputChunk[];
@@ -806,10 +894,17 @@ class BuildLink {
         readonly exposures: Map<string, string>;
     }> {
         // map each entry url to a stable file name
-        const { resolution, installed, reading, isExternal, isExposed, splitting } = options;
+        const { resolution, installed, reading, isExternal, isExposed, splitting, pageEntries } =
+            options;
         const named = new Map(
             [...new Set(entries.values())].map((url, index) => [url, `entry-${index}.js`] as const),
         );
+        const pageEntryIds = new Set(
+            [...entries]
+                .filter(([key]) => pageEntries.has(key))
+                .map(([, url]) => BuildLink.#id(url)),
+        );
+        const pageModules = new Set<string>();
         const exposures = new Map<string, string>();
         const build = await rolldown({
             input: Object.fromEntries(
@@ -828,6 +923,8 @@ class BuildLink {
                     isExposed,
                     named,
                     exposures,
+                    pageEntryIds,
+                    pageModules,
                 }),
             ],
         });
@@ -848,20 +945,25 @@ class BuildLink {
                     assetFileNames: `${ASSET_DIRECTORY}/[name]-[hash][extname]`,
                     ...(splitting === "tiers"
                         ? {
-                              // group the modules of a build that about as many entries share
+                              // group page modules ahead of non-page modules; later apps with new imports land in the non-page half
                               codeSplitting: {
-                                  groups: SHARE_COUNTS.map((minShareCount) => ({
-                                      name: (id: string) => {
-                                          const located = resolution.locate(BuildLink.#url(id));
+                                  groups: [true, false].flatMap((isPage) =>
+                                      SHARE_COUNTS.map((minShareCount) => ({
+                                          name: (id: string) => {
+                                              // match modules by build, page reachability and share count
+                                              const located = resolution.locate(BuildLink.#url(id));
 
-                                          return located === undefined
-                                              ? null
-                                              : `${located.build}:${minShareCount}`;
-                                      },
-                                      minShareCount,
-                                      minSize: minShareCount === 2 ? MIN_CHUNK_SIZE : 0,
-                                      priority: minShareCount,
-                                  })),
+                                              return located === undefined ||
+                                                  pageModules.has(id) !== isPage
+                                                  ? null
+                                                  : `${located.build}:${isPage ? "p" : "o"}:${minShareCount}`;
+                                          },
+                                          minShareCount,
+                                          minSize: minShareCount === 2 ? MIN_CHUNK_SIZE : 0,
+                                          priority:
+                                              minShareCount + (isPage ? PAGE_GROUP_PRIORITY : 0),
+                                      })),
+                                  ),
                               },
                           }
                         : splitting === "none"
@@ -1156,6 +1258,8 @@ class BuildLink {
             ) => Promise<boolean>;
             readonly named: ReadonlyMap<string, string>;
             readonly exposures: Map<string, string>;
+            readonly pageEntryIds: ReadonlySet<string>;
+            readonly pageModules: Set<string>;
         },
     ): Plugin {
         const emitted = new Map<string, string>();
@@ -1163,6 +1267,25 @@ class BuildLink {
 
         return {
             name: "@destack/build/bundle",
+            buildEnd() {
+                // walk static and dynamic imports from page entries to mark page-reached modules
+                const queue = [...options.pageEntryIds];
+                for (const id of queue) {
+                    options.pageModules.add(id);
+                }
+                for (let index = 0; index < queue.length; index += 1) {
+                    const info = this.getModuleInfo(nth(queue, index));
+                    if (info === null) {
+                        continue;
+                    }
+                    for (const next of [...info.importedIds, ...info.dynamicallyImportedIds]) {
+                        if (!options.pageModules.has(next)) {
+                            options.pageModules.add(next);
+                            queue.push(next);
+                        }
+                    }
+                }
+            },
             async resolveId(specifier, importer) {
                 // keep an entry as it is
                 if (importer === undefined) {
