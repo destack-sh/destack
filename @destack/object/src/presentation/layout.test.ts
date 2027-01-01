@@ -281,16 +281,19 @@ test("split a chart's periods", () => {
     ]);
 });
 
+/** List the chart forms that a layout's groups allow. */
+function formsOf(layout: object): readonly string[] {
+    return ObjectChartForm.options.filter(
+        (form) => Layout.safeParse({ ...layout, display: { kind: "chart", form } }).success,
+    );
+}
+
 test("group a chart by what the form draws", () => {
     const time = layoutBy("due", "week");
     const value = { ...time, groupBy: [{ field: "status", by: "value" }] };
-    const isValid = (layout: object, form: string) =>
-        Layout.safeParse({ ...layout, display: { kind: "chart", form } }).success;
-    const drawn = (layout: object) =>
-        ObjectChartForm.options.filter((form) => isValid(layout, form));
 
-    expect(drawn(time)).toEqual(["number", "bar", "line", "area"]);
-    expect(drawn(value)).toEqual(["number", "bar", "donut"]);
+    expect(formsOf(time)).toEqual(["number", "bar", "line", "area"]);
+    expect(formsOf(value)).toEqual(["number", "bar", "donut"]);
 });
 
 test("refuse a time that shares its groups, a sort by another field, and a board", () => {
