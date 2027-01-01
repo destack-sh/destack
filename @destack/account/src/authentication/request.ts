@@ -337,19 +337,19 @@ export const ConsentRequest = Object.assign(consentRequest, {
         }
         // consent to the normal permissions
         else {
-            const { permission } = entry;
-
-            return (
-                permission !== WILDCARD && permission !== PRESENT && isNormal(permission, within)
-            );
+            return isNormal(entry.permission, within);
         }
     },
 });
 /** The grant a delegate asks a person for, as an authorization request. */
 export type ConsentRequest = schema.Infer<typeof consentRequest>;
 
-/** Report whether every page gets a permission without consent. */
-function isNormal(permission: PermissionReference, within: PermissionScope): boolean {
+/** Report whether every page gets a permission without consent, one on a single type. */
+function isNormal(permission: GrantPermission["permission"], within: PermissionScope): boolean {
+    // leave out every permission on many types
+    if (typeof permission === "string" || !("type" in permission)) {
+        return false;
+    }
     const key = PermissionReference.key(permission);
 
     return NORMAL_PERMISSIONS[within].some((normal) => PermissionReference.key(normal) === key);

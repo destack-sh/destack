@@ -1,4 +1,4 @@
-import { GrantPermission, principal, WILDCARD, PRESENT } from "@destack/access";
+import { GrantPermission, principal } from "@destack/access";
 import {
     grant,
     type MethodCall,
@@ -340,7 +340,7 @@ async function requireIssuable(context: MethodCallOf<typeof client, "issue">): P
 
     // require each listed permission declared by the served objects
     const listed = issued.permissions.flatMap(({ permission }) =>
-        permission === WILDCARD || permission === PRESENT ? [] : [permission],
+        typeof permission === "string" || !("type" in permission) ? [] : [permission],
     );
     for (const permission of listed) {
         const served = context.objects.filter(
