@@ -451,9 +451,7 @@ export class DiscoveryType {
             isValue: (word: string) =>
                 target.isValue?.(word) !== false &&
                 !Filter.isCompact(word) &&
-                (!isSearchable ||
-                    word.startsWith("@") ||
-                    this.type.addressSchema.safeParse(word).success),
+                (!isSearchable || word.startsWith("@") || this.#isAddress(word)),
         };
 
         return {
@@ -531,12 +529,13 @@ export class DiscoveryType {
 
         // get the object by an identifier, a live number or a key, which its get method resolves
         const remote = await this.client(context);
-        const address = type.parseAddress(value);
+        const address = type.address.parse(value);
         if (address !== undefined) {
             const read = this.#read(remote, address, value, context);
             const found = await read.catch((error: unknown) => {
                 // try a title where no object has the key
-                const isKey = !type.identifies(address) && type.identify(address) === type.keyed;
+                const isKey =
+                    !type.identifies(address) && type.address.identify(address) === type.keyed;
                 const isTitled = isKey && this.#title !== undefined;
                 if (isTitled && new CommandFailure(error).code === "NOT_FOUND") {
                     return undefined;
@@ -760,6 +759,13 @@ export class DiscoveryType {
                 `identifier '${value}' is invalid: pass an identifier, as '${this.plural}' lists them`,
             );
         }
+    }
+
+    /** Report whether a word is an exact address, or a page's with the identifier last. */
+    #isAddress(word: string): boolean {
+        const address = this.type.address.parse(word);
+
+        return address !== undefined && (address === word || this.type.identifies(address));
     }
 
     /** Locate an object by a value, as `find` finds it: the store holding it and its identifier. */
@@ -2327,7 +2333,7 @@ async function subjectOf(word: string, context: CommandContext): Promise<Subject
                 type: noun.entry.type,
             });
 
-            return type.identifies(word) || type.identify(word) === "number" ? [noun] : [];
+            return type.identifies(word) || type.address.identify(word) === "number" ? [noun] : [];
         }),
     );
     const [noun, ...others] = known.flat();

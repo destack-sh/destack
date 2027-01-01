@@ -5,7 +5,7 @@ import { PART_BYTES } from "@destack/object";
 import { placement } from "@destack/account/object";
 import { InstallationId } from "@destack/access";
 import { TestMachine } from "@destack/universe/test";
-import { present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { jsonLines } from "../test/cli.ts";
@@ -369,8 +369,10 @@ test("find a card by its title", async () => {
     const plans = await create(terminal, "Plans");
     const ideas = [await create(terminal, "Ideas"), await create(terminal, "Ideas")];
 
-    // find a title in any case, then refuse an ambiguous and a missing one
+    // find a title in any case and a page's address, then refuse an ambiguous and a missing title
     const shown = await line(terminal, ["card", "plans", "--json"]);
+    const address = `plans-${Identifier.compact(schema.identifier("card").parse(plans))}`;
+    const addressed = await line(terminal, ["card", address, "--json"]);
     const outcome = async (words: string[]) => {
         const { code, error } = await line(terminal, words);
 
@@ -380,10 +382,12 @@ test("find a card by its title", async () => {
     // expect the card and both refusals
     expect({
         shown: [shown.code, Run.parse(JSON.parse(shown.output)).id],
+        addressed: [addressed.code, Run.parse(JSON.parse(addressed.output)).id],
         ambiguous: await outcome(["card", "ideas"]),
         missing: await outcome(["card", "drafts"]),
     }).toEqual({
         shown: [0, plans],
+        addressed: [0, plans],
         ambiguous: [
             2,
             `error  card 'ideas' is invalid: '${ideas[0]}', '${ideas[1]}' have this title, so pass an identifier`,
