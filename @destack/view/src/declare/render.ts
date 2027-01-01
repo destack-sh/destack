@@ -1,5 +1,8 @@
 import { LocaleTag } from "@destack/locale";
+import { InstallationName } from "@destack/object";
+import { ViewDescription } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
+import { Subject } from "@destack/sync";
 import { planet } from "@destack/theme/planet";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
@@ -368,6 +371,40 @@ export const EmbeddedMount = schema.object({
 });
 /** A mounted child view's session and head embedded in its host page's initial HTML. */
 export type EmbeddedMount = schema.Infer<typeof EmbeddedMount>;
+
+/** The client views of an app, for offline use. */
+export const OfflinePage = schema.object({
+    /** The installation's name. */
+    installation: InstallationName,
+    /** The views, by name. */
+    views: schema.record(
+        schema.string(),
+        ViewDescription.pick({ categories: true, routes: true }).extend({
+            /** Whether the view has a separate document, or opens inside Home. */
+            mode: schema.enum(["document", "mount"]),
+            /** The head of the view, without a credential. */
+            head: PageHead,
+        }),
+    ),
+    /** The addresses of every file the views load. */
+    files: schema.array(schema.url()).readonly(),
+});
+/** The client views of an app, for offline use. */
+export type OfflinePage = schema.Infer<typeof OfflinePage>;
+
+/** The pages of an origin for one person, for offline use. */
+export const OfflinePageSet = schema.object({
+    /** The person. */
+    user: Subject,
+    /** The headers of the origin's documents. */
+    headers: schema.record(schema.string(), schema.string()),
+    /** The pages of the origin and of the apps inside Home. */
+    pages: schema.array(OfflinePage).readonly(),
+    /** The names of the apps that failed on the server. */
+    unavailable: schema.array(schema.string()).readonly(),
+});
+/** The pages of an origin for one person, for offline use. */
+export type OfflinePageSet = schema.Infer<typeof OfflinePageSet>;
 
 /** A host's request for a static view's page. */
 export const RenderRequest = schema.object({

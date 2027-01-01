@@ -10,11 +10,12 @@ You declare a view with its routes and state, and the view changes as its object
 1. **Views**: declare a view with `defineView`, and the object types it opens.
 2. **Live data**: read objects with `useQuery`, and see every change at once.
 3. **Files**: load photos, code, fonts and texts from the device after the first time.
-4. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
-5. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-6. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
-7. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
-8. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
+4. **Offline**: open Home and every app without a connection.
+5. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
+6. **Actions**: run actions with `handle`, on the objects a part of a page shows.
+7. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
+8. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
+9. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
 
@@ -179,8 +180,22 @@ The device stores the files its pages load, and a service worker reads them for 
 | A page uploads a file            | store it by its version                                            |
 | A page loads an `immutable` file | read it, else request it once and store it                         |
 | A page loads a `revalidate` file | request it, else read it as stored while the server is unreachable |
-| The files pass 1 GiB             | remove the ones unused the longest                                 |
+| The files pass 1 GiB             | remove the files unused for longest, except files of pages         |
 | The person signs out             | remove every file                                                  |
+
+### Offline
+
+Home and every app inside Home open without a connection, once the person opened Home online.
+An untrusted app opens offline after the first visit.
+
+| Event                               | What the device does                                     |
+| ----------------------------------- | -------------------------------------------------------- |
+| A person opens a page               | store the files and pages of every app                   |
+| An app runs a new build             | replace the stored page after every new file is stored   |
+| A page loads while the server fails | write the document from the stored head                  |
+| Home opens an app without a server  | open the stored page, and sign in to the app once online |
+| Another person signs in             | remove the pages, then store the pages of the new person |
+| The person signs out                | remove every page                                        |
 
 ### Forms
 
@@ -534,7 +549,7 @@ export const selection = defineStatus({ name: "selection", title: t`Selection` }
 </Show>;
 ```
 
-The app's tile shows its most urgent status on its corner: a danger tone first, then a warning, then work under way.
+The app's tile shows its most urgent status on its corner: a danger tone first, then a warning, a success and work under way.
 A click on the corner opens each status's panel, with its action and its `rows`, such as one row per running workflow.
 
 ```ts excerpt src/status/status.ts

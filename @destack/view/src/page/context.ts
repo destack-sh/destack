@@ -175,8 +175,8 @@ export type ViewAttach = (
         readonly context: ViewContext;
         /** The view's origin with its base. */
         readonly root: string;
-        /** The view origin's bearer session. */
-        readonly session: string;
+        /** Read the bearer session of the view origin. */
+        readonly session: () => Promise<string>;
         /** The page's end of the view's channel, and its element. */
         readonly host: Extract<ViewHost, { readonly kind: "mount" }>;
         /** The page's actions. */

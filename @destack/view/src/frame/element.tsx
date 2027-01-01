@@ -1,5 +1,7 @@
+import { TokenCache } from "@destack/access/token";
 import { Failure } from "@destack/error";
 import { Backoff, type Environment, OUTAGE_RETRY, RetryPolicy } from "@destack/environment";
+import type { BrowserCapability } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
 import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
@@ -28,7 +30,8 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
-import { type Frame, type FrameRegistry, useFrames } from "./frame.ts";
+import { type Frame, type FrameRegistry, type FrameShown, useFrames } from "./frame.ts";
+import { PageCache } from "../device/page.ts";
 
 /** The styles of a framed view: it fills its box, without the frame's own border. */
 const styles = style.create({
@@ -57,16 +60,6 @@ const PageImports = schema.looseObject({
     /** The address each import resolves to, by the address it names. */
     imports: schema.record(schema.string(), schema.string()).exactOptional(),
 });
-
-/** How the element shows the view. */
-type Shown =
-    | { readonly kind: "frame"; readonly location: string }
-    | {
-          readonly kind: "mount";
-          readonly location: string;
-          readonly session: string;
-          readonly head: PageHead;
-      };
 
 /** Why an element opens its view. */
 type FrameLoad = "start" | "revision" | "trust" | "retry" | "address";
@@ -122,7 +115,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
 
     // attach a mounted view until the signal aborts
     const attach = async (
-        shown: Extract<Shown, { readonly kind: "mount" }>,
+        shown: Extract<FrameShown, { readonly kind: "mount" }>,
         into: HTMLElement,
         signal: AbortSignal,
     ) => {
@@ -227,18 +220,19 @@ function useView(
     signal: AbortSignal,
     log: TelemetryScope["log"],
 ): {
-    readonly shown: Accessor<Shown | undefined>;
+    readonly shown: Accessor<FrameShown | undefined>;
     readonly failure: Accessor<Failure | undefined>;
 } {
     // open the view
     const mount = useMount();
-    const { clock, network } = useEnvironment();
+    const environment = useEnvironment();
+    const { clock, network } = environment;
     const frame = untrack(() => properties.frame);
-    const [shown, setShown] = createSignal<Shown>();
+    const [shown, setShown] = createSignal<FrameShown>();
     const failure = () => (frame.wait() === null ? (frame.failure() ?? undefined) : undefined);
 
     // replace what the element shows, or take it away
-    const replace = (next: Shown | undefined) => {
+    const replace = (next: FrameShown | undefined) => {
         setShown(next);
         frame.hide();
     };
@@ -282,7 +276,7 @@ function useView(
         // open the view, else show its refusal
         const open = async () => {
             // find it
-            const opened: Shown =
+            const opened: FrameShown =
                 target.address instanceof URL
                     ? { kind: "frame", location: target.address.href }
                     : await show(
@@ -291,7 +285,7 @@ function useView(
                           target.address,
                           installation,
                           reason,
-                          network,
+                          environment,
                           loadSignal,
                       );
 
@@ -449,9 +443,9 @@ async function show(
     address: Address,
     installation: FrameInstallation | undefined,
     reason: FrameLoad,
-    network: Environment["network"],
+    environment: Environment<BrowserCapability>,
     signal: AbortSignal,
-): Promise<Shown> {
+): Promise<FrameShown> {
     // read the address's page
     const { context } = mount;
     const page = ViewAddress.from(address) ?? {
@@ -482,16 +476,86 @@ async function show(
     const { pathname } = new URL(at);
     const path = new URL(pathname, origin).href;
     const embedded = reason === "start" ? readEmbeddedMount(at) : undefined;
-    const shown = await frames.mount(
-        path,
-        installation?.revision ?? "",
-        embedded === undefined
-            ? () => exchangeMount(mount, at, context.link, network, signal)
-            : () => Promise.resolve({ kind: "mount", ...embedded }),
-        reason === "retry",
-    );
+    const pages = new PageCache(mount.origin("").url, environment);
+    const load = async (): Promise<FrameShown> => {
+        // take the session in the page
+        if (embedded !== undefined) {
+            return { kind: "mount", ...embedded, session: async () => embedded.session };
+        }
+
+        // exchange for a session, and open the stored page offline
+        const exchanged = await exchangeMount(mount, at, context.link, environment, signal).catch(
+            async (error: unknown) => {
+                // leave an update to the server
+                const isLost = Failure.isOutage(Failure.of(error)) && !signal.aborted;
+                const head =
+                    isLost && reason !== "revision"
+                        ? await pages.head(page.installation, pathname)
+                        : undefined;
+                if (head === undefined) {
+                    throw error;
+                }
+
+                return storedMount(mount, at, head, environment);
+            },
+        );
+
+        // store the pages again for a build the device lacks
+        if (exchanged.kind === "mount" && exchanged.head.context !== undefined) {
+            pages.renew(exchanged.head.context, mount.signal).catch((error: unknown) => {
+                if (!mount.signal.aborted) {
+                    reportError(error);
+                }
+            });
+        }
+
+        return exchanged;
+    };
+    const revision = installation?.revision ?? "";
+    const shown = await frames.mount(path, revision, load, reason === "retry");
 
     return { ...shown, location: at };
+}
+
+/** Mount a stored head, and exchange for a session once online. */
+function storedMount(
+    mount: ViewMount,
+    at: string,
+    head: PageHead,
+    { clock }: Pick<Environment, "clock">,
+): FrameShown {
+    const sessions = new TokenCache();
+    const exchange = async () => (await exchangeToken(mount, at, {}, mount.signal)).access_token;
+
+    return {
+        kind: "mount",
+        location: at,
+        session: async () => await sessions.token(at, clock.now(), exchange),
+        head,
+    };
+}
+
+/** Exchange the page's session for that of a sibling app's page (RFC 8693). */
+async function exchangeToken(
+    mount: ViewMount,
+    resource: string,
+    parameters: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+): Promise<schema.Infer<typeof Token>> {
+    // ask the origin of the page
+    const exchange = mount.origin(OriginPath.token);
+    const body = new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+        resource,
+        ...parameters,
+    });
+    const request = new Request(exchange.url, { method: "POST", body, signal });
+    const exchanged = await exchange.fetch(request);
+    if (!exchanged.ok) {
+        throw Failure.error(await Failure.read(exchanged));
+    }
+
+    return Token.parse(await exchanged.json());
 }
 
 /** Exchange the page's session for a sibling app's mount head in one round-trip when supported. */
@@ -499,39 +563,25 @@ async function exchangeMount(
     mount: ViewMount,
     at: string,
     link: string,
-    network: Environment["network"],
+    { network }: Pick<Environment, "network">,
     signal: AbortSignal,
-): Promise<Shown> {
+): Promise<FrameShown> {
     // exchange the page's session for the app's, requesting the mount head inline
-    const exchange = mount.origin(OriginPath.token);
-    const exchanged = await exchange.fetch(
-        new Request(exchange.url, {
-            method: "POST",
-            body: new URLSearchParams({
-                grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
-                resource: at,
-                [BUILD_PARAMETER]: link,
-            }),
-            signal,
-        }),
-    );
-    if (!exchanged.ok) {
-        throw Failure.error(await Failure.read(exchanged));
-    }
-    const token = Token.parse(await exchanged.json());
+    const token = await exchangeToken(mount, at, { [BUILD_PARAMETER]: link }, signal);
     if (token.mount_blocked === true) {
         return { kind: "frame", location: at };
     } else if (token.head !== undefined) {
-        return { kind: "mount", location: at, session: token.access_token, head: token.head };
+        const session = async () => token.access_token;
+
+        return { kind: "mount", location: at, session, head: token.head };
     }
-    const session = token.access_token;
 
     // fall back to fetching the view's head separately for origins without inline mount heads
     const asked = new URL(at);
     asked.searchParams.set(BUILD_PARAMETER, link);
     const answered = await network.fetch(
         new Request(asked, {
-            headers: { accept: "application/json", authorization: `Bearer ${session}` },
+            headers: { accept: "application/json", authorization: `Bearer ${token.access_token}` },
             signal,
         }),
     );
@@ -542,7 +592,10 @@ async function exchangeMount(
         throw Failure.error(refused);
     }
 
-    return { kind: "mount", location: at, session, head: PageHead.parse(await answered.json()) };
+    // mount the head of the answer
+    const head = PageHead.parse(await answered.json());
+
+    return { kind: "mount", location: at, session: async () => token.access_token, head };
 }
 
 /** Add unmapped host addresses to a supplemental import map, returning any the browser ignored. */

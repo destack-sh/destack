@@ -237,7 +237,7 @@ test("leave through the shell as the view's installation", async () => {
     const { load, back, left } = openTab();
     const { page: shell } = await load(`${ROOT}/tasks/board`);
     const frame = new BrowserSimulation(testSimulation()).environment("frame");
-    const framed = new PageAuthorization(ROOT, "session", "tasks", frame);
+    const framed = new PageAuthorization(ROOT, async () => "session", "tasks", frame);
     const requests: ConfirmationRequest[] = [];
     const shown = Promise.withResolvers<string | null>();
     framed.connect((request) => {

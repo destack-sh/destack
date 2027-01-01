@@ -17,6 +17,9 @@ import { DeviceRequest, DeviceRole } from "../browser/request.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
 
+/** The most rows a person's device stores: 50,000 at about 3.4 KB each are 170 MB. */
+const STORED_ROWS = 50_000;
+
 /** Preload the worker's SQLite WebAssembly runtime before the first device message arrives. */
 export function preloadDevice(environment: Environment): void {
     WasmClient.preload(environment);
@@ -119,6 +122,7 @@ export function serveDevice(
                         caller: request.caller,
                         ...(request.device === undefined ? {} : { device: request.device }),
                         remote: connection,
+                        storage: { rows: STORED_ROWS },
                         publisher: (followed) => connection.home(followed),
                         deliver: (signal, body, abort) =>
                             OtlpExporter.send(target, signal, body, abort),

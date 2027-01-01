@@ -35,8 +35,8 @@ type Confirmation = schema.Infer<typeof Confirmation>;
 export class PageAuthorization {
     /** The page's origin with its base, which serves its calls. */
     readonly root: string;
-    /** The origin's bearer session, null for a cookie. */
-    readonly session: string | null;
+    /** Read the origin's bearer session, null for a cookie. */
+    readonly session: (() => Promise<string>) | null;
     /** The name of the page's installation. */
     readonly installation: string;
     /** The confirmation the person returned with, null for none. */
@@ -51,7 +51,7 @@ export class PageAuthorization {
     /** Authorize calls to a page's origin. */
     constructor(
         root: string,
-        session: string | null,
+        session: (() => Promise<string>) | null,
         installation: string,
         environment: AuthorizeEnvironment,
     ) {

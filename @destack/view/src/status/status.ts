@@ -20,8 +20,8 @@ export const StatusProgress = schema.union([
 /** How far a status's work has come. */
 export type StatusProgress = schema.Infer<typeof StatusProgress>;
 
-/** How much a status asks for attention: default, warning or danger. */
-export const StatusTone = schema.enum(["default", "warning", "danger"]);
+/** How much a status asks for attention: default, success, warning or danger. */
+export const StatusTone = schema.enum(["default", "success", "warning", "danger"]);
 /** How much a status asks for attention. */
 export type StatusTone = schema.Infer<typeof StatusTone>;
 

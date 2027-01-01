@@ -2,6 +2,7 @@ import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { DeviceCache } from "@destack/object/device/cache";
 import { OriginPath } from "@destack/package";
+import { PageStorage } from "../device/storage.ts";
 
 /** An event of a service worker, which runs on until its work ends (Service Workers 4.4). */
 interface ServiceEvent {
@@ -13,6 +14,8 @@ interface ServiceEvent {
 export interface ServiceFetchEvent extends ServiceEvent {
     /** The request. */
     readonly request: Request;
+    /** The server's answer to a page load, requested as the worker starts (Navigation Preload). */
+    readonly preloadResponse: Promise<Response | undefined>;
     /** Answer it. */
     readonly respondWith: (response: Promise<Response>) => void;
 }
@@ -21,6 +24,11 @@ export interface ServiceFetchEvent extends ServiceEvent {
 export interface ServiceScope {
     /** The origin whose pages it answers. */
     readonly location: { readonly origin: string };
+    /** The registration of the worker. */
+    readonly registration: {
+        readonly scope: string;
+        readonly navigationPreload: { readonly enable: () => Promise<void> };
+    };
     /** The pages in its scope. */
     readonly clients: { readonly claim: () => Promise<void> };
     /** Take the place of an earlier worker at once. */
@@ -32,31 +40,68 @@ export interface ServiceScope {
     };
 }
 
-/** Answer the files of an origin's pages through the device's cache. */
+/** Answer the files and pages of an origin from the device. */
 export function serve(
     scope: ServiceScope,
     environment: Pick<Environment<BrowserCapability>, "clock" | "network" | "storage">,
 ): void {
     // answer the open pages at once, and one that a hard reload loaded without the worker
-    const cache = new DeviceCache(environment);
+    const { origin } = scope.location;
+    const root = scope.registration.scope.replace(/\/$/u, "");
+    const pages = new PageStorage(root, environment.storage);
+    const cache = new DeviceCache(environment, () => pages.files());
     scope.addEventListener("install", (event) => event.waitUntil(scope.skipWaiting()));
     scope.addEventListener("activate", (event) => event.waitUntil(scope.clients.claim()));
+    scope.addEventListener("activate", (event) =>
+        event.waitUntil(scope.registration.navigationPreload.enable()),
+    );
     scope.addEventListener("message", (event) => event.waitUntil(scope.clients.claim()));
 
-    // answer files, and leave every other request to the network
+    // answer files and pages, and leave every other request to the network
     scope.addEventListener("fetch", (event) => {
-        if (isFile(event.request, scope.location.origin)) {
+        const { request } = event;
+        const isReserved = new URL(request.url).pathname.includes(`${OriginPath.root}/`);
+        if (isFile(request, origin)) {
             const waitUntil = (work: Promise<unknown>) => event.waitUntil(work.catch(reportError));
-            event.respondWith(cache.fetch(event.request, waitUntil));
+            event.respondWith(cache.fetch(request, waitUntil));
+        } else if (request.method === "GET" && request.mode === "navigate" && !isReserved) {
+            event.respondWith(open(event, pages, environment));
         }
     });
 }
 
+/** Answer a page load from the server, or offline from the device. */
+async function open(
+    { request, preloadResponse }: ServiceFetchEvent,
+    pages: PageStorage,
+    { network }: Pick<Environment<BrowserCapability>, "network">,
+): Promise<Response> {
+    // ask the server
+    const asking = preloadResponse.then(async (preloaded) => preloaded ?? network.fetch(request));
+    const [asked] = await Promise.allSettled([asking]);
+    if (asked.status === "fulfilled" && asked.value.status < 500) {
+        return asked.value;
+    }
+
+    // answer the stored page, else the failure
+    const stored = await pages.document(new URL(request.url));
+    if (stored !== undefined) {
+        return stored;
+    } else if (asked.status === "rejected") {
+        throw asked.reason;
+    }
+
+    return asked.value;
+}
+
 /** Report whether a page loads a file: one a document shows or runs, a build's, or a version. */
 function isFile(request: Request, origin: string): boolean {
-    // leave documents, and answers of other origins that no worker can read
+    // leave documents, and files the page stores
     const url = new URL(request.url);
-    const isRead = request.method === "GET" && request.mode !== "navigate";
+    const isStoring = request.cache === "force-cache";
+    const isRead = request.method === "GET" && request.mode !== "navigate" && !isStoring;
+
+    // leave answers of other origins that no worker can read
     const isReadable = url.origin === origin || request.mode === "cors";
     if (!isRead || !isReadable) {
         return false;
