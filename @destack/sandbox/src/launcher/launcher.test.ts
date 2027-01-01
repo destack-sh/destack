@@ -2,13 +2,13 @@ import { createResolvedAddressGuard } from "@anthropic-ai/sandbox-runtime/dist/s
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { dirname, join } from "node:path";
+import { SandboxCgroup } from "../sandbox/cgroup.ts";
 import { SandboxOptions } from "../sandbox/message.ts";
 import { SyscallFilter } from "./filter.ts";
 import {
     launcherNetworkConfiguration,
     nestedFolders,
     relayWait,
-    SandboxCgroup,
     writeBubblewrap,
 } from "./launcher.ts";
 
