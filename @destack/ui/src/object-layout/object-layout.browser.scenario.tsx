@@ -1,12 +1,14 @@
 import { defineScenario } from "@destack/scenario";
 import {
+    EnvironmentContext,
     type JSX,
     Outlet,
+    PageEntryContext,
     useEnvironment,
     useLink,
-    useMount,
-    ViewMountContext,
+    usePageEntry,
 } from "@destack/view";
+import { ShellRoot } from "@destack/view/frame";
 import { viewInteraction } from "@destack/view/scenario";
 import { Plan, PLANE } from "../canvas/canvas.scenario.tsx";
 import { letterRoutes, WIKI_CALLS, wiki } from "../test/wiki.ts";
@@ -246,24 +248,35 @@ export const objectLayoutListSelectPhone = defineScenario({
 function LettersBelowCanvas(): JSX.Element {
     // frame the page in a shell at its own origin
     const link = useLink(wiki);
-    const mount = useMount();
-    const { navigation } = useEnvironment();
+    const entry = usePageEntry();
+    const environment = useEnvironment();
     const host = {
         kind: "frame",
-        origin: new URL(navigation.currentEntry.url).origin,
+        origin: new URL(environment.navigation.currentEntry.url).origin,
         category: "main",
         panel: null,
     } as const;
 
+    // navigate the page itself, as no other page moves it
     return (
-        <ViewMountContext value={() => ({ ...mount(), host })}>
-            <div style={{ display: "grid", "grid-template-rows": "1fr 1fr", height: "100vh" }}>
-                <Plan shapes={[]} />
-                <div>
-                    <a {...link({ route: letterRoutes.list, parameters: {} })}>Letters</a>
-                    <Outlet view={wiki} />
-                </div>
-            </div>
-        </ViewMountContext>
+        <ShellRoot host={host}>
+            <EnvironmentContext value={environment}>
+                <PageEntryContext value={entry}>
+                    <div
+                        style={{
+                            display: "grid",
+                            "grid-template-rows": "1fr 1fr",
+                            height: "100vh",
+                        }}
+                    >
+                        <Plan shapes={[]} />
+                        <div>
+                            <a {...link({ route: letterRoutes.list, parameters: {} })}>Letters</a>
+                            <Outlet view={wiki} />
+                        </div>
+                    </div>
+                </PageEntryContext>
+            </EnvironmentContext>
+        </ShellRoot>
     );
 }
