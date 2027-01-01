@@ -1,4 +1,4 @@
-import { schema } from "@destack/schema";
+import { type Identifier, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import type { Destination } from "@destack/message/object";
 import type * as accountObject from "@destack/account/object";
@@ -16,10 +16,13 @@ import {
 } from "../setting/index.ts";
 import { REASONS } from "../object/subscription.ts";
 import { NOTES } from "../test/notes.ts";
-import { Recipient, Routing, type RoutingEntry, Settings } from "./index.ts";
+import { type DecisionEntry, Recipient, Settings } from "./index.ts";
 
 /** The default email delay. */
 const EMAIL_DELAY = 15 * 60_000;
+
+/** How long the other devices wait while the person uses one. */
+const ACTIVE_DELAY = 30_000;
 
 /** Saturday 24 October 2026, 12:00 UTC, the day before Zurich leaves summer time at 01:00 UTC. */
 const SATURDAY = Date.UTC(2026, 9, 24, 12, 0);
@@ -46,7 +49,7 @@ test("route by the first rule", () => {
     // start from an unread, active mention the person receives everywhere, with nothing quiet
     const phone = { url: "https://push.example/phone", keys: { p256dh: "key", auth: "auth" } };
     const push: Destination = { channel: "push", client: PHONE, user: PERSON, ...phone };
-    const entry: RoutingEntry = {
+    const entry: DecisionEntry = {
         isUnread: true,
         notification: { snoozedUntil: null },
         notice: {
@@ -162,18 +165,28 @@ test("route by the first rule", () => {
         ],
         ["email", { to: email }],
         ["email after the delay", { to: email, now: SATURDAY + EMAIL_DELAY }],
+        ["on the phone beside the desktop in use", { active: [LAPTOP] }],
+        ["on the desktop in use", { to: desktop, active: [LAPTOP] }],
+        ["on both devices in use", { active: [LAPTOP, PHONE] }],
+        [
+            "critical beside the desktop in use",
+            { notice: { interruption: "critical" }, active: [LAPTOP] },
+        ],
+        ["on the phone after the delay", { active: [LAPTOP], now: SATURDAY + ACTIVE_DELAY }],
+        ["beside a device without alerts", { recipient: { desktops: [] }, active: [LAPTOP] }],
+        ["email beside the desktop in use", { to: email, active: [LAPTOP] }],
     ];
 
     // decide each case
     const decided = cases.map(([name, changes]) => [
         name,
-        new Routing(
-            { ...entry, ...changes.entry, notice: { ...entry.notice, ...changes.notice } },
-            new Recipient({ ...recipient, ...changes.recipient }, PERSON),
-            new Settings({ ...settings, ...changes.settings }),
-            changes.summaryAt === undefined ? {} : { summaryAt: changes.summaryAt },
-            changes.now ?? SATURDAY,
-        ).decide(changes.to ?? push),
+        new Recipient({ ...recipient, ...changes.recipient }, PERSON).decide(changes.to ?? push, {
+            entry: { ...entry, ...changes.entry, notice: { ...entry.notice, ...changes.notice } },
+            settings: new Settings({ ...settings, ...changes.settings }),
+            ...(changes.summaryAt === undefined ? {} : { summaryAt: changes.summaryAt }),
+            active: changes.active ?? [],
+            now: changes.now ?? SATURDAY,
+        }),
     ]);
     expect(decided).toEqual([
         ["read", { action: "skip", reason: "read" }],
@@ -202,6 +215,16 @@ test("route by the first rule", () => {
         ["time-sensitive in strict quiet hours", { action: "defer", until: SATURDAY + HOUR }],
         ["email", { action: "defer", until: SATURDAY + EMAIL_DELAY }],
         ["email after the delay", { action: "send" }],
+        [
+            "on the phone beside the desktop in use",
+            { action: "defer", until: SATURDAY + ACTIVE_DELAY },
+        ],
+        ["on the desktop in use", { action: "send" }],
+        ["on both devices in use", { action: "send" }],
+        ["critical beside the desktop in use", { action: "send" }],
+        ["on the phone after the delay", { action: "send" }],
+        ["beside a device without alerts", { action: "send" }],
+        ["email beside the desktop in use", { action: "defer", until: SATURDAY + EMAIL_DELAY }],
     ]);
 });
 
@@ -246,15 +269,17 @@ interface Changes {
     /** The destination, the phone by default. */
     readonly to?: Destination;
     /** The entry's changed state. */
-    readonly entry?: Partial<Omit<RoutingEntry, "notice">>;
+    readonly entry?: Partial<Omit<DecisionEntry, "notice">>;
     /** The notice's changed fields. */
-    readonly notice?: Partial<RoutingEntry["notice"]>;
+    readonly notice?: Partial<DecisionEntry["notice"]>;
     /** The recipient's changed fields. */
     readonly recipient?: Partial<accountObject.Recipient>;
     /** The changed settings. */
     readonly settings?: Partial<Settings>;
     /** The summary going out now, absent outside one. */
     readonly summaryAt?: number;
+    /** The clients in use. */
+    readonly active?: readonly Identifier<"client">[];
     /** The changed time of the decision. */
     readonly now?: number;
 }

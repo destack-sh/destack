@@ -11,7 +11,7 @@ import {
     type ResultOf,
 } from "@destack/object";
 import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
-import { Recipient, Routing, Settings } from "../message/index.ts";
+import { Recipient, Settings } from "../message/index.ts";
 import { Banner } from "../notification/banner.ts";
 import { NotificationContent } from "../notification/content.ts";
 import { InboxEntry } from "../notification/inbox.ts";
@@ -151,10 +151,10 @@ async function deliver(
     // decide each destination the occurrence has not reached, under the person's settings
     const recipient = await Recipient.read(context, entry.person);
     const settings = nth(await Settings.read(context, entry.person, [entry.notice]), 0);
-    const routing = new Routing(entry, recipient, settings, {}, context.now);
+    const decided = { entry, settings, now: context.now };
     const routes = recipient.destinations
         .filter((to) => !row.delivered.includes(Destination.key(to)))
-        .map((to) => ({ to, decision: routing.decide(to) }));
+        .map((to) => ({ to, decision: recipient.decide(to, decided) }));
 
     // send what goes out now
     const sends = routes.filter(({ decision }) => decision.action === "send");

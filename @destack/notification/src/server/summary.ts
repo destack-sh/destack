@@ -2,7 +2,7 @@ import { now } from "@destack/db";
 import { argument, type Localization, t } from "@destack/locale";
 import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { nth, TimeZone } from "@destack/schema";
-import { Recipient, Routing, Settings } from "../message/index.ts";
+import { Recipient, Settings } from "../message/index.ts";
 import { NotificationContent } from "../notification/content.ts";
 import { Inbox, InboxGroup } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
@@ -63,13 +63,15 @@ async function send(
 
     // email the summary
     const locale = await server.localization(context, [import.meta.destack.package.id], recipient);
-    const options = { summaryAt: at };
-    const routings = entries.map(
-        (entry, index) => new Routing(entry, recipient, nth(settings, index), options, context.now),
-    );
+    const decided = entries.map((entry, index) => ({
+        entry,
+        settings: nth(settings, index),
+        summaryAt: at,
+        now: context.now,
+    }));
     const routes = recipient.destinations
         .filter((to) => to.channel === "email")
-        .map((to) => ({ to, decisions: routings.map((routing) => routing.decide(to)) }));
+        .map((to) => ({ to, decisions: decided.map((each) => recipient.decide(to, each)) }));
     for (const { to, decisions } of routes) {
         // send the entries the destination takes, for the latest of them
         const included = entries.filter((_entry, index) => nth(decisions, index).action === "send");

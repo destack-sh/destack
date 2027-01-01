@@ -3,8 +3,20 @@ import { type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Destination } from "@destack/message/object";
 import { type MethodCall, ObjectError } from "@destack/object";
-import { type Identifier, schema, TimeZone } from "@destack/schema";
+import { Duration, Hours, type Identifier, schema, TimeZone } from "@destack/schema";
 import type { Subject } from "@destack/sync";
+import type { Decision, DecisionContext } from "./decision.ts";
+import type { Settings } from "./settings.ts";
+
+/** How long a status without an end holds a delivery, which a change of the status resumes. */
+const STATUS_RECHECK_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long the other devices wait while the person uses one.
+ *
+ * A large messenger ships the same 30 seconds as the default of its desktop app.
+ */
+const ACTIVE_DELAY_MILLISECONDS = 30_000;
 
 /** The capability of delivering a person's notifications from their home. */
 export const DELIVER_CAPABILITY = "deliver";
@@ -79,5 +91,128 @@ export class Recipient {
     /** Report whether the person still receives messages at a destination. */
     addresses(to: Destination): boolean {
         return this.destinations.some((known) => Destination.same(known, to));
+    }
+
+    /** Decide what a destination does with a notification now, or in a summary. */
+    decide(to: Destination, context: DecisionContext): Decision {
+        return (
+            this.#screen(to, context) ??
+            this.#summarize(to, context) ??
+            this.#interrupt(to, context)
+        );
+    }
+
+    /** Settle read, unaddressed, snoozed, critical and turned-off notifications. */
+    #screen(to: Destination, { entry, settings, now }: DecisionContext): Decision | undefined {
+        // skip a notification read since it last occurred
+        const { notification, notice } = entry;
+        if (!entry.isUnread) {
+            return { action: "skip", reason: "read" };
+        }
+        // skip destinations the recipient lost
+        else if (!this.addresses(to)) {
+            return { action: "skip", reason: "unaddressed" };
+        }
+        // wait out a snooze
+        else if (notification.snoozedUntil !== null && notification.snoozedUntil > now) {
+            return { action: "defer", until: notification.snoozedUntil };
+        }
+        // send critical notifications at once
+        else if (notice.interruption === "critical") {
+            return { action: "send" };
+        }
+        // skip notifications without an email
+        else if (
+            ["inbox", "off"].includes(settings.mode(notice)) ||
+            settings.isMuted(notice, now) ||
+            (to.channel === "email" && settings.emailDelay === null)
+        ) {
+            return { action: "skip", reason: "preference" };
+        }
+
+        return undefined;
+    }
+
+    /** Decide to email summarized notifications in the summary. */
+    #summarize(
+        to: Destination,
+        { entry, settings, summaryAt, now }: DecisionContext,
+    ): Decision | undefined {
+        // skip the other channels
+        const isSummarized = settings.mode(entry.notice) === "summary";
+        if (isSummarized && to.channel !== "email") {
+            return { action: "skip", reason: "preference" };
+        }
+        // send in the summary going out now
+        else if (isSummarized && summaryAt !== undefined) {
+            return { action: "send" };
+        }
+        // schedule for the next summary
+        else if (isSummarized) {
+            return {
+                action: "summarize",
+                at: TimeZone.next(this.timeZone, settings.summaryTimes, now),
+            };
+        }
+
+        return undefined;
+    }
+
+    /** Wait out quiet hours and the email delay, or send. */
+    #interrupt(to: Destination, { entry, settings, active, now }: DecisionContext): Decision {
+        // read the quiet hours, whether the notification breaks through them, and when to email
+        const occurrence = entry.notice;
+        const end = this.#quietEnd(settings, now);
+        const isAllowed =
+            (occurrence.interruption === "timeSensitive" && settings.isTimeSensitiveAllowed) ||
+            settings.isQuietAllowed;
+        const emailAt =
+            to.channel === "email" && settings.emailDelay !== null
+                ? occurrence.occurredAt + Duration.milliseconds(settings.emailDelay)
+                : undefined;
+
+        // read when to alert behind a device in use
+        const activeAt = this.#isBehind(to, active ?? [])
+            ? occurrence.occurredAt + ACTIVE_DELAY_MILLISECONDS
+            : undefined;
+
+        // wait out quiet hours
+        if (end !== undefined && !isAllowed) {
+            return { action: "defer", until: end };
+        }
+        // email once unread for a while
+        else if (emailAt !== undefined && emailAt > now) {
+            return { action: "defer", until: emailAt };
+        }
+        // alert on the device in use first
+        else if (activeAt !== undefined && activeAt > now) {
+            return { action: "defer", until: activeAt };
+        }
+
+        return { action: "send" };
+    }
+
+    /** Report whether the person uses another device that alerts them. */
+    #isBehind(to: Destination, active: readonly Identifier<"client">[]): boolean {
+        // find the devices in use among those that alert
+        const isActive = (known: Destination): boolean =>
+            "client" in known && active.includes(known.client);
+
+        return "client" in to && !isActive(to) && this.destinations.some(isActive);
+    }
+
+    /** Read when the person's quiet hours end, absent outside them. */
+    #quietEnd(settings: Settings, now: number): number | undefined {
+        // hold while the person is busy, looking again in a day without an end
+        const chosen = settings.availability;
+        const until = chosen?.until ?? now + STATUS_RECHECK_MILLISECONDS;
+        const isQuiet = chosen?.kind === "busy" && until > now;
+        const manual = isQuiet ? until : undefined;
+
+        // take the later of the status's end and the scheduled one
+        const scheduled = Hours.end(this.timeZone, settings.quietHours, now);
+        const ends = [manual, scheduled].filter((end) => end !== undefined);
+
+        return ends.length === 0 ? undefined : Math.max(...ends);
     }
 }
