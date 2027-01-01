@@ -17,7 +17,7 @@ import { type Login, login, type LoginCredential } from "./login.ts";
 import { TokenCache } from "@destack/access/token";
 import type { ClientKey } from "./client-key.ts";
 import type { Keychain } from "@destack/identity";
-import type { SignUp } from "../better-auth/sign-up.ts";
+import type { SignUp } from "../authentication/sign-up.ts";
 import type { Environment, Listener, Server } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 import { Credential } from "../credential/credential.ts";

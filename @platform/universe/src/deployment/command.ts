@@ -4,7 +4,7 @@ import { Issuer, IssuerCredential, Session } from "@destack/account/client";
 import { ClientKey, login, Login, NativeClient } from "@destack/account/native";
 import { account, DisplayName, NAME_LENGTH } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import type { SignUp } from "@destack/account/better-auth";
+import type { SignUp } from "@destack/account/authentication";
 import { Terminal } from "@destack/cli/terminal";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { Environment, HostCapability } from "@destack/environment";

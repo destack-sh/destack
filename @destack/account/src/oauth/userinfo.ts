@@ -3,7 +3,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { present, schema } from "@destack/schema";
 import { USER_INFO_PATH } from "../authentication/path.ts";
 import { OAuthError } from "../authentication/token.ts";
-import { SignUp } from "../better-auth/sign-up.ts";
+import { SignUp } from "../authentication/sign-up.ts";
 import { account } from "../object/account.ts";
 import { user, User } from "../object/user.ts";
 import { type TokenEndpoint, spaceSeparated } from "./token.ts";

@@ -31,7 +31,7 @@ import type { CodeCheck } from "../oauth/email.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
 import { Session, type UserSession } from "../object/session.ts";
 import { User } from "../object/user.ts";
-import { SignUp } from "./sign-up.ts";
+import { BetterAuthSignUp } from "./sign-up.ts";
 import type { AccountMail, SignInCode } from "../authentication/mail.ts";
 import { CODE_ROUTES, CODE_TRIES, EmailCode, NETWORK_RATE } from "./code.ts";
 import { type ProviderClients, SignInProvider } from "./provider.ts";
@@ -569,7 +569,7 @@ function settings(
                 create: {
                     before: async (person) => {
                         // read the sign-up the person's fields carry
-                        const signUp = SignUp.require(person);
+                        const signUp = BetterAuthSignUp.require(person);
 
                         return { data: { ...person, ...signUp } };
                     },
@@ -636,7 +636,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
         SignInProvider.plugin(options.providers, options.objects.environment),
         // count a try before anything reads its code
         EmailCode.plugin(options.database, options.objects.environment.clock),
-        SignUp.plugin(options.database, options.objects.environment),
+        BetterAuthSignUp.plugin(options.database, options.objects.environment),
         HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
         betterAuthClient(options.universe.issuer, options.database, options.objects),
         betterAuthFactor({
@@ -670,7 +670,7 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
                 // mail it in the person's language, else in one their browser asks for
                 const locale =
                     person === null
-                        ? SignUp.locale(context.request?.headers ?? new Headers())
+                        ? BetterAuthSignUp.locale(context.request?.headers ?? new Headers())
                         : LocaleTag.parse(Reflect.get(person.user, "locale"));
                 await refusing(() =>
                     sendCode(options, audit, { address: email, locale, code: otp, link }),

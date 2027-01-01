@@ -1,7 +1,7 @@
 import { argument, t } from "@destack/locale";
 import { currentLogin, currentSpace, type Login } from "@destack/account/native";
 import { Account, DisplayName, NAME_LENGTH, type Region, space } from "@destack/account/object";
-import type { SignUp } from "@destack/account/better-auth";
+import type { SignUp } from "@destack/account/authentication";
 import type { schema } from "@destack/schema";
 
 import { type ComputerDevice, type SignInMethod } from "@destack/machine/device";

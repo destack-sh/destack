@@ -15,7 +15,7 @@ import { space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import accountPackage from "../package.ts";
-import { SignUp } from "../better-auth/sign-up.ts";
+import { SignUp } from "../authentication/sign-up.ts";
 import { TestAccount, TestBrowser, ISSUER, type TestPerson } from "../test/index.ts";
 import { Issuer } from "../client/issuer.ts";
 import { ClientKey } from "./client-key.ts";

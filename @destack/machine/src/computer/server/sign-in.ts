@@ -8,10 +8,9 @@ import { present } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import type { ComputerDevice } from "../device/device.ts";
 import { signIn, type SignInState } from "../device/object/index.ts";
-import { OAuthError } from "@destack/account/authentication";
+import { OAuthError, SignUp } from "@destack/account/authentication";
 import type { Login, NativeClient } from "@destack/account/native";
 import machinePackage from "../../package.ts";
-import { SignUp } from "@destack/account/better-auth";
 
 /** The most sign-ins the machine runs at once: a few programs asking together. */
 const RUNNING_SIGN_INS = 8;

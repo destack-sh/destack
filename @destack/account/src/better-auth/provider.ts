@@ -10,7 +10,7 @@ import type { Environment } from "@destack/environment";
 import { Jwt } from "@destack/identity";
 import { present, schema } from "@destack/schema";
 import { AccountError } from "../error/error.ts";
-import { SignUp } from "./sign-up.ts";
+import { BetterAuthSignUp } from "./sign-up.ts";
 import { SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { SIGN_IN_PROVIDERS_PATH } from "../authentication/path.ts";
 import { ProviderId, SignInProviders } from "../authentication/request.ts";
@@ -246,7 +246,7 @@ export const SignInProvider = {
                             const login = id === "github" ? { login: profile["login"] } : {};
 
                             // pass a text name on, leaving any other for the sign-up to refuse as missing
-                            const { name, ...claimed } = SignUp.claimed(profile, state);
+                            const { name, ...claimed } = BetterAuthSignUp.claimed(profile, state);
                             const named = typeof name === "string" ? { name } : {};
 
                             return { ...login, ...claimed, ...named };

@@ -10,7 +10,7 @@ import { isAPIError } from "better-auth/api";
 import { OAuthError, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { AccountAuthentication } from "../better-auth/authentication.ts";
 import { AccountError } from "../error/error.ts";
-import { SignUp } from "../better-auth/sign-up.ts";
+import { SignUp } from "../authentication/sign-up.ts";
 import { Client, client } from "../object/client.ts";
 import { factor } from "../object/factor.ts";
 import { OAuthConsent } from "../object/oauth-consent.ts";
