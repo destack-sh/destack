@@ -109,7 +109,7 @@
         "sxn2evt28295": {
             "source": "Extra large",
             "context": "option",
-            "locations": ["src/glyph/glyph.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/glyph/glyph.tsx"],
             "translation": "Sehr gross"
         },
         "vpsw1v5yol8r": {

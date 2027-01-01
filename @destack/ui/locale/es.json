@@ -943,7 +943,7 @@
         "1c10c2wed0bqr": {
             "source": "Wide",
             "context": "option",
-            "locations": ["src/popover/popover.tsx"],
+            "locations": ["src/page/page.tsx", "src/popover/popover.tsx"],
             "translation": "Ancho"
         },
         "1c2c7z1mmtw9t": {
@@ -5346,6 +5346,12 @@
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Fijar a la derecha"
         },
+        "2tqdappzemlhj": {
+            "source": "Resize {$widget}",
+            "context": "action",
+            "locations": ["src/widget/widget.tsx"],
+            "translation": "Cambiar el tamaño de {$widget}"
+        },
         "2tu1vd34mmcuq": {
             "source": "Tidy up",
             "context": "action",
@@ -8042,6 +8048,11 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Imagen SVG"
         },
+        "3qztbo7v2xrhy": {
+            "source": "column {$column}, row {$row} in {$list}",
+            "locations": ["src/widget/widget.tsx"],
+            "translation": "columna {$column}, fila {$row} en {$list}"
+        },
         "3r4bp69iozljs": {
             "source": "Close all",
             "context": "action",
@@ -9848,6 +9859,12 @@
             "locations": ["src/center/center.tsx"],
             "translation": "centrar texto"
         },
+        "klatce3wd5he": {
+            "source": "Move {$widget}",
+            "context": "action",
+            "locations": ["src/widget/widget.tsx"],
+            "translation": "Mover {$widget}"
+        },
         "koieksv7k734": {
             "source": [
                 ".input {$count :number}",
@@ -10070,6 +10087,11 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Al fondo"
+        },
+        "ncpykeydxnv3": {
+            "source": "As wide as the window.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Tan ancho como la ventana."
         },
         "nhlxnr82nhx4": {
             "source": "popover",
@@ -10619,7 +10641,7 @@
         "sxn2evt28295": {
             "source": "Extra large",
             "context": "option",
-            "locations": ["src/glyph/glyph.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/glyph/glyph.tsx"],
             "translation": "Muy grande"
         },
         "sxq4plcytza5": {
