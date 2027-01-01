@@ -87,6 +87,7 @@ import type { ObjectRemote, Signer } from "../replica/remote.ts";
 import type { ObjectTypeRequest } from "../replica/replica.ts";
 import { type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
+import { device } from "../object/device.ts";
 import { testBuiltin, testLocal } from "../test/server.ts";
 
 test("refuse a package served twice", async () => {
@@ -1639,6 +1640,74 @@ test("serve a later applied package", async () => {
     });
 });
 
+test("leave a device's types to its store", async () => {
+    // declare an app of its own, with the lamps of a space and a theme each device stores
+    const id = schema.identifier("package").parse("package-01996ab0-0000-7000-8000-0000000000e3");
+    const module = { package: { id, name: "@app/lamps", version: "2026.9.0" } };
+    const lamp = defineObject(
+        {
+            name: "lamp",
+            plural: "lamps",
+            title: t`${plural(argument("count"), { one: "lamp", other: "lamps" })}`,
+            scope: space,
+            fields: { isOn: field.boolean() },
+            access: { permissions: ["read", "write"] },
+        },
+        (method) => ({ create: method.create({ permission: "write" }) }),
+        module,
+    );
+    const theme = defineObject(
+        {
+            name: "theme",
+            plural: "themes",
+            title: t`${plural(argument("count"), { one: "theme", other: "themes" })}`,
+            scope: device,
+            storage: "local",
+            fields: { color: field.string() },
+            access: { permissions: ["read", "write"] },
+        },
+        undefined,
+        module,
+    );
+    const handle = definePackage({ ...testIdentity, objects: [lamp, theme] }, module);
+    const reference = space.reference(Scope.universe.id, spaceId);
+    const objects = await TestObjectStore.open({
+        packages: [
+            Package.of(objectPackage, {
+                objects: [...Object.values(objectPackage.objects), space],
+            }),
+        ],
+        scope: reference,
+        tables: lamp.tables,
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { store, environment: world } = objects;
+
+    // serve the package from the store's own code, then as an installation
+    const own = store.servers;
+    const seen = () => ({
+        served: store.objects
+            .filter((type) => [lamp, theme].some((each) => each.same(type)))
+            .map(({ name }) => name),
+        refused: store.refused.map(({ error }) => error.message),
+    });
+    store.apply([...own, testLocal(defineServer(handle, {}))], []);
+    const builtin = seen();
+    const installation = new ObjectHandlerClient({
+        server: await testServerContext(handle, spaceId, world),
+        declarations: declarationsOf(handle),
+        send: () => Promise.reject(new TypeError("the app does not have handlers")),
+    });
+    store.apply(own, [installation]);
+    const installed = seen();
+
+    // expect the space to serve its lamps alone
+    expect([builtin, installed]).toEqual([
+        { served: ["lamp"], refused: [] },
+        { served: ["lamp"], refused: [] },
+    ]);
+});
+
 test("refuse an unknown type as starting while an installation is pending", async () => {
     // serve notes alone
     const simulation = testSimulation();
@@ -1702,12 +1771,12 @@ test("keep a device's change of a starting package until it serves", async () =>
         .parse("installation-01996ab0-0000-7000-8000-000000000406");
     objects.store.setPending(new Map([[installation, labelsPackage.id]]));
 
-    // create a label on a device, which the store refuses as starting
-    const device = await objects.replicate(
+    // create a label on a laptop, which the store refuses as starting
+    const laptop = await objects.replicate(
         { note, label },
         { scope: objects.scope, caller: alice },
     );
-    const created = device.label.create({ spaceId: objects.scope, name: "Urgent" });
+    const created = laptop.label.create({ spaceId: objects.scope, name: "Urgent" });
     let outcome = "waiting";
     const answered = created.then(
         ({ name }) => (outcome = `stored ${name}`),
@@ -1723,7 +1792,7 @@ test("keep a device's change of a starting package until it serves", async () =>
     await simulation.until(() => outcome !== "waiting");
     await answered;
 
-    // expect it stored after attempts the device reports as warnings
+    // expect it stored after attempts the laptop reports as warnings
     const reasons = objects.telemetry.take().map(({ message }) => message);
     expect({ early, outcome, reasons: [...new Set(reasons)] }).toEqual({
         early: "waiting",
@@ -2217,8 +2286,8 @@ test("include several reference types", async () => {
     }
 
     // read the targets through the include and through get
-    const device = await openClient(world, users.alice, connection(users.alice));
-    const included = device.bookmark.findMany({ with: { target: true } }).subscribe();
+    const laptop = await openClient(world, users.alice, connection(users.alice));
+    const included = laptop.bookmark.findMany({ with: { target: true } }).subscribe();
     onTestFinished(async () => {
         await included.close();
     });
@@ -2229,7 +2298,7 @@ test("include several reference types", async () => {
     const types: readonly ObjectType[] = [privatePage, task, privatePage];
     const got = await Promise.all(
         references.map((reference, index) =>
-            device
+            laptop
                 .$collection(nth(types, index))
                 .findFirst({ scope: EVERY_SCOPE, where: { id: reference.id } }),
         ),

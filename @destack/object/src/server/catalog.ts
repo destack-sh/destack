@@ -19,6 +19,7 @@ import { PackageDescription } from "../declare/description.ts";
 import { Package } from "../declare/package.ts";
 import type { RowShape, Shape } from "../replica/shape.ts";
 import { branchType, type BranchType } from "../branch/index.ts";
+import { device } from "../object/device.ts";
 import { ObjectType } from "../object/object.ts";
 import { SYSTEM_TABLES } from "../stack/db.ts";
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
@@ -332,7 +333,7 @@ export class Catalog {
         const reused = (source: PackageSource | ObjectHandlerClient) =>
             previous?.served.filter((entry) => entry.source === source) ?? [];
         const implementations = servers.map(
-            (each) => reused(each)[0] ?? Catalog.#packageOf(each, given.blobs),
+            (each) => reused(each)[0] ?? Catalog.#packageOf(each, given),
         );
 
         // require the machine running any provisioned resources
@@ -369,7 +370,7 @@ export class Catalog {
                     return earlier;
                 }
                 try {
-                    return Catalog.#clientPackages(client, known, given.handlerHost);
+                    return Catalog.#clientPackages(client, known, given);
                 } catch (error) {
                     const { message } = Failure.of(error);
                     waiting.push({
@@ -856,12 +857,12 @@ export class Catalog {
     }
 
     /** Read a server's package for an installation, its handled types over their defaults. */
-    static #packageOf(source: PackageSource, blobs: BlobStore): Served {
+    static #packageOf(source: PackageSource, options: CatalogOptions): Served {
         // read the package's code as its installation's, else as a builtin's
         const server = source.implementation;
         const context = source.kind === "installation" ? source.server : undefined;
         // refuse a handled type of the package that its handle neither declares nor its providers provision with their states
-        const definition = server.definition(PackageContext.of(context, blobs));
+        const definition = server.definition(PackageContext.of(context, options.blobs));
         const handled = definition.objects ?? [];
         const served = Object.values(server.package.objects);
         const provisioned = (definition.providers ?? []).flatMap((provider) =>
@@ -891,10 +892,21 @@ export class Catalog {
         return {
             package: server.package,
             definition,
-            objects: [...declared, ...others],
+            objects: Catalog.#typesAt([...declared, ...others], options),
             server: context,
             source,
         };
+    }
+
+    /** List the types a store serves, leaving the local ones of a device to the device's store. */
+    static #typesAt(types: readonly ObjectType[], options: CatalogOptions): readonly ObjectType[] {
+        // serve every type at a device's store
+        const nodes = [options.principal, options.device].filter((each) => each !== undefined);
+        if (nodes.some((node) => device.policy.is(node))) {
+            return types;
+        }
+
+        return types.filter((type) => type.storage !== "local" || !type.livesInType(device));
     }
 
     /** Route each package's declared types to it, refusing two packages implementing one. */
@@ -926,7 +938,7 @@ export class Catalog {
     static #clientPackages(
         client: ObjectHandlerClient,
         known: Iterable<KnownDeclaration>,
-        handlerHost: ObjectHandlerHost,
+        options: CatalogOptions,
     ): Served[] {
         // declare the installation's types and index them beside the known ones by reference
         const { declarations, server } = client;
@@ -960,7 +972,7 @@ export class Catalog {
                     return [
                         name,
                         reference.packageId === owner.id
-                            ? client.implement(type, handlerHost)
+                            ? client.implement(type, options.handlerHost)
                             : type,
                     ];
                 }),
@@ -984,7 +996,7 @@ export class Catalog {
                     {
                         package: handle,
                         definition: {},
-                        objects: Object.values(objects),
+                        objects: Catalog.#typesAt(Object.values(objects), options),
                         server,
                         source: client,
                     },
