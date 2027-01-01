@@ -11,7 +11,8 @@ You declare rules over the revisions of your objects, each person reads an inbox
 2. **Notices**: the engine notifies each rule's audience of a revision, as one `notice` per person.
 3. **Reminders**: remind a person before a `timed` object starts, with a `reminder` on it.
 4. **Inboxes**: read a person's `notification`s in an `Inbox`, read against their `@destack/object` `receipt`s.
-5. **Settings**: set how notifications alert, per person and per package.
+5. **Banners**: show a notification on a device as a `Banner`.
+6. **Settings**: set how notifications alert, per person and per package.
 
 For example, this is how you notify the person a task's assignee field names.
 
@@ -420,6 +421,50 @@ export async function read(
     await home.receipt.create({ object: task });
 }
 ```
+
+### Banners
+
+`Banner.of` writes the `Banner` of a notification, which the desktop shows.
+You press a banner to open its `object`, and the desktop marks the object read.
+
+```ts excerpt src/notification/banner.ts
+const bannerSchema = schema.object({
+    /** The notification. */
+    id: schema.identifier("notification"),
+    /** The home of the person. */
+    scope: schema.identifier("space"),
+    /** The notice. */
+    notice: schema.object({
+        /** The space of the notice. */
+        scope: schema.string(),
+        /** The notice's identifier. */
+        id: schema.identifier("notice"),
+    }),
+
+    /** The object to open. */
+    object: ObjectReference,
+
+    /** What happened. */
+    title: schema.string(),
+    /** The object's title, absent for several objects. */
+    subtitle: schema.string().exactOptional(),
+    /** The words, empty for none. */
+    body: schema.string(),
+    /** The interruption level. */
+    interruption: schema.enum(INTERRUPTION_LEVELS),
+    /** The buttons. */
+    actions: schema.array(NotificationAction),
+});
+```
+
+A later banner of the same notification replaces the earlier one.
+`title` is what happened, `subtitle` is the object and `body` is the detail.
+
+| Field      | Example                  |
+| ---------- | ------------------------ |
+| `title`    | Ada mentioned you        |
+| `subtitle` | Launch plan              |
+| `body`     | can you check the intro? |
 
 ### Settings
 

@@ -10,14 +10,15 @@ import {
     type ObjectServer,
     type ResultOf,
 } from "@destack/object";
-import { type Identifier, nth, present, schema } from "@destack/schema";
+import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Routing, Settings } from "../message/index.ts";
+import { Banner } from "../notification/banner.ts";
 import { NotificationContent } from "../notification/content.ts";
 import { InboxEntry } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
-import { compose, createMessage } from "./message.ts";
+import { createMessage } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** Serve a home's notifications: deliver each occurrence to the destinations due. */
@@ -151,23 +152,26 @@ async function deliver(
     const recipient = await Recipient.read(context, entry.person);
     const settings = nth(await Settings.read(context, entry.person, [entry.notice]), 0);
     const routing = new Routing(entry, recipient, settings, {}, context.now);
-    const decided = recipient.destinations
+    const routes = recipient.destinations
         .filter((to) => !row.delivered.includes(Destination.key(to)))
         .map((to) => ({ to, decision: routing.decide(to) }));
 
     // send what goes out now
-    const sends = decided.filter(({ decision }) => decision.action === "send");
-    const push = { notification: row.id, notice: entry.notice };
+    const sends = routes.filter(({ decision }) => decision.action === "send");
     const source = notification.reference(context.scope, row.id);
-    const content = NotificationContent.of(entry.notice);
+    const contents = {
+        // write the content of each channel
+        desktop: undefined,
+        email: NotificationContent.of(entry.notice).email(),
+        push: Banner.push(Banner.of(row, entry.notice), Duration.seconds(server.pushTtl)),
+    };
     for (const { to } of sends) {
-        const composed = compose(server, to, content, push, context.scope);
-        await createMessage(context, to, composed, source);
+        await createMessage(context, to, contents[to.channel], source);
     }
 
     // join the one summary the summarized destinations wait for, as one schedule decides them
     const times = new Set(
-        decided.flatMap(({ decision }) => (decision.action === "summarize" ? [decision.at] : [])),
+        routes.flatMap(({ decision }) => (decision.action === "summarize" ? [decision.at] : [])),
     );
     if (times.size > 1) {
         throw new TypeError(
@@ -182,10 +186,10 @@ async function deliver(
     }
 
     // look again at the earliest deferral, and finish once no destination waits
-    const deferred = decided.flatMap(({ decision }) =>
+    const deferred = routes.flatMap(({ decision }) =>
         decision.action === "defer" ? [decision.until] : [],
     );
-    const settled = decided
+    const settled = routes
         .filter(({ decision }) => decision.action !== "defer")
         .map(({ to }) => Destination.key(to));
 
