@@ -2309,8 +2309,11 @@ test("follow a converted table", async () => {
     const { loop } = run(database, passing(sizedText));
     await loop.idle();
 
-    // convert the table while the loop follows it, then pass a note
+    // convert the table while the loop follows it, and list the rows again
     await database.migrate([sizedNumber, note, lock], { scope: TEST_SCOPE });
+    await loop.idle();
+
+    // pass a note by the log
     await insert(database, note, { id: "note", scope: "space" });
     await simulation.until(() => passed.length > 0);
     await loop.idle();
