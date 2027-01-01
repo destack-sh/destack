@@ -1,4 +1,4 @@
-import { type Environment, waitAborted } from "@destack/environment";
+import { abortable, type Environment, waitAborted } from "@destack/environment";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { JsonValue, Version } from "@destack/schema";
 import { type Accessor, createSignal } from "solid-js";
@@ -29,8 +29,17 @@ const UNAVAILABLE_STATUS = 503;
 /** The field of a server-sent event with its data. */
 const DATA_FIELD = "data:";
 
+/** What a page follows its build with. */
+type ReloadEnvironment = Pick<
+    Environment<BrowserCapability>,
+    "network" | "navigation" | "clock" | "telemetry" | "locks" | "broadcast"
+>;
+
 /** The lock each open page of an origin shares while it lives. */
 const PAGE_LOCK = "destack:page";
+
+/** The lock of the page that reads its origin's stream, and the channel to the other pages. */
+const STREAM = "destack:reload";
 
 /** How a reload stream ends: a change of build, or the page's stop. */
 export type ReloadEnd =
@@ -41,102 +50,135 @@ export type ReloadEnd =
       }
     | { readonly kind: "stop" };
 
-/** A page's reload stream, ending once its origin serves another build. */
+/**
+ * A page's comparison of its build with the one its origin serves, ending once they differ.
+ *
+ * One page of an origin reads the stream and announces each change to the others.
+ * Browsers open six HTTP/1.1 connections to a host.
+ */
 export class ReloadStream {
-    /** The stream's address, with the link of the page's build. */
+    /** The stream's address. */
     readonly url: string;
     /** The link of the page's build, which the origin compares with the one it serves. */
     readonly #link: string;
     /** The page's environment. */
-    readonly #environment: Pick<
-        Environment<BrowserCapability>,
-        "network" | "navigation" | "clock" | "telemetry" | "locks"
-    >;
+    readonly #environment: ReloadEnvironment;
 
     /** Address the stream at an origin's reload path for the link of the page's build. */
-    constructor(
-        path: string,
-        link: string,
-        environment: Pick<
-            Environment<BrowserCapability>,
-            "network" | "navigation" | "clock" | "telemetry" | "locks"
-        >,
-    ) {
-        // add the link to the path
-        this.url = `${path}?${new URLSearchParams({ [BUILD_PARAMETER]: link }).toString()}`;
+    constructor(path: string, link: string, environment: ReloadEnvironment) {
+        this.url = path;
         this.#link = link;
         this.#environment = environment;
     }
 
-    /** Follow the build until a change or a stop, with one stream among the browser's tabs. */
+    /** Follow the build until a change or a stop. */
     async follow(signal: AbortSignal): Promise<ReloadEnd> {
-        // wait while another tab reads the stream: browsers open six HTTP/1.1 connections per origin
-        const { locks } = this.#environment;
+        // compare again at each change that a page of the origin announces
+        const { broadcast, locks } = this.#environment;
+        const port = broadcast.open(STREAM);
+        let change = Promise.withResolvers<void>();
+        const compare = () => change.resolve();
+        const listener = port.on(compare);
 
-        return await locks
-            .request(this.url, { signal }, async () => await this.#read(signal))
+        // read the stream once no other page does, and announce each change
+        const closing = new AbortController();
+        const lifetime = AbortSignal.any([signal, closing.signal]);
+        locks
+            .request(STREAM, { signal: lifetime }, async () => {
+                await this.#read(lifetime, () => {
+                    compare();
+                    port.send(null);
+                });
+            })
             .catch((error: unknown) => {
-                // stop waiting once the page stops
-                if (signal.aborted) {
-                    return { kind: "stop" };
+                if (!lifetime.aborted) {
+                    reportError(error);
                 }
-                throw error;
             });
+
+        // compare until the build differs or the page stops
+        try {
+            for (;;) {
+                change = Promise.withResolvers<void>();
+                const versions = await this.#compare(lifetime);
+                if (versions !== undefined) {
+                    return { kind: "change", versions };
+                }
+                await abortable(change.promise, lifetime);
+            }
+        } catch (error) {
+            // end a stopped page quietly
+            if (signal.aborted) {
+                return { kind: "stop" };
+            }
+            throw error;
+        } finally {
+            closing.abort();
+            listener[Symbol.dispose]();
+            port.close();
+        }
     }
 
-    /** Read the stream until a change or a stop, reopening it when lost. */
-    async #read(signal: AbortSignal): Promise<ReloadEnd> {
-        const { network, navigation, clock, telemetry } = this.#environment;
-        while (!signal.aborted) {
-            // open the stream
-            const response = await network.fetch(new Request(this.url, { signal })).then(
-                async (opened) => {
-                    // read an unavailable origin as lost
-                    if (opened.status === UNAVAILABLE_STATUS) {
-                        await opened.body?.cancel();
-
-                        return undefined;
-                    }
-
-                    return opened;
-                },
-                () => undefined,
-            );
-
-            // refuse a refused stream, since a reopened stream meets the same refusal
-            if (response !== undefined && !response.ok) {
-                throw ViewError.of(
-                    "RESPONSE_INVALID",
-                    `reload stream is invalid: its origin returned '${String(response.status)}'`,
-                );
-            }
-
-            // read the stream to the end, or to the loss of the origin
-            const text = await (response?.text() ?? Promise.resolve("")).then(
-                (read) => read,
-                () => "",
-            );
-
-            // end on a change
-            const versions = ReloadStream.versions(text);
+    /** Ask the origin whether it serves another build, again while it is unavailable. */
+    async #compare(signal: AbortSignal): Promise<ReloadVersions | null | undefined> {
+        const url = `${this.url}?${new URLSearchParams({ [BUILD_PARAMETER]: this.#link }).toString()}`;
+        for (;;) {
+            // read the answer, empty for the same build
+            const text = await this.#fetch(url, signal);
+            const versions = text === undefined ? undefined : ReloadStream.versions(text);
             if (versions !== undefined) {
+                const { navigation, telemetry } = this.#environment;
                 TelemetryScope.of(import.meta.destack.package, telemetry).log.info(
                     "destack.view.outdated",
                     { "url.full": navigation.currentEntry.url, "destack.link": this.#link },
                 );
-
-                return { kind: "change", versions };
+            }
+            if (text !== undefined) {
+                return versions;
             }
 
-            // wait before reopening, and stop once the page stops the stream
-            await clock.sleep(RECONNECT_MILLISECONDS, signal).catch((error: unknown) => {
-                if (!signal.aborted) {
-                    throw error;
-                }
-            });
+            // wait before asking an unavailable origin again
+            await this.#environment.clock.sleep(RECONNECT_MILLISECONDS, signal);
+        }
+    }
+
+    /** Read the stream until the signal aborts, and announce each opening. */
+    async #read(signal: AbortSignal, announce: () => void): Promise<void> {
+        while (!signal.aborted) {
+            // announce the opening, as the build may have changed before
+            const text = await this.#fetch(this.url, signal, announce);
+
+            // reopen it at once after a change, and after a wait when it was lost
+            if (text === undefined || ReloadStream.versions(text) === undefined) {
+                await this.#environment.clock.sleep(RECONNECT_MILLISECONDS, signal);
+            }
+        }
+    }
+
+    /** Read an address to its end, absent from an unavailable origin. */
+    async #fetch(url: string, signal: AbortSignal, open?: () => void): Promise<string | undefined> {
+        // open it, reading an unavailable origin as lost
+        const response = await this.#environment.network
+            .fetch(new Request(url, { signal }))
+            .catch(() => undefined);
+        if (response === undefined) {
+            return undefined;
+        } else if (response.status === UNAVAILABLE_STATUS) {
+            await response.body?.cancel();
+
+            return undefined;
         }
 
-        return { kind: "stop" };
+        // refuse a refused one, as another request meets the same refusal
+        if (!response.ok) {
+            throw ViewError.of(
+                "RESPONSE_INVALID",
+                `reload stream is invalid: its origin returned '${String(response.status)}'`,
+            );
+        }
+        open?.();
+
+        return await response.text().catch(() => undefined);
     }
 
     /** Read the versions of a stream's reload event, null without data, undefined without one. */
@@ -166,14 +208,14 @@ export class Reload {
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
-        "network" | "navigation" | "clock" | "telemetry" | "locks" | "display"
+        "network" | "navigation" | "clock" | "telemetry" | "locks" | "broadcast" | "display"
     >;
 
     /** Start with every build on the page current. */
     constructor(
         environment: Pick<
             Environment<BrowserCapability>,
-            "network" | "navigation" | "clock" | "telemetry" | "locks" | "display"
+            "network" | "navigation" | "clock" | "telemetry" | "locks" | "broadcast" | "display"
         >,
     ) {
         // start every build current
@@ -201,9 +243,9 @@ export class Reload {
         // mark or reload the page once its build changes
         new ReloadStream(path, link, this.#environment)
             .follow(signal)
-            .then(async (ending) => {
+            .then(async (end) => {
                 // leave a stopped page
-                if (ending.kind === "stop") {
+                if (end.kind === "stop") {
                     return;
                 }
                 // reload a development page at once
@@ -213,7 +255,7 @@ export class Reload {
                 // renew a release page
                 else {
                     const isHome = installation.name === HOME_INSTALLATION;
-                    const release = Reload.#release(current, ending.versions, isHome);
+                    const release = Reload.#release(current, end.versions, isHome);
                     await this.#renew(release, signal);
                 }
             })

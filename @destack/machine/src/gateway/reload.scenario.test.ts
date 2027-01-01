@@ -51,38 +51,50 @@ test("reload pages on a new build", async () => {
         await contextOf(await listener.fetch(new Request(`${origin}/home`))),
     );
 
-    // follow the page's reload stream while notes moves to its next release, then load the page again
-    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.link}`;
+    // follow the origin's stream while notes moves to its next release, then load the page again
+    const reload = `${origin}${OriginPath.reload}`;
+    const compare = async () => {
+        const url = `${reload}?${BUILD_PARAMETER}=${loaded.link}`;
+        const response = await listener.fetch(new Request(url));
+
+        return { status: response.status, text: await response.text() };
+    };
+    const before = await compare();
     const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
     const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
     await opened.cloud.publish(await world.distribution.image(next, []), world.owner);
     await computer.update(opened.login, spaceId, "notes", next);
-    const event = await reloading;
+    const change = await reloading;
+    const after = await compare();
     const reloaded = ViewContext.parse(
         await contextOf(await listener.fetch(new Request(`${origin}/home`))),
     );
 
-    // end the stream with one change event of the versions, the page loading the next build after it
+    // end the stream with one event, and answer the versions once the build differs
     const versions = { version: "2026.9.1", destack: listener.machine.destack };
-    expect([eventsOf(event), dataOf(event), reloaded.build]).toEqual([
-        [RELOAD_EVENT],
-        [JSON.stringify(versions)],
-        await world.distribution.image(next),
-    ]);
+    expect({
+        before,
+        change: eventsOf(change),
+        after: { status: after.status, events: eventsOf(after.text), data: dataOf(after.text) },
+        build: reloaded.build,
+    }).toEqual({
+        before: { status: 204, text: "" },
+        change: [RELOAD_EVENT],
+        after: { status: 200, events: [RELOAD_EVENT], data: [JSON.stringify(versions)] },
+        build: await world.distribution.image(next),
+    });
 });
 
 test("reload pages on a new platform", async () => {
     // load Home's page, whose build requires builtins of the platform
     const opened = await openHome();
-    const { universe, simulation } = opened.computer.world;
+    const { universe } = opened.computer.world;
     const home = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
     const { build, link } = ViewContext.parse(await contextOf(await home.fetch("/")));
 
-    // follow the same build linked to another platform, reading once the stream ended
+    // compare the same build linked to another platform
     const reload = `${OriginPath.reload}?${BUILD_PARAMETER}=${"0".repeat(64)}`;
-    const answer = await home.fetch(reload);
-    await simulation.idle();
-    const event = await answer.text();
+    const event = await (await home.fetch(reload)).text();
 
     // expect a change at once, and a link of its own for the build
     expect([eventsOf(event), link === build]).toEqual([[RELOAD_EVENT], false]);
@@ -107,12 +119,12 @@ test("refuse a frame's stale session", async () => {
     const page = new URL(header(exchanged, "location"), launched.url).href;
     const navigate = { cookie, ...FRAME };
     const before = await listener.fetch(new Request(page, { headers: navigate }));
-    const loaded = ViewContext.parse(await contextOf(before));
 
     // move notes to its next release, whose package may ask for more, and load the page once it serves it
     const origin = new URL(page).origin;
-    const reload = `${origin}${OriginPath.reload}?${BUILD_PARAMETER}=${loaded.link}`;
-    const reloading = listener.fetch(new Request(reload)).then((response) => response.text());
+    const reloading = listener
+        .fetch(new Request(`${origin}${OriginPath.reload}`))
+        .then((response) => response.text());
     const next = await notesBuild(computer.environment.crypto, { ...notes, version: "2026.9.1" });
     await opened.cloud.publish(await world.distribution.image(next, []), world.owner);
     await computer.update(opened.login, spaceId, "notes", next);

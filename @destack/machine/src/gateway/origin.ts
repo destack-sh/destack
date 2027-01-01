@@ -93,6 +93,9 @@ export const SESSION_COOKIE = "destack-session";
 /** How long a browser caches a preflight: two hours, the most Chromium keeps. */
 const PREFLIGHT_SECONDS = 2 * 60 * 60;
 
+/** The headers of a page's event stream. */
+const EVENT_HEADERS = { "content-type": "text/event-stream", "cache-control": "no-store" };
+
 /** The comment a reload stream sends to keep its idle connection open. */
 const KEEPALIVE_FRAME = ":\n\n";
 
@@ -1671,28 +1674,39 @@ export class Origin {
         });
     }
 
-    /** Stream the versions once the origin serves another build or platform than the page's. */
+    /** Compare a page's build with the served one, or stream the next change without one. */
     async #reload(request: Request, url: URL, page: Page): Promise<Response> {
-        // follow the changes of the page's installation
-        const loaded = Digest.parse(url.searchParams.get(BUILD_PARAMETER));
-        const { database } = this.#space;
-        const { sequence } = await database.log.position();
-        const target = { spaceId: this.#space.id, installation: page.installation.id };
-        const compare = async (): Promise<ReloadVersions | undefined> => {
-            // read the served build, none while the page runs it
-            const current = await Installation.requireServed(database, target);
-            const { image, reader } = await this.#image(current);
-            if ((await this.#space.link(image)) === loaded) {
-                return undefined;
-            }
+        const link = url.searchParams.get(BUILD_PARAMETER);
 
-            return {
-                version: BuildManifest.package(reader.manifest).version,
-                destack: this.#space.machine.destack,
-            };
+        return link === null
+            ? await this.#changes(request)
+            : await this.#compare(Digest.parse(link), page);
+    }
+
+    /** Answer a page's build with the served versions, empty while the page runs them. */
+    async #compare(loaded: Digest, page: Page): Promise<Response> {
+        // read the served build and platform
+        const target = { spaceId: this.#space.id, installation: page.installation.id };
+        const current = await Installation.requireServed(this.#space.database, target);
+        const { image, reader } = await this.#image(current);
+        if ((await this.#space.link(image)) === loaded) {
+            return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+        }
+
+        // answer another one as the event of a stream
+        const versions: ReloadVersions = {
+            version: BuildManifest.package(reader.manifest).version,
+            destack: this.#space.machine.destack,
         };
 
-        // send one change event once the served build differs, ending with the page's request
+        return new Response(reloadFrame(JSON.stringify(versions)), { headers: EVENT_HEADERS });
+    }
+
+    /** Stream one event at the next change of the space's installations, then end. */
+    async #changes(request: Request): Promise<Response> {
+        // follow the installations from now
+        const { database } = this.#space;
+        const { sequence } = await database.log.position();
         const changes = database.log.follow(
             { tables: [installation.table], after: sequence },
             request.signal,
@@ -1706,24 +1720,12 @@ export class Origin {
                 const keep = () => controller.enqueue(encoder.encode(KEEPALIVE_FRAME));
                 keeping = clock.setInterval(keep, KEEPALIVE_MILLISECONDS);
                 try {
-                    // wait while the page's build is still the served one
-                    let versions = await compare();
-                    if (versions === undefined) {
-                        for await (const { changes: rows } of changes) {
-                            versions = rows.length > 0 ? await compare() : undefined;
-                            if (versions !== undefined) {
-                                break;
-                            }
+                    // send the event of the first change, none once the page left
+                    for await (const { changes: rows } of changes) {
+                        if (rows.length > 0) {
+                            controller.enqueue(encoder.encode(reloadFrame("")));
+                            break;
                         }
-                    }
-
-                    // send the versions, none once the page left
-                    if (versions !== undefined) {
-                        controller.enqueue(
-                            encoder.encode(
-                                `event: ${RELOAD_EVENT}\ndata: ${JSON.stringify(versions)}\n\n`,
-                            ),
-                        );
                     }
                     controller.close();
                 } catch (error) {
@@ -1740,9 +1742,7 @@ export class Origin {
             cancel: () => clock.clearInterval(keeping),
         });
 
-        return new Response(body, {
-            headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
-        });
+        return new Response(body, { headers: EVENT_HEADERS });
     }
 
     /** Read the session of a request's page, and of the mounted installation that sends it. */
@@ -3414,4 +3414,9 @@ const AuthorizationRequest = schema.looseObject({
 /** Tell whether a mount sits below a route, whose visitors are anonymous. */
 function isRoute(mount: ViewMount): boolean {
     return mount.kind === "route" || mount.kind === "view";
+}
+
+/** Write the reload event with its data. */
+function reloadFrame(data: string): string {
+    return `event: ${RELOAD_EVENT}\ndata: ${data}\n\n`;
 }
