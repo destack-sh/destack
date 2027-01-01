@@ -350,6 +350,7 @@ test("create, find, filter and read an object", async () => {
         await callTool(server, "search", { query: "notes" }),
         await callTool(server, "find", { object: "task", where: { title: "Ship MCP" } }),
         await callTool(server, "get", { object: "task", id }),
+        await callTool(server, "get", { object: "task", id: task.address.write({ id }) }),
         resource?.result,
     ]).toEqual([
         { cursor: null, items: [ship, draft] },
@@ -359,6 +360,7 @@ test("create, find, filter and read an object", async () => {
             hits: [{ object: "task", id: other, title: "Draft notes", done: false }],
         },
         { cursor: null, items: [ship] },
+        ship,
         ship,
         {
             contents: [

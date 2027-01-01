@@ -872,7 +872,7 @@ export class SpaceMcpBackend implements McpBackend {
     async #find(word: string, taken: FlagObjects): Promise<Subject> {
         // find an object by its identifier or number, else a person, for a mention
         const isNamed = (type: ObjectType) =>
-            type.identifies(word) || type.identify(word) === "number";
+            type.identifies(word) || type.address.identify(word) === "number";
         if (taken === "mention") {
             const known = this.#store.objects.find(isNamed);
 
@@ -926,9 +926,9 @@ export class SpaceMcpBackend implements McpBackend {
     async #locate(type: ObjectType, word: string): Promise<ObjectReference> {
         // take an identifier, and read the object of a number or a key
         const refer = (id: string) => type.reference(type.scopeOf(id, this.#spaceId), id);
-        const address = type.parseAddress(word);
-        if (type.identifies(word)) {
-            return refer(word);
+        const address = type.address.parse(word);
+        if (address !== undefined && type.identifies(address)) {
+            return refer(address);
         } else if (address !== undefined) {
             const held = await this.#row(type, address).catch((error: unknown) => {
                 // try a title where no object has the key
