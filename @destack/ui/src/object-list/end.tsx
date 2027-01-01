@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
-import { type JsonValue, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { ValueType } from "@destack/object";
@@ -333,6 +333,8 @@ function useReference(
 /** Render who a row's object is from, in a column before its title. */
 export function ObjectListItemByline(
     properties: ObjectListItemValueProperties & {
+        /** The names in place of the value, such as of several people. */
+        readonly text?: string | undefined;
         /** The styles, such as a narrower column. */
         readonly xstyle?: style.Styles;
     },
@@ -345,29 +347,43 @@ export function ObjectListItemByline(
             data-slot="object-list-item-byline"
             {...style.attrs(styles.byline, properties.xstyle)}
         >
-            <Show when={reference()} fallback={<ObjectListItemText {...properties} />}>
-                {(found) => <ObjectTitle reference={found()} />}
+            <Show when={properties.text === undefined} fallback={properties.text}>
+                <Show when={reference()} fallback={<ObjectListItemText {...properties} />}>
+                    {(found) => <ObjectTitle reference={found()} />}
+                </Show>
             </Show>
         </span>
     );
 }
 
 /** Render who a row's object is from as an avatar, in the icon's place. */
-export function ObjectListItemAvatar(properties: ObjectListItemValueProperties): JSX.Element {
+export function ObjectListItemAvatar(
+    properties: ObjectListItemValueProperties & {
+        /** The names in place of the value, such as of several people. */
+        readonly text?: string | undefined;
+    },
+): JSX.Element {
     // draw an object by its type, a name by its initials
     const reference = useReference(properties);
     const value = () => properties.object.value(properties.row, properties.name) ?? null;
+    const name = () => properties.text ?? schema.string().nullable().parse(value()) ?? "";
 
     return (
-        <Show when={reference()} fallback={<NameAvatar name={value()} />}>
+        <Show
+            when={properties.text === undefined ? reference() : undefined}
+            fallback={<NameAvatar name={name()} />}
+        >
             {(found) => <ObjectAvatar size="sm" reference={found()} xstyle={styles.avatar} />}
         </Show>
     );
 }
 
 /** Render the initials of a name on its color. */
-function NameAvatar(properties: { readonly name: JsonValue }): JSX.Element {
-    const name = () => schema.string().nullable().parse(properties.name) ?? "";
+function NameAvatar(properties: {
+    /** The name. */
+    readonly name: string;
+}): JSX.Element {
+    const name = () => properties.name;
 
     return (
         <Avatar
