@@ -8,14 +8,15 @@ import {
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { canonicalize, schema } from "@destack/schema";
-import { type Call, ObjectReference } from "@destack/sync";
+import type { Call } from "@destack/sync";
 import type { SourceDescription } from "../declare/index.ts";
-import { record, type RecordRow } from "../object/record.ts";
+import { Creation, record, type RecordRow } from "../object/record.ts";
 import { BUSY, type Source, source, SYNCED_CONDITION } from "../object/source.ts";
 import { SourceDeclaration } from "./declaration.ts";
 import { RecordLookup } from "./lookup.ts";
+import type { RecordMapping } from "./mapping.ts";
 import { EQUAL, RecordReconciliation } from "./record.ts";
-import { isManaged, isTrashed, readRow } from "./row.ts";
+import { isManaged, isTrashed, parentOf, readRow } from "./row.ts";
 
 /** A changed object: the call that marks its record, and its source. */
 interface RecordMark {
@@ -109,31 +110,56 @@ async function markChange(
         return { row: owner, call: record.call("delete", record.target(row)), at: null };
     }
 
-    // skip ended sources and marked records
-    if (isEnded || isMarked) {
+    // skip ended sources and marked records, except a creation before the planned time
+    const creation = new Creation(row);
+    const isWaiting = creation.isWaiting(at);
+    if (isEnded || (isMarked && !isWaiting)) {
         return undefined;
     }
 
-    // skip equal objects and refused changes
+    // compare the object with the record
     const declaration = await SourceDeclaration.open(store, owner);
     const lookup = new RecordLookup(view, owner, declaration, store.environment.crypto);
     const change = await RecordReconciliation.compare(row, { view, lookup, type });
     const { values, plannedAt } =
         change !== undefined && "values" in change ? change : { values: null, plannedAt: null };
-    const isUnconfirmed =
-        row.progress !== null ||
-        (row.refusedReason === "unconfirmed" && (plannedAt ?? 0) <= (row.refusedAt ?? 0));
-    const isRefused =
-        row.refusedAt !== null &&
-        change !== undefined &&
-        (isUnconfirmed || canonicalize(row.refusedValues) === canonicalize(values));
-    if (isRefused || (change === undefined && row.refusedAt === null)) {
-        return undefined;
+
+    // stop the creation of a deleted object
+    if (change?.method === "stop") {
+        const refusal = { ...EQUAL, refusedAt: at, refusedReason: "stopped" as const };
+        const call = record.call("replace", { ...record.target(row), ...refusal });
+
+        return { row: owner, call, at: null };
     }
 
-    // set the time to send it
-    const changedAt = plannedAt ?? at;
-    const call = record.call("replace", { ...record.target(row), ...EQUAL, changedAt });
+    // set the time to send, none for a draft
+    let changedAt: number | null = plannedAt ?? at;
+    if (change === undefined && isWaiting) {
+        changedAt = null;
+    }
+    // skip an equal object, except to clear a refusal
+    else if (change === undefined) {
+        const isPlanned = declaration.mapping(row.type)?.isPlanned === true;
+        const isStopped = creation.isOpen && object !== undefined && isTrashed(object) && isPlanned;
+        if (row.refusedAt === null || isStopped) {
+            return undefined;
+        }
+    }
+    // skip a creation with the same planned time
+    else if (isWaiting && plannedAt === creation.plannedAt) {
+        return undefined;
+    }
+    // skip a change that stays refused
+    else if (row.refusedAt !== null) {
+        const isSame = canonicalize(row.refusedValues) === canonicalize(values);
+        if (isSame || creation.isRefusedAt(plannedAt, at)) {
+            return undefined;
+        }
+    }
+
+    // mark the record
+    const state = { ...EQUAL, plannedAt: creation.isOpen ? changedAt : null, changedAt };
+    const call = record.call("replace", { ...record.target(row), ...state });
 
     return { row: owner, call, at: changedAt };
 }
@@ -168,7 +194,7 @@ async function markCreation(
         }
         const declaration = await SourceDeclaration.open(store, row);
         const mapping = declaration.mappingOf(type.typeReference);
-        if (mapping === undefined || declaration.methods.create === undefined) {
+        if (mapping === undefined || !mapping.isCreatable) {
             continue;
         }
 
@@ -179,14 +205,14 @@ async function markCreation(
         }
 
         // skip an object of another parent
-        if (!(await isInside(store, view, declaration, row, object))) {
+        if (!(await isInside(store, view, { declaration, mapping, row, object }))) {
             continue;
         }
 
         // mark a record under a new key
         const lookup = new RecordLookup(view, row, declaration, store.environment.crypto);
         const key = await lookup.keyFor(objectId);
-        const changedAt = mapping.isCreatable ? (plannedAt ?? at) : null;
+        const changedAt = plannedAt ?? at;
         const call = record.call("create", {
             ...record.in(row.scope),
             id: await lookup.id({ $type: mapping.record, key }),
@@ -194,6 +220,7 @@ async function markCreation(
             source: source.reference(row.scope, row.id),
             type: mapping.record,
             key,
+            plannedAt: changedAt,
             changedAt,
         });
 
@@ -203,19 +230,31 @@ async function markCreation(
     return undefined;
 }
 
-/** Report whether an object is below the parent of a source. */
+/** Report whether an object is inside the object of a source. */
 async function isInside(
     store: ObjectStore,
     view: Snapshot,
-    declaration: SourceDeclaration,
-    row: Source,
-    object: Row,
+    {
+        declaration,
+        mapping,
+        row,
+        object,
+    }: {
+        readonly declaration: SourceDeclaration;
+        readonly mapping: RecordMapping;
+        readonly row: Source;
+        readonly object: Row;
+    },
 ): Promise<boolean> {
-    // accept a parent with a record
-    const parent = ObjectReference.parse(object["parent"]);
-    if (parent.id === row.parent.id) {
+    // accept an object at the top
+    const parent = parentOf(object);
+    if (parent === undefined) {
+        return mapping.rootIdOf(object) === row.parent.id;
+    } else if (parent.id === row.parent.id) {
         return true;
     }
+
+    // accept a parent with a record
     const known = await view
         .read(record.table)
         .findFirst({ where: { source: { id: row.id }, parent: { id: parent.id } } });
@@ -223,18 +262,17 @@ async function isInside(
         return true;
     }
 
-    // check the parent of a new parent
+    // check a new parent
     const type = store.requireType(parent);
-    const above =
-        declaration.mappingOf(parent) === undefined
-            ? undefined
-            : await readRow(view, type, parent.id);
+    const next = declaration.mappingOf(parent);
+    const above = next?.isCreatable === true ? await readRow(view, type, parent.id) : undefined;
 
     return (
+        next !== undefined &&
         above !== undefined &&
         schema.number().parse(above["createdAt"]) >= row.createdAt &&
         !isTrashed(above) &&
         !isManaged(above) &&
-        (await isInside(store, view, declaration, row, above))
+        (await isInside(store, view, { declaration, mapping: next, row, object: above }))
     );
 }

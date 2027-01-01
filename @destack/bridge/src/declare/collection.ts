@@ -208,6 +208,8 @@ export const RefusalReason = schema.enum([
     "unconfirmed",
     /** The source was disconnected before the planned time. */
     "disconnected",
+    /** The object was deleted before the planned time. */
+    "stopped",
     /** The provider gives another reason. */
     "unknown",
 ]);

@@ -130,30 +130,6 @@ export class RecordLookup {
             : { $type: row.type, key: row.key };
     }
 
-    /** Find the key of a new record's parent. */
-    async parentKey(parent: ObjectReference): Promise<RecordKey | undefined> {
-        // find an existing parent
-        const known = await this.key(parent.id);
-        if (known !== undefined) {
-            return known;
-        }
-
-        // find a parent that the provider creates with its first child
-        const { id: sourceId, scope } = this.#source;
-        const row = await this.#view.read(record.table).findFirst({
-            where: { scope, source: { id: sourceId }, parent: { id: parent.id } },
-        });
-
-        return row === undefined || row.values !== null || !this.isIncluded(parent)
-            ? undefined
-            : { $type: row.type, key: row.key };
-    }
-
-    /** Report whether the provider creates an object with its first child. */
-    isIncluded(object: ObjectReference): boolean {
-        return this.declaration.mappingOf(object)?.isCreatable === false;
-    }
-
     /** Report whether an object has an unsent change. */
     async isChanged(objectId: string): Promise<boolean> {
         const { id: sourceId, scope } = this.#source;

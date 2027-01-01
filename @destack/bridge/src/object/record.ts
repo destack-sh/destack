@@ -54,12 +54,14 @@ export const record = defineObject(
             version: field.string().optional().hidden(),
             /** The progress of its creation. */
             progress: field.json(RecordProgress).optional().guard({ read: "inspect" }).hidden(),
-            /** The time of the first unsent change, or the planned time of a creation. */
+            /** The planned time of the creation, absent once ended. */
+            plannedAt: field.time().optional().hidden(),
+            /** The time of the first unsent change, or of the next try. */
             changedAt: field.time().optional().hidden(),
             /** The time of the provider's refusal, absent for none. */
             refusedAt: field.time().optional().hidden(),
             /** The reason of the refusal, absent for none and for one of an earlier edition. */
-            refusedReason: field.string(RefusalReason).optional().guard({ read: "write" }).hidden(),
+            refusedReason: field.string(RefusalReason).optional().hidden(),
             /** The refused values, absent for a deletion. */
             refusedValues: field
                 .json(schema.jsonObject())
@@ -98,7 +100,16 @@ export const record = defineObject(
         create: method.create({
             permission: "control",
             visibility: "package",
-            fields: ["source", "type", "key", "values", "version", "changedAt", "listedAt"],
+            fields: [
+                "source",
+                "type",
+                "key",
+                "values",
+                "version",
+                "plannedAt",
+                "changedAt",
+                "listedAt",
+            ],
         }),
         /** Replace some fields completely, as `update` merges JSON. */
         replace: method.mutation({
@@ -111,7 +122,9 @@ export const record = defineObject(
                 version: schema.string().nullable().exactOptional(),
                 /** The progress of its creation. */
                 progress: RecordProgress.nullable().exactOptional(),
-                /** The time of the first unsent change. */
+                /** The planned time of the creation. */
+                plannedAt: schema.number().nullable().exactOptional(),
+                /** The time of the first unsent change, or of the next try. */
                 changedAt: schema.number().nullable().exactOptional(),
                 /** The time of the provider's refusal. */
                 refusedAt: schema.number().nullable().exactOptional(),
@@ -141,8 +154,97 @@ export const record = defineObject(
             permission: "write",
             isPredicted: false,
         }),
+        /** Stop a creation before the planned time, or a refused one. */
+        cancel: method.mutation({
+            title: t.context("action")`Undo`,
+            failure: t`Could not undo`,
+            icon: "undo-2",
+            permission: "write",
+            isPredicted: false,
+        }),
         delete: method.delete({ permission: "control", visibility: "package" }),
     }),
 );
 /** A row of the record table. */
 export type RecordRow = SelectRecord<typeof record.table>;
+
+/** The creation of a record at the provider. */
+export class Creation {
+    /** The planned time, null once ended. */
+    readonly plannedAt: number | null;
+    /** Whether the record has no values of the provider, or none that a person may read. */
+    readonly isOpen: boolean;
+    /** Whether a step is done at the provider, as far as a person may read. */
+    readonly isUnderway: boolean;
+    /** The time of the refusal, null for none. */
+    readonly refusedAt: number | null;
+    /** The reason of the refusal, null for none. */
+    readonly refusedReason: RefusalReason | null;
+
+    /** Read the creation of a record. */
+    constructor(
+        row: Pick<RecordRow, "plannedAt" | "refusedAt" | "refusedReason"> &
+            Partial<Pick<RecordRow, "values" | "progress">>,
+    ) {
+        // read the planned time and the progress
+        this.plannedAt = row.plannedAt;
+        this.isOpen = (row.values ?? null) === null;
+        this.isUnderway = (row.progress ?? null) !== null;
+
+        // read the refusal
+        this.refusedAt = row.refusedAt;
+        this.refusedReason = row.refusedReason;
+    }
+
+    /** Whether the creation has a planned time and no confirmation of the provider. */
+    get isPending(): boolean {
+        return this.isOpen && this.plannedAt !== null;
+    }
+
+    /** Read the status at a time. */
+    status(now: number): "planned" | "sending" | "refused" | "unconfirmed" | "done" {
+        // read the refusal first, then the planned time
+        if (this.refusedAt !== null) {
+            return this.refusedReason === "unconfirmed" ? "unconfirmed" : "refused";
+        } else if (this.plannedAt === null) {
+            return "done";
+        } else {
+            return this.plannedAt > now ? "planned" : "sending";
+        }
+    }
+
+    /** Report whether the creation waits for the planned time. */
+    isWaiting(now: number): boolean {
+        return !this.isUnderway && this.plannedAt !== null && this.plannedAt > now;
+    }
+
+    /** Report whether the creation stays refused with a new planned time. */
+    isRefusedAt(plannedAt: number | null, now: number): boolean {
+        // refuse one that is partly done
+        if (this.isUnderway) {
+            return true;
+        }
+        // require a time where the provider may have the record already
+        else if (plannedAt === null) {
+            return this.refusedReason === "unconfirmed";
+        }
+        // require a time after the refusal, or after now once stopped
+        else {
+            return plannedAt <= (this.refusedReason === "stopped" ? now : (this.refusedAt ?? 0));
+        }
+    }
+
+    /** Report whether a person may stop the creation, by the source. */
+    isStoppable(
+        now: number,
+        owner: Pick<SelectRecord<typeof source.table>, "endedAt" | "suspendedAt"> | undefined,
+    ): boolean {
+        // wait for the planned time, or for a source that stopped before
+        const status = this.status(now);
+        const stoppedAt = owner?.endedAt ?? owner?.suspendedAt ?? Infinity;
+        const isStopped = this.plannedAt !== null && stoppedAt <= this.plannedAt;
+        const isWaiting = status === "planned" || (status === "sending" && isStopped);
+
+        return this.isOpen && !this.isUnderway && (isWaiting || status === "refused");
+    }
+}

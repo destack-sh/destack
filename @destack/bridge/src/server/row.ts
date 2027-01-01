@@ -31,9 +31,11 @@ export function isTrashed(row: Row): boolean {
     return row["deletedAt"] !== null && row["deletedAt"] !== undefined;
 }
 
-/** Read the identifier of the parent. */
-export function parentIdOf(row: Row): string {
-    return ObjectReference.parse(row["parent"]).id;
+/** Read the parent, absent at the top. */
+export function parentOf(row: Row): ObjectReference | undefined {
+    const parent = row["parent"] ?? null;
+
+    return parent === null ? undefined : ObjectReference.parse(parent);
 }
 
 /** Read the manager columns of a row. */

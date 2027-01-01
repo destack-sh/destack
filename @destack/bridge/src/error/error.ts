@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { SourceProblem } from "../object/problem.ts";
 
@@ -11,6 +12,9 @@ export const BridgeError = defineErrorFamily({
         // unavailable
         SOURCE_UNAVAILABLE: { data: schema.object({ problem: SourceProblem }) },
         FILE_UNAVAILABLE: {},
+
+        // blocked
+        RECORD_BLOCKED: { description: t`This is already on its way.` },
 
         // invalid
         ADDRESS_INVALID: {},

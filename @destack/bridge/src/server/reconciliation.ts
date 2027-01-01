@@ -381,6 +381,7 @@ export class SourceReconciliation {
                 record.call("replace", {
                     ...record.target(row),
                     ...EQUAL,
+                    plannedAt: row.values === null ? row.refusedAt : null,
                     changedAt: row.refusedAt,
                 }),
             ),

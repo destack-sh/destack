@@ -26,6 +26,11 @@
             "locations": ["src/object/source.ts"],
             "translation": "Elenca i bridge da aggiungere"
         },
+        "18tk1dyitb3g7": {
+            "source": "This is already on its way.",
+            "locations": ["src/error/error.ts"],
+            "translation": "È già in viaggio."
+        },
         "1alxy8vnrsq76": {
             "source": "Could not update {$objects}",
             "locations": ["src/object/source.ts"],
@@ -61,6 +66,11 @@
             "context": "label",
             "locations": ["src/object/record.ts", "src/object/source.ts"],
             "translation": "fonte"
+        },
+        "1ei1ab0vvp55": {
+            "source": "Could not undo",
+            "locations": ["src/object/record.ts"],
+            "translation": "Impossibile annullare"
         },
         "1h8znq2zeipll": {
             "source": "Could not check again",
@@ -108,6 +118,12 @@
             "source": "Could not send again",
             "locations": ["src/object/record.ts"],
             "translation": "Impossibile inviare di nuovo"
+        },
+        "2ux2hhr5qibkn": {
+            "source": "Undo",
+            "context": "action",
+            "locations": ["src/object/record.ts"],
+            "translation": "Annulla"
         },
         "2x8tmugp61ssr": {
             "source": "next update",

@@ -4,6 +4,7 @@ import {
     accessRelationship,
     AccessContext,
     Caller,
+    permission,
     type Permission,
     principal,
     Role,
@@ -67,7 +68,7 @@ import {
     SourceDescription,
     type Write,
 } from "../declare/index.ts";
-import { source, record } from "../object/index.ts";
+import { Creation, source, record } from "../object/index.ts";
 import { WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
 import bridgePackage from "../package.ts";
 import { defineRecord, RecordKey } from "../record/index.ts";
@@ -247,7 +248,7 @@ const conversation = defineObject(
     AGENDA,
 );
 
-/** A letter in a conversation, with a planned time. */
+/** A letter of an agenda with a planned time, in no conversation until sent. */
 const letter = defineObject(
     {
         name: "letter",
@@ -255,6 +256,11 @@ const letter = defineObject(
         title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
         scope: space,
         fields: {
+            agenda: field
+                .reference(agenda, { delete: "cascade" })
+                .local()
+                .immutable()
+                .labeled(t.context("label")`agenda`),
             text: field.string().labeled(t.context("label")`text`),
             state: field
                 .enum({
@@ -268,16 +274,29 @@ const letter = defineObject(
                 .optional()
                 .labeled(t.context("label")`send at`),
         },
-        access: BELOW,
+        access: {
+            permissions: {
+                list: permission("read"),
+                read: through("agenda", "read"),
+                write: through("agenda", "write"),
+            },
+        },
         traits: [
-            nested({ in: conversation, add: "write", delete: "trash" }),
+            nested({
+                in: conversation,
+                optional: true,
+                add: "write",
+                delete: "trash",
+                move: "write",
+            }),
             authored({ by: "write" }),
             trashable({ by: "write" }),
         ],
     },
     (method) => ({
         create: method.create({ permission: "write" }),
-        update: method.update({ permission: "write" }),
+        update: method.update({ permission: "write", visibility: "package" }),
+        edit: method.update({ permission: "write" }),
         list: method.list(),
     }),
     AGENDA,
@@ -340,7 +359,13 @@ const agendaSource = defineSource(
             },
             { object: guest, record: GuestRecord, fields: ["address"] },
             { object: conversation, record: ConversationRecord, fields: ["topic"] },
-            { object: letter, record: LetterRecord, fields: ["text", "state"], createAt: "sendAt" },
+            {
+                object: letter,
+                record: LetterRecord,
+                root: "agenda",
+                fields: ["text", "state"],
+                createAt: "sendAt",
+            },
         ],
     },
     AGENDA,
@@ -612,15 +637,13 @@ const ApiLetter = schema.object({
     conversation: schema.string(),
     /** The key given to `create`. */
     key: schema.string().nullable(),
-    /** The key of its new conversation. */
-    start: schema.string().nullable(),
 });
 /** A letter of the API. */
 type ApiLetter = schema.Infer<typeof ApiLetter>;
 
 /** Convert a letter to the records of its conversation and itself. */
-const lettersOf = ({ id, text, conversation: at, key, start }: ApiLetter) => ({
-    parent: ConversationRecord.record(`conversation/${at}`, { topic: "Trip" }, { creation: start }),
+const lettersOf = ({ id, text, conversation: at, key }: ApiLetter) => ({
+    parent: ConversationRecord.record(`conversation/${at}`, { topic: "Trip" }),
     letter: LetterRecord.record(
         `letter/${id}`,
         { text, state: "sent" },
@@ -648,8 +671,7 @@ const handleLetters = letters.handle({
     create: async ({ key, parent, values, progress }, { provider }) => {
         // store a draft
         if (progress === undefined) {
-            const [kind, id] = present(parent, "the conversation").key.split("/");
-            const place = kind === "conversation" ? { conversation: id } : { start: kind };
+            const place = parent === null ? {} : { conversation: parent.key.split("/")[1] };
             const body = { key, text: present(values["text"], "the text"), ...place };
             const drafted = await provider.fetch("/drafts", { method: "POST", body });
             const answer: unknown = JSON.parse(provider.require("/drafts", drafted).body);
@@ -925,7 +947,17 @@ async function open() {
         drops: number;
         /** Whether the provider is down. */
         isDown: boolean;
-    } = { letters: [], drafts: new Map(), made: 0, answers: 0, drops: 0, isDown: false };
+        /** What happens before the next letter is sent. */
+        onSend: (() => Promise<void>) | undefined;
+    } = {
+        letters: [],
+        drafts: new Map(),
+        made: 0,
+        answers: 0,
+        drops: 0,
+        isDown: false,
+        onSend: undefined,
+    };
     const deliver = async (request: Request, pathname: string): Promise<Response> => {
         // fail while it is down
         if (post.isDown) {
@@ -942,13 +974,16 @@ async function open() {
         if (pathname.endsWith("/drafts")) {
             post.made += 1;
             const id = `draft-${post.made}`;
-            const drafted = { conversation: `new-${post.made}`, start: null, ...body, id };
+            const drafted = { conversation: `new-${post.made}`, ...body, id };
             post.drafts.set(id, ApiLetter.parse(drafted));
 
             return Response.json({ id });
         }
 
         // send one under a new identifier
+        const { onSend } = post;
+        post.onSend = undefined;
+        await onSend?.();
         const id = schema.string().parse(body["id"]);
         const draft = post.drafts.get(id);
         post.drafts.delete(id);
@@ -1542,7 +1577,7 @@ function actAs(id: string, permissions: readonly Permission[], now: number): Acc
         {
             ...Caller.onBehalfOf(ada, principal.installation.reference(SPACE.id, id)),
             grants: [GRANT],
-            permissions: permissions.map((permission) => ({ permission, scope: SPACE.id })),
+            permissions: permissions.map((each) => ({ permission: each, scope: SPACE.id })),
         },
         now,
     );
@@ -2538,15 +2573,16 @@ test("synchronize changes in both directions", async () => {
 
     // refuse a locked item and a loud title
     const two = await find("Two");
-    const locked = await refusal(
-        entries.update({ ...spaces, id: two.id, revision: two.revision, title: "Second" }),
-    );
+    const locked = await Promise.all([
+        refusal(entries.update({ ...spaces, id: two.id, revision: two.revision, title: "Second" })),
+        refusal(entries.delete({ ...spaces, id: two.id })),
+    ]);
     const first = await find("First");
     await entries.update({ ...spaces, id: first.id, revision: first.revision, title: "LOUD" });
     await settle();
-    expect({ sent, locked: locked[1], there: titles() }).toEqual({
+    expect({ sent, locked: locked.map(([, code]) => code), there: titles() }).toEqual({
         sent: { here: ["First", "Three", "Two"], there: ["First", "Three", "Two"] },
-        locked: "DECLARATION_BLOCKED",
+        locked: ["DECLARATION_BLOCKED", "DECLARATION_BLOCKED"],
         there: ["First", "Three", "Two"],
     });
 });
@@ -4514,18 +4550,17 @@ test("synchronize random changes", async () => {
     expect(api.size).toBeGreaterThan(2);
 });
 
-/** Open an agenda that follows letters, with a conversation and its draft. */
+/** Open an agenda that follows letters, with a draft. */
 async function openLetters() {
     const opened = await open();
     const { ada, scope, parent, objects, simulation, settle, connect, post, running } = opened;
     await connect(ADA, "letter");
 
-    // write a draft in a new conversation
+    // write a draft
     const { conversation: conversations, letter: all } = ada.client(agendaPackage);
     const { record: records, source: sources } = ada.client(bridgePackage);
-    const place = { spaceId: scope, parent: { id: parent.id } };
-    const { id } = await conversations.create({ ...place, topic: "Trip" });
-    const draft = await all.create({ spaceId: scope, parent: { id }, text: "Hello" });
+    const place = { spaceId: scope, agenda: { id: parent.id } };
+    const draft = await all.create({ ...place, text: "Hello" });
     await settle();
 
     // plan it, or leave it as a draft
@@ -4534,7 +4569,7 @@ async function openLetters() {
             (await all.findMany({ scope })).find((each) => each.id === draft.id),
             "the draft",
         );
-        await all.update({ spaceId: scope, id: draft.id, revision, sendAt });
+        await all.edit({ spaceId: scope, id: draft.id, revision, sendAt });
         await settle();
     };
     const wait = async (time: number) => {
@@ -4587,6 +4622,9 @@ const SENT = {
     refused: [],
 };
 
+/** A letter that did not leave, in no conversation. */
+const UNSENT = { ...SENT, here: [["Hello", "draft"]], conversations: 0, there: [] };
+
 test("send a planned letter at its time", async () => {
     // plan a draft in ten seconds
     const { running, simulation, plan, wait, read } = await openLetters();
@@ -4601,7 +4639,7 @@ test("send a planned letter at its time", async () => {
     // send it once
     const sent = await read();
     await wait(HOUR);
-    const waiting = { ...SENT, here: [["Hello", "draft"]], there: [], drafts: 0 };
+    const waiting = { ...UNSENT, drafts: 0 };
     expect({ early, planned, sent, later: await read() }).toEqual({
         early: waiting,
         planned: waiting,
@@ -4610,21 +4648,32 @@ test("send a planned letter at its time", async () => {
     });
 });
 
-test("send a letter with its new conversation", async () => {
-    // create both at once, the letter due
+test("send a letter into a conversation", async () => {
+    // reply in the conversation of a letter that came
     const { running, simulation, scope, conversations, all, place, wait, post } =
         await openLetters();
     await using _ = running;
-    const { id } = await conversations.create({ ...place, topic: "Lunch" });
+    post.letters.push({ id: "a", text: "Hi", conversation: "trip", key: null });
+    await wait(HOUR);
+    const { id } = nth(await conversations.findMany({ scope }), 0);
     const sendAt = simulation.clock.now();
-    await all.create({ spaceId: scope, parent: { id }, text: "Noon", sendAt });
+    await all.create({ ...place, parent: { id }, text: "Noon", sendAt });
     await wait(1);
 
     const found = (await all.findMany({ scope })).find(({ text }) => text === "Noon");
-    expect([post.letters.map(({ text }) => text), found?.state, found?.parent.id]).toEqual([
-        ["Noon"],
+    expect([
+        post.letters.map((each) => [each.text, each.conversation]),
+        found?.state,
+        found?.parent?.id,
+        (await conversations.findMany({ scope })).length,
+    ]).toEqual([
+        [
+            ["Hi", "trip"],
+            ["Noon", "trip"],
+        ],
         "sent",
         id,
+        1,
     ]);
 });
 
@@ -4646,6 +4695,104 @@ test("cancel and plan a letter again", async () => {
     expect([cancelled.there, early.there, await read()]).toEqual([[], [], SENT]);
 });
 
+test("stop a letter before its time only", async () => {
+    // read the status of the creation
+    const { running, simulation, scope, records, plan, wait, read } = await openLetters();
+    await using _ = running;
+    const own = async () => {
+        const rows = await records.findMany({ scope });
+
+        return present(
+            rows.find(({ type }) => type.name === "letter"),
+            "the record",
+        );
+    };
+    const status = async () => new Creation(await own()).status(simulation.clock.now());
+
+    // stop the creation a second before the planned time
+    await plan(simulation.clock.now() + 10_000);
+    await wait(9_000);
+    const planned = await status();
+    await records.cancel({ spaceId: scope, id: (await own()).id });
+    await plan(null);
+    await wait(HOUR);
+    const stopped = [await status(), await read()];
+
+    // send the letter, and refuse to stop
+    await plan(simulation.clock.now());
+    const late = await refusal(records.cancel({ spaceId: scope, id: (await own()).id }));
+    expect({ planned, stopped, sent: [await status(), await read()], late: late[1] }).toEqual({
+        planned: "planned",
+        stopped: ["done", { ...UNSENT, drafts: 0 }],
+        sent: ["done", SENT],
+        late: "RECORD_BLOCKED",
+    });
+});
+
+test("stop a letter by its deletion", async () => {
+    // delete the letter before the planned time, and restore before and after
+    const results = [];
+    for (const time of [1000, 2 * MINUTE]) {
+        const { running, simulation, scope, draft, all, plan, wait, read } = await openLetters();
+        await using _ = running;
+        await plan(simulation.clock.now() + MINUTE);
+        await all.delete({ spaceId: scope, id: draft.id });
+        await wait(time);
+        await all.restore({ spaceId: scope, id: draft.id });
+        await wait(MINUTE);
+        results.push(await read());
+    }
+
+    expect(results).toEqual([SENT, { ...UNSENT, drafts: 0, refused: ["stopped"] }]);
+});
+
+test("restore a letter deleted too late", async () => {
+    // delete the letter and change the text while the provider sends
+    const { running, simulation, scope, post, draft, all, plan, wait, read } = await openLetters();
+    await using _ = running;
+    post.onSend = async () => {
+        const { revision } = nth(await all.findMany({ scope }), 0);
+        await all.edit({ spaceId: scope, id: draft.id, revision, text: "Bye" });
+        await all.delete({ spaceId: scope, id: draft.id });
+    };
+    await plan(simulation.clock.now());
+    await wait(HOUR);
+    expect(await read()).toEqual(SENT);
+});
+
+test("send a reply of a deleted conversation", async () => {
+    // delete the conversation while the provider sends the reply
+    const { running, simulation, scope, conversations, all, place, wait, post } =
+        await openLetters();
+    await using _ = running;
+    post.letters.push({ id: "a", text: "Hi", conversation: "trip", key: null });
+    await wait(HOUR);
+    const { id } = nth(await conversations.findMany({ scope }), 0);
+    await conversations.detach({ spaceId: scope, id });
+    const { id: first } = present(
+        (await all.findMany({ scope })).find(({ text }) => text === "Hi"),
+        "the letter that came",
+    );
+    await all.detach({ spaceId: scope, id: first });
+    post.onSend = async () => {
+        await conversations.delete({ spaceId: scope, id });
+    };
+    const sendAt = simulation.clock.now();
+    await all.create({ ...place, parent: { id }, text: "Noon", sendAt });
+    await wait(1);
+    const left = (await all.findMany({ scope })).length;
+
+    // restore the letter with the reply
+    await conversations.restore({ spaceId: scope, id });
+    await wait(HOUR);
+    const found = (await all.findMany({ scope })).map(({ text, state }) => `${text}: ${state}`);
+    expect({ left, found: found.toSorted(), there: post.letters.length }).toEqual({
+        left: 1,
+        found: ["Hello: draft", "Hi: sent", "Noon: sent"],
+        there: 2,
+    });
+});
+
 test("refuse a planned letter once the source ends", async () => {
     // end the source before the time, then connect it again
     const { running, simulation, scope, sources, plan, wait, read } = await openLetters();
@@ -4659,9 +4806,7 @@ test("refuse a planned letter once the source ends", async () => {
     await sources.connect({ spaceId: scope, id, loan: present(lent, "the loan of the source") });
     await wait(HOUR);
     const left = {
-        here: [["Hello", "draft"]],
-        conversations: 1,
-        there: [],
+        ...UNSENT,
         drafts: 0,
         refused: ["disconnected"],
     };
@@ -4684,7 +4829,7 @@ test("refuse a letter after five minutes", async () => {
     await wait(HOUR);
     post.isDown = false;
     await wait(HOUR);
-    const unsent = { ...SENT, here: [["Hello", "draft"]], there: [], drafts: 0 };
+    const unsent = { ...UNSENT, drafts: 0 };
     expect({ waiting, refused, later: await read() }).toEqual({
         waiting: unsent,
         refused: { ...unsent, refused: ["unconfirmed"] },
@@ -4704,9 +4849,7 @@ test("refuse a late letter without access", async () => {
     await wait(10_000);
     await wait(6 * MINUTE);
     expect(await read()).toEqual({
-        ...SENT,
-        here: [["Hello", "draft"]],
-        there: [],
+        ...UNSENT,
         drafts: 0,
         refused: ["unconfirmed"],
     });
@@ -4749,9 +4892,7 @@ test("check an unconfirmed letter, then send it again", async () => {
     const refused = await refusal(records.restart(again));
     await wait(1);
     const missing = {
-        ...SENT,
-        here: [["Hello", "draft"]],
-        there: [],
+        ...UNSENT,
         refused: ["unconfirmed"],
     };
     expect({ lost, unconfirmed, checked, sent: await read(), refused: refused[1] }).toEqual({
@@ -4768,7 +4909,7 @@ test("skip a restored letter", async () => {
     const { running, simulation, scope, post, all, draft, plan, wait, read } = await openLetters();
     await using _ = running;
     await plan(simulation.clock.now());
-    post.letters.push({ id: "b", text: "Hi", conversation: "new-1", key: null, start: null });
+    post.letters.push({ id: "b", text: "Hi", conversation: "new-1", key: null });
     await wait(HOUR);
     post.letters.shift();
     await wait(HOUR);
@@ -4805,14 +4946,14 @@ test("edit an unconfirmed letter without sending it", async () => {
         (await all.findMany({ scope })).find(({ id }) => id === draft.id),
         "the letter",
     );
-    await all.update({ spaceId: scope, id: draft.id, revision, text: "Hello again" });
+    await all.edit({ spaceId: scope, id: draft.id, revision, text: "Hello again" });
     await wait(1);
     const edited = await read();
     await all.delete({ spaceId: scope, id: draft.id });
     await wait(1);
     await all.restore({ spaceId: scope, id: draft.id });
     await wait(HOUR);
-    const unsent = { ...SENT, here: [["Hello again", "draft"]], there: [] };
+    const unsent = { ...UNSENT, here: [["Hello again", "draft"]] };
     expect({ edited, restored: await read() }).toEqual({
         edited: { ...unsent, refused: ["unconfirmed"] },
         restored: { ...unsent, refused: ["unconfirmed"] },
@@ -4845,14 +4986,14 @@ test("skip a letter of an earlier backup", async () => {
                 await transaction.delete(table).where(sql`true`);
             }
             for (const { table, rows } of copies.toReversed()) {
-                await transaction.insert(table).values(rows);
+                await (rows.length === 0 ? undefined : transaction.insert(table).values(rows));
             }
         });
 
         // list it with its key, or without
         post.letters = post.letters.map((each) => ({
             ...each,
-            ...(isKeyed ? {} : { key: null, start: null }),
+            ...(isKeyed ? {} : { key: null }),
         }));
         const { id } = nth(await sources.findMany({ scope }), 0);
         await wait(HOUR);
