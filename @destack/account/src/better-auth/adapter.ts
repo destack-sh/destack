@@ -456,19 +456,16 @@ function referenced(
             return [];
         }
 
-        // place it in the universe, refusing a target living in other scopes
-        if (target.route.field !== undefined) {
+        // place it in the universe, or in the scope of the row's person
+        const scope = target.route.field === undefined ? Scope.universe.id : row["userId"];
+        if (typeof scope !== "string") {
             throw new TypeError(
-                `reference '${name}' of '${object.name}' is invalid: '${target.name}' lives outside the universe`,
+                `reference '${name}' of '${object.name}' is invalid: '${target.name}' lives in the scope of a person the row does not have`,
             );
         }
 
         return [
-            [
-                name,
-                key,
-                id === null ? null : target.reference(Scope.universe.id, schema.string().parse(id)),
-            ],
+            [name, key, id === null ? null : target.reference(scope, schema.string().parse(id))],
         ];
     });
 }

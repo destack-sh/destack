@@ -47,6 +47,8 @@ export const SIGN_IN_PROVIDERS_PATH = "/sign-in/providers";
 export const CODE_PATH = "/email-otp/send-verification-otp";
 /** The path of a sign-in or sign-up by a mailed code, below the issuer's URL. */
 export const CODE_SIGN_IN_PATH = "/sign-in/email-otp";
+/** The path that signs a phone's web view in by its client's token, below the issuer's URL. */
+export const CLIENT_SIGN_IN_PATH = "/sign-in/client";
 /** The path that ends the browser's session, below the issuer's URL. */
 export const SIGN_OUT_PATH = "/sign-out";
 /** The path of a sign-in through a provider, below the issuer's URL. */

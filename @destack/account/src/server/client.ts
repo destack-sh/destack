@@ -235,9 +235,12 @@ async function subscribe(
 async function revoke(
     context: MethodCallOf<typeof client, "revoke">,
 ): Promise<ResultOf<typeof client, "revoke">> {
-    // read the client's standing keys and sessions
+    // withdraw the client first, as a phone's sessions revoke it too
     const { target } = context;
     Revocation.requireUnrevoked(target, "client");
+    const revoked = await context.update({ revokedAt: context.now });
+
+    // read its standing keys and sessions
     const keys = await Key.unrevoked(context, client, target.id);
     const sessions = await context
         .read(session)
@@ -263,7 +266,7 @@ async function revoke(
         await StoreRelationship.delete(context, await publishing(context, target));
     }
 
-    return context.update({ revokedAt: context.now });
+    return revoked;
 }
 
 /** Revoke the computers' clients whose person withdrew their consent. */
