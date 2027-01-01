@@ -241,6 +241,49 @@ test("report a new shape's selection once the owner can read the shape", async (
     });
 });
 
+test("select a new shape while the owner repeats its selection", async () => {
+    // draw a stroke the owner takes a moment to store
+    const reported: (readonly string[])[] = [];
+    const stored = Promise.withResolvers<void>();
+    const [selected, setSelected] = createSignal<readonly string[]>([], { ownedWrite: true });
+    const canvas = createRoot(
+        () =>
+            new CanvasState({
+                shapes: [],
+                name: "Plan",
+                newId: () => "new",
+                onShapesChange: () => new Submission(stored.promise, new Promise(() => {})),
+                get selected() {
+                    return selected();
+                },
+                onShapeSelect: (next) => {
+                    reported.push(next);
+                    setSelected(next);
+                },
+            }),
+    );
+    flush();
+    canvas.use("highlighter");
+    canvas.create(shapeOf("new", null, BOX));
+    flush();
+
+    // select the stroke, then repeat the owner's empty selection
+    canvas.use("select");
+    canvas.select(["new"]);
+    flush();
+    setSelected([]);
+    flush();
+    const repeated = canvas.selection();
+    stored.resolve();
+    await vi.waitFor(() => expect(reported).toEqual([["new"]]));
+    flush();
+
+    expect({ repeated, selection: canvas.selection() }).toEqual({
+        repeated: ["new"],
+        selection: ["new"],
+    });
+});
+
 test("draft a dragged box from its first pixels", () => {
     const { canvas } = canvasOf([]);
     const sides = [2, 9, 40].map((side) => {
