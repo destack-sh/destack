@@ -333,7 +333,7 @@ export const ViewDescription = Object.assign(viewDescription, {
         views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
         pathname: string,
     ): { readonly view: string | undefined; readonly path: string } {
-        // take a view by its name
+        // take the view with the name
         const [, segment = ""] = pathname.split("/");
         const found = Object.hasOwn(views, segment) ? views[segment] : undefined;
         if (found === undefined || found.categories.includes("main")) {
@@ -341,6 +341,24 @@ export const ViewDescription = Object.assign(viewDescription, {
         }
 
         return { view: segment, path: pathname.slice(segment.length + 1) || "/" };
+    },
+
+    /** Find the view of a path, else the main view. */
+    find(
+        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "routes">>>,
+        pathname: string,
+    ): string | undefined {
+        // take the view with the name
+        const read = ViewDescription.read(views, pathname);
+        if (read.view !== undefined) {
+            return read.view;
+        }
+
+        // take the main view if a route matches the path
+        const main = ViewDescription.main(views);
+        const shown = main === undefined ? undefined : views[main];
+
+        return shown !== undefined && ViewDescription.shows(shown, read.path) ? main : undefined;
     },
 
     /** Refuse a main view whose routes collide with views. */

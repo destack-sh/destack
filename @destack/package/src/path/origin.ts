@@ -15,6 +15,8 @@ export const OriginPath = {
     request: "/.destack/request",
     /** Register the browser as the person's client. */
     session: "/.destack/session",
+    /** Describe the pages a person can open offline. */
+    page: "/.destack/page",
     /** Clear what the browser stored at the origin once its person signed out, then return. */
     end: "/.destack/session/end",
     /** Bind the origin's session to the browser's key. */
