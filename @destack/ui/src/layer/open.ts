@@ -378,7 +378,13 @@ export class Dismissal {
         // listen before the page, which may stop the events
         this.stop();
         const { ownerDocument } = content;
-        const listen = (event: PointerEvent | KeyboardEvent) => (this.#last = event);
+        const listen = (event: PointerEvent | KeyboardEvent) => {
+            // remember it, and stop a press on the page below
+            this.#last = event;
+            if (event instanceof PointerEvent && isBlocking(event, content)) {
+                blockClick(content);
+            }
+        };
         ownerDocument.addEventListener("pointerdown", listen, true);
         ownerDocument.addEventListener("keydown", listen, true);
 
@@ -504,6 +510,44 @@ function closeByPress(content: Element): () => void {
         ownerDocument.removeEventListener("pointerup", release, true);
         ownerDocument.removeEventListener("pointercancel", cancel, true);
     };
+}
+
+/** Report whether a press that closes a popover leaves the page below alone. */
+function isBlocking(event: PointerEvent, content: Element): content is HTMLElement {
+    // leave a press inside, and overlays that leave the focus where it is
+    const isAuto = content instanceof HTMLElement && content.popover === "auto";
+    if (!isAuto || !isOutside(event, content)) {
+        return false;
+    }
+
+    // block every press beside a sheet, and a finger's outside the other open popovers
+    const isSheet = content.dataset["sheet"] !== undefined;
+    const isOnPopover =
+        event.target instanceof Element && event.target.closest(":popover-open") !== null;
+
+    return isSheet || (event.pointerType === "touch" && !isOnPopover);
+}
+
+/** Stop the click of the current press once the press closed a popover. */
+function blockClick(content: HTMLElement): void {
+    // stop the click before the page reads it
+    const ending = new AbortController();
+    const options = { capture: true, signal: ending.signal };
+    const { ownerDocument } = content;
+    const stop = () => ending.abort();
+    const click = (event: Event) => {
+        stop();
+        if (!content.matches(":popover-open")) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    };
+    ownerDocument.addEventListener("click", click, options);
+
+    // leave the clicks of a scroll, a later press and a key
+    for (const type of ["pointercancel", "pointerdown", "keydown"]) {
+        ownerDocument.addEventListener(type, stop, options);
+    }
 }
 
 /** Hide a hint by Escape and by each press outside, until stopped. */
