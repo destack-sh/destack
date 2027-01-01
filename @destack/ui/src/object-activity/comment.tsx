@@ -210,6 +210,7 @@ export function ObjectThreadPopover(properties: {
                             thread={thread()}
                             isBlank={properties.isBlank}
                             onBlankChange={properties.onBlankChange}
+                            autofocus
                         />
                     )}
                 </For>
@@ -219,7 +220,7 @@ export function ObjectThreadPopover(properties: {
 }
 
 /** Render a thread's comments and its reply field. */
-function ObjectThread(properties: {
+export function ObjectThread(properties: {
     /** The object the thread is on. */
     readonly object: LookupObject;
     /** The first comment. */
@@ -228,6 +229,8 @@ function ObjectThread(properties: {
     readonly isBlank: boolean;
     /** Follow whether the reply is blank. */
     readonly onBlankChange: (isBlank: boolean) => void;
+    /** Whether the reply field takes the focus. */
+    readonly autofocus?: boolean;
 }): JSX.Element {
     // follow the thread's comments, quoting nothing beside what it is on
     const locale = useLocale();
@@ -281,7 +284,7 @@ function ObjectThread(properties: {
                         draft={draft}
                         onComment={async (body) => await threads.reply(properties.thread, body)}
                         onBlankChange={properties.onBlankChange}
-                        autofocus
+                        autofocus={properties.autofocus === true}
                     />
                 </div>
             </Show>

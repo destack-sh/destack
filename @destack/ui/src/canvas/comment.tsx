@@ -2,6 +2,7 @@ import { argument, t } from "@destack/locale";
 import {
     BATCH_LIMIT,
     comment,
+    type CommentPlace,
     type CommentSelection,
     type ObjectRow,
     type ObjectType,
@@ -35,9 +36,12 @@ import { ActionButton } from "../action/index.ts";
 import { type ActivityCommentRow, showPoint } from "../activity/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
+import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 import {
     type ObjectCommentDraft,
     ObjectCommentPopover,
+    ObjectThread,
     ObjectThreadPopover,
     useCommentable,
 } from "../object-activity/index.ts";
@@ -49,6 +53,7 @@ import {
     type ReactionRow,
 } from "../reaction/index.ts";
 import { type CanvasPoint, commentShapes } from "./action.ts";
+import { CanvasCommentCard, dragFrom } from "./card.tsx";
 import { pixels } from "./pixels.ts";
 import { type CanvasBox, CanvasState, ROW_HEIGHT, ROW_OFFSET, useCanvas } from "./state.ts";
 
@@ -142,12 +147,20 @@ const styles = style.create({
         borderRadius: radius.full,
         backgroundColor: color.popover,
         pointerEvents: "auto",
+        // pull it out by a finger too, which scrolls nothing
+        touchAction: "none",
     },
     // stand with its tail on the point
     bubble: {
         padding: stroke.ring,
         borderEndEndRadius: 0,
         boxShadow: shadow.raised,
+    },
+    fold: {
+        position: "absolute",
+        insetBlockStart: `calc(-1 * ${space[3]})`,
+        insetInlineEnd: `calc(-1 * ${space[3]})`,
+        borderRadius: radius.full,
     },
     // stand as high as a reaction
     count: {
@@ -337,6 +350,24 @@ interface CanvasRow {
     readonly isPointed: boolean;
 }
 
+/** A thread pulled out into a card. */
+interface CanvasCard {
+    /** The first comment. */
+    readonly thread: ActivityCommentRow;
+    /** Where the card stands. */
+    readonly place: CommentPlace;
+    /** What the thread is about. */
+    readonly mark: CanvasMark;
+}
+
+/** A card on its way to another place. */
+interface CanvasDrag {
+    /** The thread's identifier. */
+    readonly id: string;
+    /** Where the card stands now. */
+    readonly place: CommentPlace;
+}
+
 /** Read the empty box at a point. */
 function boxAt({ x, y }: CanvasPoint): CanvasBox {
     return { x, y, width: 0, height: 0 };
@@ -442,6 +473,23 @@ function isSameRows(one: readonly CanvasRow[], other: readonly CanvasRow[]): boo
     );
 }
 
+/** Report whether two lists of cards show the same at the same places. */
+function isSameCards(one: readonly CanvasCard[], other: readonly CanvasCard[]): boolean {
+    return (
+        one.length === other.length &&
+        one.every((card, index) => {
+            const { thread, place, mark } = nth(other, index);
+
+            return (
+                card.thread === thread &&
+                card.place.x === place.x &&
+                card.place.y === place.y &&
+                isSameMark(card.mark, mark)
+            );
+        })
+    );
+}
+
 /** Report whether two rows cover each other. */
 function isCovering(one: CanvasBox, other: CanvasBox): boolean {
     return (
@@ -485,6 +533,7 @@ function CanvasMarks(properties: {
 }): JSX.Element {
     // follow the open threads
     const canvas = useCanvas();
+    const actions = useActions();
     const locale = useLocale();
     const selection = useSelection();
     const comments = useThreads(() => properties.object);
@@ -541,13 +590,92 @@ function CanvasMarks(properties: {
         { equals: isSameMarks },
     );
 
+    // show a thread with a place as a card, also while a person drags one there
+    //  until the thread has the place
+    const [dragged, setDragged] = createSignal<CanvasDrag | undefined>(
+        () => {
+            void comments();
+
+            return undefined;
+        },
+        { ownedWrite: true },
+    );
+    const placeAt = (thread: ActivityCommentRow): CommentPlace | null => {
+        const drag = dragged();
+
+        return drag?.id === thread.id ? drag.place : thread.place;
+    };
+    const cards = createMemo(
+        (): readonly CanvasCard[] =>
+            marks().flatMap((mark) =>
+                mark.threads.flatMap((thread) => {
+                    const place = placeAt(thread);
+
+                    return place === null ? [] : [{ thread, place, mark }];
+                }),
+            ),
+        { equals: isSameCards },
+    );
+    const move = (thread: ActivityCommentRow, place: CommentPlace | null): void => {
+        // show a card that fails to move where the thread has it
+        const moving = actions.run(comment.action("move"), null, {
+            id: comment.reference(thread.scope, thread.id),
+            place,
+        });
+        void moving.catch((error: unknown) => {
+            setDragged(undefined);
+            actions.fail(
+                {
+                    key: "comment-move",
+                    message: (which) => comment.message("move", which, comment.amount(1)),
+                },
+                error,
+            );
+        });
+    };
+    const drag = (
+        event: PointerEvent & { readonly currentTarget: HTMLElement },
+        thread: ActivityCommentRow,
+        from: CommentPlace,
+    ): void => {
+        // leave the card where it is to a person who may not comment
+        if (!properties.isCommentable) {
+            return;
+        }
+        const placeOfDrag = (by: CanvasPoint): CommentPlace => ({
+            x: Math.round(from.x + by.x / zoom()),
+            y: Math.round(from.y + by.y / zoom()),
+        });
+        dragFrom(
+            event,
+            (by) => void setDragged({ id: thread.id, place: placeOfDrag(by) }),
+            (by) => {
+                // leave the card where it was without a drop
+                if (by === null) {
+                    setDragged(undefined);
+                }
+                // show it where it dropped
+                else {
+                    setDragged({ id: thread.id, place: placeOfDrag(by) });
+                    move(thread, placeOfDrag(by));
+                }
+            },
+        );
+    };
+
     // place the rows, that of the selection first
     const zoom = useZoom();
     const isChosen = (mark: CanvasMark) => mark.key === keyOf(chosen());
     const layout = createMemo(
         (): readonly CanvasRow[] => {
             // give each row its full width, the selection's with its buttons
-            const full = marks().map((mark): CanvasRow => {
+            const bubbles = marks().flatMap((mark) => {
+                const threads = mark.threads.filter((thread) => placeAt(thread) === null);
+                const isEmpty = threads.length === 0 && mark.reactions.length === 0;
+
+                return isEmpty && !isChosen(mark) ? [] : [{ ...mark, threads }];
+            });
+            const full = bubbles.map((mark): CanvasRow => {
                 const at = placeOf(canvas, mark, zoom());
                 const width = at.width + (isChosen(mark) ? BUTTONS_WIDTH : 0);
 
@@ -636,9 +764,13 @@ function CanvasMarks(properties: {
         return isOpen || !isBlank() ? id : undefined;
     });
     const shown = createMemo((before: ActivityCommentRow | undefined) => {
+        // leave a thread that shows as a card to the card
         const id = opened();
+        const thread = comments().find((row) => row.id === id);
 
-        return id === undefined ? undefined : (comments().find((row) => row.id === id) ?? before);
+        return id === undefined || (thread !== undefined && placeAt(thread) !== null)
+            ? undefined
+            : (thread ?? before);
     });
     const open = (row: ActivityCommentRow) => {
         // stay at the thread the person writes a reply to
@@ -653,6 +785,12 @@ function CanvasMarks(properties: {
         // show the thread beside them
         setOpened(row.id);
     };
+
+    // name a thread by its first words
+    const labelOf = (thread: ActivityCommentRow) =>
+        locale().render(t.context("label")`Comment: ${argument("text")}`, {
+            text: TextSpan.plain(TextSpan.start(thread.body) ?? []),
+        });
 
     return (
         <>
@@ -706,15 +844,17 @@ function CanvasMarks(properties: {
                                             {...transitions.attributes(thread().id)}
                                             type="button"
                                             data-slot="canvas-comment"
-                                            aria-label={locale().render(
-                                                t.context("label")`Comment: ${argument("text")}`,
-                                                {
-                                                    text: TextSpan.plain(
-                                                        TextSpan.start(thread().body) ?? [],
-                                                    ),
-                                                },
-                                            )}
+                                            aria-label={labelOf(thread())}
                                             onClick={() => open(thread())}
+                                            onPointerDown={(event) => {
+                                                // pull the card out from under the pointer
+                                                const box = markedBox(canvas, mark());
+                                                const { x, y } = row().at;
+                                                drag(event, thread(), {
+                                                    x: x / zoom() - box.x,
+                                                    y: y / zoom() - box.y,
+                                                });
+                                            }}
                                             {...style.attrs(
                                                 styles.mark,
                                                 mark().shapes.length === 0 && styles.bubble,
@@ -784,6 +924,40 @@ function CanvasMarks(properties: {
                 }}
             </For>
 
+            {/* Cards pulled out, each with an arrow to what it is about */}
+            <For each={cards()} keyed={({ thread }) => thread.id}>
+                {(card) => {
+                    const about = () => markedBox(canvas, card().mark);
+
+                    return (
+                        <CanvasCommentCard
+                            about={{
+                                x: about().x * zoom(),
+                                y: about().y * zoom(),
+                                width: about().width * zoom(),
+                                height: about().height * zoom(),
+                            }}
+                            at={{
+                                x: (about().x + card().place.x) * zoom(),
+                                y: (about().y + card().place.y) * zoom(),
+                            }}
+                            label={labelOf(card().thread)}
+                            onPointerDown={(event) => drag(event, card().thread, card().place)}
+                        >
+                            <ThreadCard
+                                object={properties.object}
+                                thread={card().thread}
+                                onFold={
+                                    properties.isCommentable
+                                        ? () => move(card().thread, null)
+                                        : undefined
+                                }
+                            />
+                        </CanvasCommentCard>
+                    );
+                }}
+            </For>
+
             {/* Open thread */}
             <CanvasPlace selection={shown()?.selection ?? null}>
                 {(place) => (
@@ -797,6 +971,46 @@ function CanvasMarks(properties: {
                     />
                 )}
             </CanvasPlace>
+        </>
+    );
+}
+
+/** Render a thread as a card does, and the button that folds the card. */
+function ThreadCard(properties: {
+    /** The object the thread is on. */
+    readonly object: LookupObject;
+    /** The first comment. */
+    readonly thread: ActivityCommentRow;
+    /** Fold the card into a bubble, absent for a person who may not. */
+    readonly onFold: (() => void) | undefined;
+}): JSX.Element {
+    const locale = useLocale();
+    const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
+
+    return (
+        <>
+            <ObjectThread
+                object={properties.object}
+                thread={properties.thread}
+                isBlank={isBlank()}
+                onBlankChange={(next) => void setBlank(next)}
+            />
+
+            {/* Fold, on the corner of the card */}
+            <Show when={properties.onFold}>
+                {(fold) => (
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        isIconOnly
+                        aria-label={locale().render(t.context("action")`Fold`)}
+                        onClick={() => fold()()}
+                        xstyle={styles.fold}
+                    >
+                        <Icon icon="minimize-2" />
+                    </Button>
+                )}
+            </Show>
         </>
     );
 }

@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import {
     comment,
+    type CommentPlace,
     type CommentSelection,
     defineAction,
     type Field,
@@ -183,6 +184,8 @@ export interface ActivityCommentRow {
     readonly body: readonly TextSpan[];
     /** The text, objects or point it comments on, null for a comment on the whole object. */
     readonly selection: CommentSelection | null;
+    /** Where its thread's card stands on the object, null while folded. */
+    readonly place: CommentPlace | null;
     /** The thread's first comment, null for a first comment itself. */
     readonly thread: ObjectReference | null;
     /** When its thread was resolved, null while open. */

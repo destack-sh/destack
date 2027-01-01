@@ -465,6 +465,74 @@ export const canvasCommentPoints = defineScenario({
     ],
 });
 
+/** The card of the thread on the desk. */
+const CARD = { role: "group", name: "Comment: Bigger?" };
+
+/** Pull a bubble out into a card, move the card, and fold it again. */
+export const canvasCommentCard = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentCard",
+    parameters: {},
+    render: () => <FirstSketch isAlone />,
+    when: [
+        { call: "sketch.create", as: "owner", input: { title: "Booth" }, bind: "booth" },
+        {
+            call: "box.create",
+            as: "owner",
+            input: { sketch: "$booth.reference", title: "Desk", x: 240 },
+            bind: "desk",
+        },
+        {
+            call: "comment.create",
+            as: "owner",
+            input: {
+                parent: "$booth.reference",
+                body: [{ text: "Bigger?" }],
+                selection: { kind: "objects", objects: ["$desk.reference"] },
+            },
+            then: [{ count: { role: "button", name: "Comment: Bigger?" }, is: 1 }],
+        },
+
+        // pull it out
+        { pointerMove: { role: "button", name: "Comment: Bigger?" } },
+        { pointerDown: {} },
+        { pointerMove: { css: "[data-slot=canvas-viewport]" }, position: { x: 860, y: 240 } },
+        {
+            pointerUp: {},
+            then: [
+                { count: CARD, is: 1 },
+                { count: { css: "[data-slot=canvas-comment-card-arrow]" }, is: 1 },
+                { count: { role: "button", name: "Comment: Bigger?" }, is: 0 },
+                { count: THREAD, is: 0 },
+            ],
+        },
+
+        // reply on the card, which opens no thread beside it
+        {
+            fill: { role: "textbox", name: "Reply", within: CARD },
+            value: "Twice as wide",
+            then: [{ count: THREAD, is: 0 }],
+        },
+        {
+            press: "Enter",
+            then: [{ count: { text: "Twice as wide", within: CARD }, is: 1 }],
+        },
+
+        // fold it
+        {
+            click: { role: "button", name: "Fold", within: CARD },
+            then: [
+                { count: CARD, is: 0 },
+                { count: { role: "button", name: "Comment: Bigger?" }, is: 1 },
+            ],
+        },
+
+        // take the fold back
+        { press: "ControlOrMeta+z", then: [{ count: CARD, is: 1 }] },
+    ],
+});
+
 /** Count the marks past the third once zoomed out, then zoom to every one. */
 export const canvasCommentCount = defineScenario({
     of: sketches,
