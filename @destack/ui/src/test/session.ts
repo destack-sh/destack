@@ -5,6 +5,7 @@ import {
     field,
     type FindResult,
     Layout,
+    link,
     type ObjectType,
     presentable,
     timed,
@@ -60,6 +61,7 @@ export const session = defineObject(
                 .optional()
                 .hidden(),
         },
+        attachments: [link.attach({ by: "write" })],
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
