@@ -23,7 +23,7 @@ import {
 import { IconSpriteContext } from "@destack/view/declare";
 import { isMotionReduced } from "@destack/view/motion";
 import { tile } from "../icon/tile.stylex.ts";
-import { brightFill, TILE_INK } from "../icon/tile.tsx";
+import { TILE_INK } from "../icon/tile.tsx";
 
 /** An emblem under the pointer, or on a link or a button under it. */
 const HOVERED = ":is(:is(a, button, [data-alone]):hover *)";
@@ -83,7 +83,7 @@ const styles = style.create({
         overflow: "visible",
     },
     ground: (fill: string) => ({ backgroundColor: fill }),
-    hue: (seed: string) => ({ [tile.hue]: seed }),
+    hue: (solid: string, seed: string) => ({ [tile.ground]: solid, [tile.hue]: seed }),
     // float off the shadow under the pointer, and go back down under a press
     object: (float: string) => ({
         transform: {
@@ -115,9 +115,6 @@ export interface EmblemStyle extends EmblemLook {
     readonly pixel: string;
 }
 
-/** The tile in the emblem's hue, a little lighter than its parts. */
-const BRIGHT = brightFill(tile.hue);
-
 /** The colors of an object in ink on paper. */
 const INK: EmblemColors = {
     hue: tile.hue,
@@ -140,11 +137,11 @@ export const EMBLEM_LOOKS = {
         reach: 0,
         lean: 0,
         isDetailed: false,
-        ground: BRIGHT,
+        ground: tile.ground,
         pixel: TILE_INK,
     },
     /** The full drawing on its tile, from 64 pixels. */
-    bold: { ...BOLD, colors: INK, ground: BRIGHT, pixel: brand.space },
+    bold: { ...BOLD, colors: INK, ground: tile.ground, pixel: brand.space },
     /** The full drawing lit by its hue on deep space, from 64 pixels. */
     night: {
         ...BOLD,
@@ -282,7 +279,8 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
                 styles.emblem,
                 styles.ground(look().ground),
                 properties.look === "bare" && styles.bare,
-                properties.color !== undefined && styles.hue(swatches[properties.color].seed),
+                properties.color !== undefined &&
+                    styles.hue(swatches[properties.color].solid, swatches[properties.color].seed),
                 properties.xstyle,
             )}
         >
