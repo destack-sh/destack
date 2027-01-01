@@ -11,7 +11,7 @@
         "./destack.json": "./destack.json"
     },
     "scripts": {
-        "refresh": "bun run scripts/refresh.ts"
+        "refresh": "bun run src/vendor/refresh.ts"
     },
     "dependencies": {
         "@destack/account": "workspace:*",

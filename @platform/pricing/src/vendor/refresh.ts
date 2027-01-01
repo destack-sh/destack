@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { Network } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
 import { Cost } from "@destack/finance/declare";
-import { CLOUDFLARE_SKUS } from "../src/vendor/cloudflare.ts";
+import { CLOUDFLARE_SKUS } from "./cloudflare.ts";
 
 /** The US cents in a dollar. */
 const CENTS = 100n;
@@ -90,7 +90,7 @@ const read = await Promise.all(
 
 // rewrite each amount and the day the prices were read
 /** The Cloudflare module the refresh rewrites. */
-const file = fileURLToPath(new URL("../src/vendor/cloudflare.ts", import.meta.url));
+const file = fileURLToPath(new URL("./cloudflare.ts", import.meta.url));
 /** The module's text, each amount rewritten in turn. */
 let module = await environment.files.readTextFile(file);
 for (const { sku, cents } of read) {

@@ -721,7 +721,7 @@
                 "@platform/brand/generate.ts",
                 "@destack/view/src/bun/preload.ts",
                 "@platform/distribution/src/key/tests/bitwarden.ts",
-                "@platform/pricing/scripts/refresh.ts",
+                "@platform/pricing/src/vendor/refresh.ts",
                 "@platform/site/build/main.ts",
                 "@platform/universe/src/main.ts"
             ],
