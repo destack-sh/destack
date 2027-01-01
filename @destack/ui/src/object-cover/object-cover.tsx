@@ -1,5 +1,6 @@
 import { Presentation, type TimedOccurrence, ValueType } from "@destack/object";
 import { TimeScale } from "@destack/schema";
+import { transition } from "@destack/theme/motion";
 import * as style from "@destack/style";
 import { Hue, type SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
@@ -386,7 +387,7 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                 </Match>
                 <Match when={isState() && state()}>
                     {(name) => (
-                        <span {...style.attrs(text.sm, styles.state)}>
+                        <span {...style.attrs(text.sm, transition.arrival, styles.state)}>
                             <ObjectCoverValue object={properties.object} name={name()} />
                         </span>
                     )}
@@ -402,7 +403,12 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
         <Show when={isTold()} fallback={mark()}>
             <span data-slot="object-cover" aria-hidden="true" {...style.attrs(styles.cover)}>
                 <span
-                    {...style.attrs(text.sm, styles.sheet, event() !== undefined && styles.whole)}
+                    {...style.attrs(
+                        text.sm,
+                        transition.arrival,
+                        styles.sheet,
+                        event() !== undefined && styles.whole,
+                    )}
                 >
                     {/* State, date and person */}
                     <Show when={isHeaded()}>

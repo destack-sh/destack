@@ -1,6 +1,7 @@
 import { ObjectAppearance, type TimedOccurrence } from "@destack/object";
 import { argument, t } from "@destack/locale";
 import { type PlainDate, present, TimeZone } from "@destack/schema";
+import { transition } from "@destack/theme/motion";
 import * as style from "@destack/style";
 import type { SwatchName } from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
@@ -55,7 +56,6 @@ import { inset } from "../position/inset.stylex.ts";
 import { PopoverContext, PopoverTitle } from "../popover/index.ts";
 import { ObjectFieldIcon, ObjectFieldTone, ObjectFieldValue } from "../value-field/index.ts";
 import { MOMENT, RelativeTime } from "../relative-time/index.ts";
-import { Skeleton } from "../skeleton/index.ts";
 import { VisuallyHidden } from "../visually-hidden/index.ts";
 import { cardMarker } from "./card.stylex.ts";
 
@@ -343,7 +343,10 @@ export function ObjectCard(properties: ObjectCardProperties): JSX.Element {
                             isEditable,
                         }}
                     >
-                        <div data-slot="object-card" {...style.attrs(styles.card, cardMarker)}>
+                        <div
+                            data-slot="object-card"
+                            {...style.attrs(styles.card, transition.arrival, cardMarker)}
+                        >
                             {properties.children}
                         </div>
                     </ObjectCardContext>
@@ -401,10 +404,23 @@ export function ObjectCardLink(properties: ObjectCardLinkProperties): JSX.Elemen
             {...navigation.link(properties.reference)}
             aria-label={appearance()?.title}
         >
-            <AsyncBoundary fallback={<Skeleton xstyle={styles.waiting} />}>
+            <AsyncBoundary fallback={<div {...style.attrs(styles.waiting)} />}>
                 <ObjectCard reference={properties.reference}>{properties.children}</ObjectCard>
             </AsyncBoundary>
         </a>
+    );
+}
+
+/** Render the empty surface of a card, where the objects to show are still unknown. */
+export function ObjectCardSkeleton(): JSX.Element {
+    return (
+        <div
+            data-slot="object-card-skeleton"
+            aria-hidden="true"
+            {...style.attrs(surface.card, styles.link, styles.framed)}
+        >
+            <div {...style.attrs(styles.waiting)} />
+        </div>
     );
 }
 
