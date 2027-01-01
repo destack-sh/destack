@@ -236,12 +236,14 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     );
 }
 
-/** Render an object chip's icon as its type presents it, nothing without one. */
+/** Render an object chip's portrait or icon as its type presents it, nothing without either. */
 export function ObjectChipIcon(): JSX.Element {
     const chip = useObjectChip();
+    const isShown = () =>
+        chip.appearance().icon !== undefined || chip.appearance().isPortrait === true;
 
     return (
-        <Show when={chip.appearance().icon !== undefined}>
+        <Show when={isShown()}>
             <span data-slot="object-chip-icon" {...style.attrs(styles.icon)}>
                 <ObjectIcon reference={chip.reference} appearance={chip.appearance()} />
             </span>
