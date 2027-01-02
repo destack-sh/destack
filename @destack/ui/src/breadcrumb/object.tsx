@@ -466,6 +466,7 @@ function ObjectTrailBack<State extends schema.Object>(
             : (properties.view.listing(object.type) ?? properties.view.start());
     };
     const back = () => {
+        // return to the nearest one
         const opened = list();
         const above = to();
         const route = listing();

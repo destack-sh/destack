@@ -127,7 +127,7 @@ export function ConnectionDialogAccounts(): JSX.Element {
     const [isAsked, setAsked] = createSignal(untrack(() => isBack));
     const ask = (bridge: PackageId) => {
         setAsked(true);
-        void request.signIn(bridge, definition.reference);
+        request.signIn(bridge, definition.reference).catch(reportError);
     };
     const start = (bridges: readonly BridgePackage[]) => {
         // leave a person who signed in, or who can follow something here
@@ -331,7 +331,9 @@ function ConnectionBridges(properties: {
                                 // add a public bridge, sign in to another
                                 const connect = () => {
                                     if (row().bridge.isPublic) {
-                                        void properties.request.add(id(), definition.reference);
+                                        properties.request
+                                            .add(id(), definition.reference)
+                                            .catch(reportError);
                                     } else {
                                         properties.onSignIn(id());
                                     }
@@ -514,8 +516,8 @@ function ConnectionDialogAccount(properties: {
         // tick the only one of an account, and follow it right after the sign-in
         const [only, ...others] = found;
         if (only !== undefined && others.length === 0) {
-            const sources = await client.source.findMany(FOLLOWING);
-            const isNew = !isAmong(definition, only, sources);
+            const followed = await client.source.findMany(FOLLOWING);
+            const isNew = !isAmong(definition, only, followed);
             choose(only, isNew);
             if (isNew && untrack(() => properties.isOnly)) {
                 await add(only);
