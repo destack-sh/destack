@@ -1,4 +1,4 @@
-import type { Environment } from "@destack/environment";
+import { type Environment, Once } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import type { Workload } from "@destack/object/workload";
 import { Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
@@ -28,8 +28,8 @@ export class ViewServer {
     readonly render: Extract<ViewRender, { readonly mode: "static" }>;
     /** The server's environment, which each render gives its request's URL. */
     readonly environment: Environment;
-    /** The view's pages module once loaded. */
-    #pages: Promise<Site> | undefined;
+    /** The view's pages module, loaded once. */
+    readonly #pages = new Once<Site>();
 
     /** Serve a static view, refusing an app. */
     constructor(view: View, declared: PageDeclarations, environment: Environment) {
@@ -308,9 +308,7 @@ export class ViewServer {
 
     /** Load the view's pages module once. */
     #loadPages(): Promise<Site> {
-        this.#pages ??= this.render.pages();
-
-        return this.#pages;
+        return this.#pages.get(() => this.render.pages());
     }
 
     /** The failure of a render that passes RENDER_DEADLINE. */
