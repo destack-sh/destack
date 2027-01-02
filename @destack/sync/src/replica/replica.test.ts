@@ -722,7 +722,13 @@ test("reshape past deletes", async () => {
         const synced = Promise.withResolvers<void>();
         const following = replica.follow(
             local,
-            (from, signal) => feed.subscribe(replica.queries, from.after, signal, { isMoved }),
+            (from, signal) =>
+                feed.subscribe(
+                    replica.queries,
+                    from.after,
+                    signal,
+                    isMoved ? { previous: null } : {},
+                ),
             controller.signal,
             {
                 isHome: () => false,
@@ -772,7 +778,13 @@ test("store the rows of closed queries", async () => {
         const parameters = { tables: tables.map((each) => each[TABLE].sqlName) };
         const following = replica.follow(
             local,
-            (from, signal) => feed.subscribe(replica.queries, from.after, signal, { isMoved }),
+            (from, signal) =>
+                feed.subscribe(
+                    replica.queries,
+                    from.after,
+                    signal,
+                    isMoved ? { previous: null } : {},
+                ),
             controller.signal,
             {
                 subscription: {

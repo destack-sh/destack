@@ -1476,8 +1476,8 @@ export class Feed implements RunCache {
 export interface FeedOptions {
     /** The audience the rows are decided for, everyone by default. */
     readonly audience?: Audience;
-    /** Whether the subscriber's replica reflects other queries, which a snapshot replaces. */
-    readonly isMoved?: boolean;
+    /** The queries of the subscriber's replica, `null` when unknown. */
+    readonly previous?: Readonly<Record<string, Query>> | null;
     /** The interval pages at the head merge within, in milliseconds. */
     readonly every?: number;
     /** The signal ending the stream after its next completed page. */

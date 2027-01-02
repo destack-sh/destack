@@ -1341,6 +1341,362 @@ test("reopen on moved queries with a snapshot", async () => {
     });
 });
 
+test("hydrate only added queries", async () => {
+    // count the audience's decisions
+    let decisions = 0;
+    const counting: Audience = {
+        ...EVERYONE,
+        candidates: async (_table, extent) => (extent === "all" ? sql`false` : "all"),
+        visible: async (_table, rows) => {
+            decisions += rows.length;
+
+            return new Set(rows.keys());
+        },
+    };
+
+    // follow the first query
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([
+            { ...first, id: "a", title: "Done" },
+            { ...first, id: "b", title: "Open" },
+            { ...first, id: "c", title: "Open" },
+            { ...first, id: "d", title: "Done" },
+        ]),
+    );
+    const signal = AbortSignal.timeout(5000);
+    const base = { first: FIRST_TWO };
+    const held = await take(
+        feed.subscribe(base, undefined, signal, { audience: counting }),
+        isComplete,
+    );
+    const after = nth(held, -1).position;
+
+    // reopen with the same queries
+    decisions = 0;
+    let spans = simulation.telemetry.spans.length;
+    let logs = simulation.telemetry.logs.length;
+    const same = await Array.fromAsync(
+        feed.subscribe(base, after, signal, {
+            audience: counting,
+            previous: base,
+            drain: AbortSignal.abort(),
+        }),
+    );
+    const sameOpened = simulation.telemetry.logs
+        .slice(logs)
+        .find((record) => record.attributes["destack.stream.opening"] !== undefined);
+    expect({
+        opening: sameOpened?.attributes["destack.stream.opening"],
+        hydratedLog: sameOpened?.attributes["destack.stream.hydrated"],
+        hydrates: simulation.telemetry.spans
+            .slice(spans)
+            .filter((span) => span.name === "destack.dataflow.hydrate").length,
+        decisions,
+        resets: same.map((page) => page.reset),
+        rows: replayed([...held, ...same]),
+    }).toEqual({
+        opening: "resume",
+        hydratedLog: 0,
+        hydrates: 0,
+        decisions: 0,
+        resets: [false],
+        rows: ["a", "d"],
+    });
+
+    // reopen with an added query
+    const extendedQueries = { first: FIRST_TWO, open: titled("Open") };
+    spans = simulation.telemetry.spans.length;
+    logs = simulation.telemetry.logs.length;
+    const extended = await Array.fromAsync(
+        feed.subscribe(extendedQueries, after, signal, {
+            audience: counting,
+            previous: base,
+            drain: AbortSignal.abort(),
+        }),
+    );
+    const extendedOpened = simulation.telemetry.logs
+        .slice(logs)
+        .find((record) => record.attributes["destack.stream.opening"] !== undefined);
+    const extendedHydrates = simulation.telemetry.spans
+        .slice(spans)
+        .filter((span) => span.name === "destack.dataflow.hydrate").length;
+    const freshExtended = await take(
+        feed.subscribe(extendedQueries, undefined, signal),
+        isComplete,
+    );
+    expect({
+        opening: extendedOpened?.attributes["destack.stream.opening"],
+        hydratedLog: extendedOpened?.attributes["destack.stream.hydrated"],
+        hydrates: extendedHydrates,
+        resets: extended.map((page) => page.reset),
+        rows: replayed([...held, ...extended]),
+    }).toEqual({
+        opening: "extend",
+        hydratedLog: 1,
+        hydrates: 1,
+        resets: [false],
+        rows: replayed(freshExtended),
+    });
+
+    // add a query to an open stream
+    let stream: Stream | undefined;
+    const resumed = feed.subscribe(base, after, signal, {
+        audience: counting,
+        opened: (opened) => {
+            stream = opened;
+        },
+    });
+    const firstPage = await simulation.wait(until(resumed, isComplete));
+    spans = simulation.telemetry.spans.length;
+    logs = simulation.telemetry.logs.length;
+    present(stream, "opened stream").reshape(extendedQueries);
+    const reshapedPages = await simulation.wait(until(resumed, isComplete));
+    await resumed.return(undefined);
+    const reshapedLog = simulation.telemetry.logs
+        .slice(logs)
+        .find((record) => record.eventName === "destack.stream.reshaped");
+    expect({
+        hydratedLog: reshapedLog?.attributes["destack.stream.hydrated"],
+        hydrates: simulation.telemetry.spans
+            .slice(spans)
+            .filter((span) => span.name === "destack.dataflow.hydrate").length,
+        rows: replayed([...held, ...firstPage, ...reshapedPages]),
+    }).toEqual({
+        hydratedLog: 1,
+        hydrates: 1,
+        rows: replayed(freshExtended),
+    });
+
+    // reopen with a changed query
+    const changedQueries = { first: titled("Done") };
+    logs = simulation.telemetry.logs.length;
+    const changed = await Array.fromAsync(
+        feed.subscribe(changedQueries, after, signal, {
+            previous: base,
+            drain: AbortSignal.abort(),
+        }),
+    );
+    const changedOpened = simulation.telemetry.logs
+        .slice(logs)
+        .find((record) => record.attributes["destack.stream.opening"] !== undefined);
+    expect({
+        opening: changedOpened?.attributes["destack.stream.opening"],
+        hydratedLog: changedOpened?.attributes["destack.stream.hydrated"],
+        rows: replayed([...held, ...changed]),
+    }).toEqual({
+        opening: "reshape",
+        hydratedLog: 1,
+        rows: ["a", "d"],
+    });
+});
+
+test("match a snapshot after random moves", async () => {
+    // list overlapping queries
+    const pool: readonly (readonly [string, Query])[] = [
+        ["first", FIRST_TWO],
+        ["open", titled("Open")],
+        ["done", titled("Done")],
+        ["extra", { table: note, scopes: ["inbox"], where: { id: { in: ["b", "d", "f"] } } }],
+    ];
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const titles = ["Open", "Done", "Draft"];
+    const modes = ["all", "Open", "Done"] as const;
+    const openings = { resume: 0, extend: 0, reshape: 0 };
+
+    // run 40 seeds on one database
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    let allowed: "all" | "Open" | "Done" = "all";
+    const audience: Audience = {
+        ...EVERYONE,
+        digest: async () => allowed,
+        candidates: async (_table, extent) => (extent === "all" ? sql`false` : "all"),
+        visible: async (_table, rows) => {
+            const kept = new Set<number>();
+            for (const [index, row] of rows.entries()) {
+                if (allowed === "all" || row["title"] === allowed) {
+                    kept.add(index);
+                }
+            }
+
+            return kept;
+        },
+    };
+    const signal = AbortSignal.timeout(10_000);
+    for (let seed = 1; seed <= 40; seed += 1) {
+        allowed = "all";
+        let state = seed * 2654435761;
+        const nextInt = (bound: number): number => {
+            state = (state * 1_664_525 + 1_013_904_223) >>> 0;
+
+            return state % bound;
+        };
+        const applyWrite = async () => {
+            const target = nth(ids, nextInt(ids.length));
+            const title = nth(titles, nextInt(titles.length));
+            const existing = await database
+                .select({ id: note.id })
+                .from(note)
+                .where(eq(note.id, target));
+            if (existing.length === 0) {
+                await commit(database, (transaction) =>
+                    transaction.insert(note).values({ ...first, id: target, title }),
+                );
+            } else if (nextInt(3) === 0) {
+                await commit(database, (transaction) =>
+                    transaction.delete(note).where(eq(note.id, target)),
+                );
+            } else {
+                await commit(database, (transaction) =>
+                    transaction.update(note).set({ title }).where(eq(note.id, target)),
+                );
+            }
+        };
+        const pickQueries = (
+            current: Readonly<Record<string, Query>>,
+        ): Readonly<Record<string, Query>> => {
+            const mode = nextInt(5);
+            // keep the queries
+            if (mode === 0) {
+                return { ...current };
+            }
+            // add a query
+            else if (mode === 1 || mode === 2) {
+                const missing = pool.filter(([name]) => !Object.hasOwn(current, name));
+                if (missing.length === 0) {
+                    return { ...current };
+                }
+                const [name, query] = nth(missing, nextInt(missing.length));
+
+                return { ...current, [name]: query };
+            }
+            // change a query
+            else if (mode === 3 && Object.hasOwn(current, "first")) {
+                return {
+                    ...current,
+                    first: current["first"] === FIRST_TWO ? titled("Done") : FIRST_TWO,
+                };
+            }
+            // pick random queries
+            else {
+                const picked = pool.filter(() => nextInt(2) === 1);
+                const chosen = picked.length > 0 ? picked : [nth(pool, nextInt(pool.length))];
+
+                return Object.fromEntries(chosen);
+            }
+        };
+
+        // reset the rows and take a snapshot
+        await commit(database, async (transaction) => {
+            await transaction.delete(note);
+            await transaction.insert(note).values([
+                { ...first, id: "a", title: "Done" },
+                { ...first, id: "b", title: "Open" },
+                { ...first, id: "c", title: "Open" },
+                { ...first, id: "d", title: "Done" },
+            ]);
+        });
+        let current: Readonly<Record<string, Query>> = { first: FIRST_TWO };
+        const history: Page[] = await take(
+            feed.subscribe(current, undefined, signal, { audience }),
+            isComplete,
+        );
+        let position = nth(history, -1).position;
+        let lastAccess: "all" | "Open" | "Done" = allowed;
+
+        // take 10 steps
+        for (let step = 0; step < 10; step += 1) {
+            await applyWrite();
+            if (nextInt(5) === 0) {
+                allowed = nth(modes, nextInt(modes.length));
+            }
+            const nextQueries = pickQueries(current);
+            const isSameAccess = allowed === lastAccess;
+            const logStart = simulation.telemetry.logs.length;
+
+            // reopen, and write on odd steps
+            if (!isSameAccess || step % 3 !== 2) {
+                const keepOpen = isSameAccess && step % 3 === 1;
+                if (keepOpen) {
+                    const live = feed.subscribe(nextQueries, position, signal, {
+                        audience,
+                        previous: current,
+                    });
+                    const opened = await simulation.wait(until(live, isComplete));
+                    history.push(...opened);
+                    await applyWrite();
+                    const head = await database.log.position();
+                    const followed = await simulation.wait(
+                        until(
+                            live,
+                            (page) => isComplete(page) && page.position.sequence >= head.sequence,
+                        ),
+                    );
+                    await live.return(undefined);
+                    history.push(...followed);
+                    position = nth(history, -1).position;
+                } else {
+                    const pages = await Array.fromAsync(
+                        feed.subscribe(nextQueries, isSameAccess ? position : undefined, signal, {
+                            audience,
+                            ...(isSameAccess ? { previous: current } : {}),
+                            drain: AbortSignal.abort(),
+                        }),
+                    );
+                    history.push(...pages);
+                    position = nth(history, -1).position;
+                }
+            }
+            // resume and reshape in place
+            else {
+                let stream: Stream | undefined;
+                const live = feed.subscribe(current, position, signal, {
+                    audience,
+                    opened: (opened) => {
+                        stream = opened;
+                    },
+                });
+                const resumed = await simulation.wait(until(live, isComplete));
+                present(stream, "opened stream").reshape(nextQueries);
+                const reshaped = await simulation.wait(until(live, isComplete));
+                await live.return(undefined);
+                history.push(...resumed, ...reshaped);
+                position = nth(history, -1).position;
+            }
+
+            // record the opening
+            for (const record of simulation.telemetry.logs.slice(logStart)) {
+                const kind = record.attributes["destack.stream.opening"];
+                if (kind === "resume" || kind === "extend" || kind === "reshape") {
+                    openings[kind] += 1;
+                }
+            }
+
+            // compare with a fresh snapshot
+            current = nextQueries;
+            lastAccess = allowed;
+            const fresh = await take(
+                feed.subscribe(current, undefined, signal, { audience }),
+                isComplete,
+            );
+            expect({ seed, step, rows: replayed(history) }).toEqual({
+                seed,
+                step,
+                rows: replayed(fresh),
+            });
+        }
+    }
+
+    // expect every kind of opening
+    expect(openings.extend).toBeGreaterThan(0);
+    expect(openings.resume).toBeGreaterThan(0);
+    expect(openings.reshape).toBeGreaterThan(0);
+});
+
 test("resume includes with their changes", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -1503,7 +1859,7 @@ async function reopen(
     );
     const spans = simulation.telemetry.spans.length;
     const moved = await Array.fromAsync(
-        feed.subscribe(queries, after, signal, { isMoved: true, drain: AbortSignal.abort() }),
+        feed.subscribe(queries, after, signal, { previous, drain: AbortSignal.abort() }),
     );
     const hydrated = simulation.telemetry.spans
         .slice(spans)

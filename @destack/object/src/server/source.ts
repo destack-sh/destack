@@ -30,7 +30,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { type Condition, TABLE, type Table, LogPosition } from "@destack/db";
+import { type Condition, DatabaseError, TABLE, type Table, LogPosition } from "@destack/db";
 import { ReadSet, type Snapshot, Transaction } from "@destack/db/database";
 
 import { CallError } from "../error/call.ts";
@@ -1054,16 +1054,24 @@ export class ObjectSource {
         let replicas = await new sync.ReplicaSet(database).tables(scope, subject);
         let parameters = subscription.parameters;
         let refusals: Compilation["refusals"] = {};
-        const queries = (requested: JsonObject) => {
+        const widened = (requested: JsonObject) => {
             const compiled = compile(requested);
+
+            return {
+                refusals: compiled.refusals,
+                queries: Object.fromEntries(
+                    Object.entries(compiled.queries).map(([name, query]) => [
+                        name,
+                        sync.Node.widen(query, replicas),
+                    ]),
+                ),
+            };
+        };
+        const queries = (requested: JsonObject) => {
+            const compiled = widened(requested);
             refusals = compiled.refusals;
 
-            return Object.fromEntries(
-                Object.entries(compiled.queries).map(([name, query]) => [
-                    name,
-                    sync.Node.widen(query, replicas),
-                ]),
-            );
+            return compiled.queries;
         };
 
         // reshape the stream when the reader's replicas or the scope's chain change
@@ -1123,6 +1131,11 @@ export class ObjectSource {
                           return queries(requested);
                       },
                   };
+        const previousQueries = ObjectSource.#previous(previous, (asked) => {
+            const compiled = widened(asked);
+
+            return Object.keys(compiled.refusals).length > 0 ? null : compiled.queries;
+        });
         const streaming = AbortSignal.any([signal, failed.signal]);
         const subscribed = feed.subscribe(queries(parameters), followed.after, streaming, {
             audience,
@@ -1130,7 +1143,7 @@ export class ObjectSource {
             ...(subscription.pending === undefined ? {} : { pending: subscription.pending }),
             drain: followed.drain,
             ...(request === undefined ? {} : { request }),
-            isMoved: previous !== undefined,
+            ...(previousQueries === undefined ? {} : { previous: previousQueries }),
             ...(subscription.refresh === undefined
                 ? {}
                 : { every: Duration.milliseconds(subscription.refresh.every) }),
@@ -1237,11 +1250,18 @@ export class ObjectSource {
             return compiled.queries;
         };
 
+        // compile the previous queries
+        const previousQueries = ObjectSource.#previous(previous, (asked) => {
+            const compiled = compile(asked);
+
+            return Object.keys(compiled.refusals).length > 0 ? null : compiled.queries;
+        });
+
         // follow them
         const options = this.#feedOptions(subscription, audience, audience.chain, lifetime, {
             requested,
             compile: accept,
-            isMoved: previous !== undefined,
+            ...(previousQueries === undefined ? {} : { previous: previousQueries }),
         });
         const pages = feed.subscribe(
             accept(parameters),
@@ -1336,7 +1356,6 @@ export class ObjectSource {
                 const options = this.#feedOptions(subscription, dataflow.EVERYONE, [], lifetime, {
                     requested,
                     compile: () => queries,
-                    isMoved: false,
                 });
                 const pages = this.store.feed.subscribe(
                     queries,
@@ -1841,10 +1860,16 @@ export class ObjectSource {
             reshaped,
         );
 
-        // stream from the follower's position, snapshotting anew once it moved from other parameters
+        // compile the previous queries
+        const previousQueries = ObjectSource.#previous(
+            subscription.previous,
+            (asked) => this.buildReplica({ ...subscription, parameters: asked }).queries,
+        );
+
+        // stream from the follower's position
         yield* this.store.feed.subscribe(replica.queries, subscription.after, signal, {
             ...(request === undefined ? {} : { request }),
-            isMoved: subscription.previous !== undefined,
+            ...(previousQueries === undefined ? {} : { previous: previousQueries }),
         });
     }
 
@@ -1931,13 +1956,17 @@ export class ObjectSource {
         );
         let stream: dataflow.Stream | undefined;
         const targeted = await this.#containing(request, follower);
+        const previousQueries = ObjectSource.#previous(
+            previous,
+            (asked) => publication.replica({ ...request, parameters: asked }).queries,
+        );
         const pages = this.store.feed.subscribe(replica.queries, after, signal, {
             audience,
             scopes: [...new Set([replica.scope, ...replica.reads, ...targeted])],
             ...(request.pending === undefined ? {} : { pending: request.pending }),
             ...(serving.drain === undefined ? {} : { drain: serving.drain }),
             ...(streamRequest === undefined ? {} : { request: streamRequest }),
-            isMoved: previous !== undefined,
+            ...(previousQueries === undefined ? {} : { previous: previousQueries }),
             opened: (opened) => {
                 stream = opened;
             },
@@ -2397,12 +2426,12 @@ export class ObjectSource {
         serving: {
             readonly requested: Recorded | undefined;
             readonly compile: (parameters: JsonObject) => Record<string, sync.Query>;
-            readonly isMoved: boolean;
+            readonly previous?: Readonly<Record<string, sync.Query>> | null;
         },
     ): dataflow.FeedOptions {
         // follow the request, draining with the request's close
         const { refresh } = subscription;
-        const { requested, compile, isMoved } = serving;
+        const { requested, compile, previous } = serving;
         const request = this.#streamRequest(requested, subscription.parameters, compile);
 
         return {
@@ -2410,9 +2439,31 @@ export class ObjectSource {
             scopes,
             drain: lifetime.drain,
             ...(request === undefined ? {} : { request }),
-            isMoved,
+            ...(previous === undefined ? {} : { previous }),
             ...(refresh === undefined ? {} : { every: Duration.milliseconds(refresh.every) }),
         };
+    }
+
+    /** Compile the previous queries, `null` for parameters that no longer compile. */
+    static #previous(
+        previous: JsonObject | undefined,
+        compile: (parameters: JsonObject) => Readonly<Record<string, sync.Query>> | null,
+    ): Readonly<Record<string, sync.Query>> | null | undefined {
+        if (previous === undefined) {
+            return undefined;
+        }
+        try {
+            return compile(previous);
+        } catch (error: unknown) {
+            if (
+                error instanceof schema.Error ||
+                ObjectError.is(error, "OBJECT_NOT_FOUND") ||
+                DatabaseError.is(error, "QUERY_INVALID")
+            ) {
+                return null;
+            }
+            throw error;
+        }
     }
 
     /** Build the request a stream follows, absent without one. */

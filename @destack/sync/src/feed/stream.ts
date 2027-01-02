@@ -3,7 +3,7 @@ import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import { canonicalize, type JsonObject, JsonValue } from "@destack/schema";
 import type { Query } from "../query/query.ts";
 import type { Audience } from "./audience.ts";
-import { Evaluation, type CommitRequest } from "./evaluation.ts";
+import { Evaluation, QueryDifference, type CommitRequest } from "./evaluation.ts";
 import { Feed, type FeedOptions } from "./feed.ts";
 import { type Clock, Notify } from "@destack/environment";
 import { SyncError } from "../error/error.ts";
@@ -11,8 +11,15 @@ import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import type { RequestKey, SubscriptionRequest } from "../replica/publication.ts";
 
-/** How a stream opens: a snapshot, a reshape or a resume. */
-type Opening = "snapshot" | "other-log" | "other-epoch" | "reshape" | "behind" | "resume";
+/** How a stream opens. */
+type Opening =
+    | "snapshot"
+    | "other-log"
+    | "other-epoch"
+    | "reshape"
+    | "extend"
+    | "behind"
+    | "resume";
 
 /** One subscriber's queries over a feed, alone behind the head and shared at the head. */
 export class Stream {
@@ -88,10 +95,10 @@ export class Stream {
     async *run(
         after: LogPosition | undefined,
         signal: AbortSignal,
-        options: Pick<FeedOptions, "isMoved" | "drain"> = {},
+        options: Pick<FeedOptions, "previous" | "drain"> = {},
     ): AsyncGenerator<Page> {
         // follow the subscriber's request, ending at a completed page once its session lapses
-        let isMoved = options.isMoved ?? false;
+        let previous = options.previous;
         const drain = AbortSignal.any([
             ...(options.drain === undefined ? [] : [options.drain]),
             this.#ended.signal,
@@ -129,36 +136,64 @@ export class Stream {
                     // continue within the epoch or start over with a snapshot
                     if (sequence === undefined) {
                         // start over with a snapshot for a new subscriber
+                        const total = Object.keys(this.#queries).length;
                         let opening: AsyncGenerator<Page, number>;
                         let kind: Opening;
+                        let hydrated: number;
                         if (after === undefined) {
                             opening = this.#snapshot(signal);
                             kind = "snapshot";
+                            hydrated = total;
                         }
                         // start over with a snapshot of another log
                         else if (after.log !== log) {
                             opening = this.#snapshot(signal);
                             kind = "other-log";
+                            hydrated = total;
                         }
                         // start over with a snapshot of another epoch
                         else if (after.epoch !== epoch) {
                             opening = this.#snapshot(signal);
                             kind = "other-epoch";
-                        }
-                        // start over with a snapshot when the subscriber moved from other queries
-                        else if (isMoved) {
-                            opening = this.#snapshot(signal);
-                            kind = "reshape";
+                            hydrated = total;
                         }
                         // start over with a snapshot when more entries follow than an evaluation knows rows
                         else if (await this.#isBehind(after)) {
                             opening = this.#snapshot(signal);
                             kind = "behind";
+                            hydrated = total;
+                        }
+                        // compare with the subscriber's previous queries
+                        else if (previous !== undefined) {
+                            const difference =
+                                previous === null
+                                    ? undefined
+                                    : QueryDifference.of(previous, this.#queries);
+                            // start over when a query was removed or changed
+                            if (difference === undefined || !difference.isAdditive) {
+                                opening = this.#snapshot(signal);
+                                kind = "reshape";
+                                hydrated = total;
+                            }
+                            // resume with the same queries
+                            else if (difference.isEmpty) {
+                                opening = this.#resume(after, signal);
+                                kind = "resume";
+                                hydrated = 0;
+                            }
+                            // hydrate the added queries
+                            else {
+                                const added = Object.keys(difference.added);
+                                opening = this.#extend(after, added, signal);
+                                kind = "extend";
+                                hydrated = added.length;
+                            }
                         }
                         // resume within the epoch
                         else {
                             opening = this.#resume(after, signal);
                             kind = "resume";
+                            hydrated = 0;
                         }
 
                         // send the opening pages, noting whether any went out
@@ -176,11 +211,12 @@ export class Stream {
                         }
                         sequence = opened.value;
 
-                        // log the opening's changes and tables
+                        // log the opening
                         scope.log.info("destack.stream.opened", {
                             ...streamed,
                             "destack.stream.opening": kind,
                             "destack.stream.changes": changes,
+                            "destack.stream.hydrated": hydrated,
                             "destack.stream.tables": [...tables].toSorted(),
                         });
                     }
@@ -217,7 +253,7 @@ export class Stream {
                     await this.#renew(head);
                     epoch = head.epoch;
                     after = undefined;
-                    isMoved = false;
+                    previous = undefined;
                     sequence = undefined;
                 }
             }
@@ -446,19 +482,21 @@ export class Stream {
             return yield* this.#snapshot(signal, reshaped);
         }
 
-        // leave the own evaluation to this stream, or collect a new one's rows at the position
+        // move the evaluation to the position
         if (isOwn) {
             this.#feed.leave(this, this.#evaluation);
         } else {
-            await this.#evaluation.collect(position);
+            this.#evaluation.forget(position);
         }
 
         // send what entered and left at the position
+        const { added } = QueryDifference.of(this.#queries, queries);
         const page = await this.#evaluation.reshape(queries);
         this.#queries = queries;
-        this.#scope.log.debug("destack.stream.reshaped", {
+        this.#scope.log.info("destack.stream.reshaped", {
             ...this.#attributes(),
             "destack.stream.changes": page.changes.length,
+            "destack.stream.hydrated": Object.keys(added).length,
         });
         yield { ...page, complete: true, ...reshaped };
 
@@ -517,6 +555,21 @@ export class Stream {
         const head = await this.#feed.database.log.position();
 
         return head.sequence - after.sequence > this.#feed.capacity;
+    }
+
+    /** Hydrate the added queries at a position, then catch up. */
+    async *#extend(
+        after: LogPosition,
+        added: readonly string[],
+        signal: AbortSignal,
+    ): AsyncGenerator<Page, number> {
+        // refresh the access at the position
+        await this.#feed.ready(signal);
+        await this.#renew(after);
+        this.#evaluation.forget(after);
+        const last = yield* await this.#evaluation.hydrate(after, added);
+
+        return yield* this.#catchUp(after, last, signal);
     }
 
     /** Resume a subscriber at its position, sending what changed since. */

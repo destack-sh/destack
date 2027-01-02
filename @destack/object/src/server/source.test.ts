@@ -32,7 +32,7 @@ import { ControlLoop, ReadSet, type Snapshot } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Package, definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
-import { canonicalize, Identifier, nth, schema, Uuid } from "@destack/schema";
+import { canonicalize, Identifier, nth, present, schema, Uuid } from "@destack/schema";
 import {
     Scope,
     type Subscription,
@@ -1073,6 +1073,102 @@ test("end streams on newly served types", async () => {
 
     // end the stream at once, for its follower to resume and compile the memos
     expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
+});
+
+test("resume and extend a relay", async () => {
+    // serve a space's cards
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const world = simulation.environment("test");
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { card }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([card]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: card.package },
+    });
+    const alice = principal.user.reference("universe", users.alice);
+    const one = schema.jsonObject().parse({
+        queries: { first: card.query({ where: { title: "One" } }) },
+    });
+    const two = schema.jsonObject().parse({
+        queries: {
+            first: card.query({ where: { title: "One" } }),
+            second: card.query({ where: { title: "Two" } }),
+        },
+    });
+    const base = {
+        name: DURABLE_PUBLICATION,
+        publication: store.source.durablePublication.name,
+        scope: spaceId,
+        target: spaceId,
+        revision: FOLLOWER_REVISION,
+    };
+
+    // open the first relay
+    const openRelay = async (subscription: Subscription): Promise<Page> => {
+        const controller = new AbortController();
+        const pages = store.source.relay(
+            subscription,
+            subjectContext(alice, spaceId, { signal: controller.signal, environment: world }),
+        );
+        let completed: Page | undefined;
+        for await (const page of pages) {
+            if (page.complete) {
+                completed = page;
+                controller.abort();
+            }
+        }
+
+        return present(completed, "completed relay page");
+    };
+    const { position: after, access } = await openRelay({ ...base, parameters: one });
+
+    // reopen with the same queries
+    let logs = simulation.telemetry.logs.length;
+    await openRelay({
+        ...base,
+        parameters: one,
+        previous: one,
+        after,
+        ...(access === undefined ? {} : { access }),
+    });
+    const resumed = simulation.telemetry.logs
+        .slice(logs)
+        .find((record) => record.attributes["destack.stream.opening"] !== undefined);
+    expect({
+        opening: resumed?.attributes["destack.stream.opening"],
+        hydrated: resumed?.attributes["destack.stream.hydrated"],
+    }).toEqual({ opening: "resume", hydrated: 0 });
+
+    // reopen with an added query
+    logs = simulation.telemetry.logs.length;
+    await openRelay({
+        ...base,
+        parameters: two,
+        previous: one,
+        after,
+        ...(access === undefined ? {} : { access }),
+    });
+    const extended = simulation.telemetry.logs
+        .slice(logs)
+        .find((record) => record.attributes["destack.stream.opening"] !== undefined);
+    expect({
+        opening: extended?.attributes["destack.stream.opening"],
+        hydrated: extended?.attributes["destack.stream.hydrated"],
+    }).toEqual({ opening: "extend", hydrated: 1 });
 });
 
 test("end streams on types no longer served", async () => {

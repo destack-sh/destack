@@ -378,28 +378,32 @@ export class Evaluation {
         this.#waiting = undefined;
     }
 
+    /** Whether the dataflows hold the subscriber's rows at the position. */
+    get isCollected(): boolean {
+        return this.#isCollected;
+    }
+
     /** Move to other queries at the current position, sending the difference. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
-        // collect the subscriber's rows at the position
+        // compare the queries
         const position = this.#requirePosition();
-        if (!this.#isCollected) {
+        const difference = QueryDifference.of(this.#queries, queries);
+        if (!difference.isAdditive && !this.#isCollected) {
             await this.collect(position);
         }
 
-        // keep the queries that stay alike, and compile the added and changed ones
+        // compile the added and changed queries
         const kept = new Map<string, Dataflow>();
-        const added = new Map<string, Dataflow>();
-        for (const [name, query] of Object.entries(queries)) {
-            const known = this.#dataflows.get(name);
-            const previous = this.#queries[name];
-            const isAlike = previous !== undefined && Evaluation.#isAlike(previous, query);
-            if (known !== undefined && isAlike) {
-                kept.set(name, known);
-            } else {
-                added.set(name, this.#compile(name, query));
-            }
+        for (const name of Object.keys(difference.kept)) {
+            kept.set(name, present(this.#dataflows.get(name), `dataflow for '${name}'`));
         }
-        const removed = [...this.#dataflows].filter(([name]) => !kept.has(name));
+        const added = new Map<string, Dataflow>();
+        for (const [name, query] of Object.entries(difference.added)) {
+            added.set(name, this.#compile(name, query));
+        }
+        const removed = difference.removed.map(
+            (name) => [name, present(this.#dataflows.get(name), `dataflow for '${name}'`)] as const,
+        );
 
         // select the added queries' rows at the position
         const patches: Patch[] = [];
@@ -443,14 +447,6 @@ export class Evaluation {
             reset: false,
             complete: false,
         });
-    }
-
-    /** Decide whether two queries select the same rows, following the same relations. */
-    static #isAlike(left: Query, right: Query): boolean {
-        return (
-            left.relations === right.relations &&
-            Dataflow.describe({ left }) === Dataflow.describe({ left: right })
-        );
     }
 
     /** Digest the access that decided the rows at the position. */
@@ -612,9 +608,9 @@ export class Evaluation {
         return advanced;
     }
 
-    /** Hydrate the queries at a position in its own span, sending pages and returning the last. */
-    hydrate(position: LogPosition): Promise<AsyncGenerator<Page, Page>> {
-        return this.#turn("destack.evaluation.hydrate", {}, () => this.#hydrate(position));
+    /** Hydrate all queries, or some by name, at a position. */
+    hydrate(position: LogPosition, names?: readonly string[]): Promise<AsyncGenerator<Page, Page>> {
+        return this.#turn("destack.evaluation.hydrate", {}, () => this.#hydrate(position, names));
     }
 
     /** Run one turn of the evaluation in a span of its own, linked to the span asking for it. */
@@ -637,13 +633,17 @@ export class Evaluation {
         );
     }
 
-    /** Hydrate the queries at a position, sending pages and returning the last. */
-    async *#hydrate(position: LogPosition): AsyncGenerator<Page, Page> {
-        // hydrate each query in turn, sending full pages as they fill, the first one resetting
-        let isFirst = true;
+    /** Hydrate all queries from a reset, or add some by name. */
+    async *#hydrate(position: LogPosition, names?: readonly string[]): AsyncGenerator<Page, Page> {
+        // send each full page
+        const isFull = names === undefined;
+        let isFirst = isFull;
+        const selected = isFull
+            ? [...this.#dataflows.values()]
+            : names.map((name) => present(this.#dataflows.get(name), `dataflow for '${name}'`));
         const pending: Patch[] = [];
         const base = this.#run(position);
-        for (const dataflow of this.#dataflows.values()) {
+        for (const dataflow of selected) {
             const run = base.with();
             pending.push(run.patch);
 
@@ -664,7 +664,9 @@ export class Evaluation {
             }
         }
         this.#position = position;
-        this.#isCollected = true;
+        if (isFull) {
+            this.#isCollected = true;
+        }
 
         // send what remains as the last page, then take the rows the queries have as the subscriber's
         const patch = this.#union(pending, false);
@@ -1066,6 +1068,66 @@ export class Evaluation {
     /** Whether two changes belong to one transaction. */
     static #isSameTransaction(change: Change, next: Change): boolean {
         return change.transaction !== null && change.transaction === next.transaction;
+    }
+}
+
+/** The difference between two query sets. */
+export class QueryDifference {
+    /** The queries in both sets. */
+    readonly kept: Readonly<Record<string, Query>>;
+    /** The new and changed queries. */
+    readonly added: Readonly<Record<string, Query>>;
+    /** The names of the removed and changed queries. */
+    readonly removed: readonly string[];
+
+    /** Create the difference. */
+    private constructor(
+        kept: Readonly<Record<string, Query>>,
+        added: Readonly<Record<string, Query>>,
+        removed: readonly string[],
+    ) {
+        this.kept = kept;
+        this.added = added;
+        this.removed = removed;
+    }
+
+    /** Compare two query sets, a changed query both removed and added. */
+    static of(
+        previous: Readonly<Record<string, Query>>,
+        next: Readonly<Record<string, Query>>,
+    ): QueryDifference {
+        // sort the next queries into kept and added
+        const kept: Record<string, Query> = {};
+        const added: Record<string, Query> = {};
+        for (const [name, query] of Object.entries(next)) {
+            const prior = previous[name];
+            if (prior !== undefined && QueryDifference.isAlike(prior, query)) {
+                kept[name] = query;
+            } else {
+                added[name] = query;
+            }
+        }
+        const removed = Object.keys(previous).filter((name) => !Object.hasOwn(kept, name));
+
+        return new QueryDifference(kept, added, removed);
+    }
+
+    /** Decide whether two queries select the same rows, following the same relations. */
+    static isAlike(left: Query, right: Query): boolean {
+        return (
+            left.relations === right.relations &&
+            Dataflow.describe({ left }) === Dataflow.describe({ left: right })
+        );
+    }
+
+    /** Whether the next set has every previous query. */
+    get isAdditive(): boolean {
+        return this.removed.length === 0;
+    }
+
+    /** Whether both sets are the same. */
+    get isEmpty(): boolean {
+        return this.removed.length === 0 && Object.keys(this.added).length === 0;
     }
 }
 

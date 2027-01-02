@@ -181,7 +181,7 @@ export class Follower {
         const signal = this.#stop.signal;
         const pages = this.#feed.subscribe(this.#queries, this.replica.position, signal, {
             ...(this.#audience === undefined ? {} : { audience: this.#audience }),
-            isMoved,
+            ...(isMoved ? { previous: null } : {}),
             opened: (stream) => {
                 this.#stream = stream;
             },
