@@ -3,6 +3,11 @@ import { DeclarationReference } from "@destack/package/declare";
 import { JsonValue, schema } from "@destack/schema";
 import type { CollectionRecord } from "../declare/collection.ts";
 
+/** What a record type derives from the values of a provider. */
+export type RecordDerivation<Values extends schema.Schema> = (
+    values: schema.Infer<Values>,
+) => Partial<schema.Infer<Values>>;
+
 /** A record type, shared by providers and apps. */
 export class RecordType<Values extends schema.Schema = schema.Schema> {
     /** The version of the declaring package. */
@@ -11,12 +16,21 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
     readonly name: string;
     /** The schema of the values. */
     readonly values: Values;
+    /** Derive values from those of the provider. */
+    readonly #derive: RecordDerivation<Values>;
 
     /** Create a record type of a package. */
-    constructor(owner: PackageVersion, name: string, values: Values) {
+    constructor(
+        owner: PackageVersion,
+        name: string,
+        values: Values,
+        derive: RecordDerivation<Values>,
+    ) {
+        // store what the declaration gives
         this.package = owner;
         this.name = name;
         this.values = values;
+        this.#derive = derive;
     }
 
     /** The reference to the record type. */
@@ -46,7 +60,8 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
             >
         > = {},
     ): CollectionRecord {
-        const read = JsonValue.object(this.values.parse(values));
+        const parsed = this.values.parse(values);
+        const read = JsonValue.object(Object.assign({}, parsed, this.#derive(parsed)));
 
         return {
             type: this.reference,
@@ -81,10 +96,17 @@ export function defineRecord<Values extends schema.Schema>(
         readonly name: string;
         /** The schema of the values. */
         readonly values: Values;
+        /** Derive values from those of the provider, none by default. */
+        readonly derive?: RecordDerivation<Values>;
     },
     module?: ModuleMetadata,
 ): RecordType<Values> {
     const owner = ModuleMetadata.require(module, "defineRecord").package;
 
-    return new RecordType(owner, definition.name, definition.values);
+    return new RecordType(
+        owner,
+        definition.name,
+        definition.values,
+        definition.derive ?? (() => ({})),
+    );
 }
