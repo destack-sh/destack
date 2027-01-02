@@ -2723,7 +2723,7 @@ export class ObjectStore {
         // share one check of the replicas
         try {
             for (;;) {
-                const readiness = (this.#readiness ??= { wait: this.#ready(signal), signal });
+                const readiness = (this.#readiness ??= this.#check(signal));
                 try {
                     await abortable(readiness.wait, signal);
 
@@ -2733,9 +2733,6 @@ export class ObjectStore {
                     if (error !== readiness.signal.reason || readiness.signal === signal) {
                         throw error;
                     }
-                    if (this.#readiness === readiness) {
-                        this.#readiness = undefined;
-                    }
                 }
             }
         } finally {
@@ -2743,6 +2740,18 @@ export class ObjectStore {
                 this.#waiting.delete(health);
             }
         }
+    }
+
+    /** Check the replicas once for every server that waits, and again after a failure. */
+    #check(signal: AbortSignal): { readonly wait: Promise<void>; readonly signal: AbortSignal } {
+        const readiness = { wait: this.#ready(signal), signal };
+        readiness.wait.catch(() => {
+            if (this.#readiness === readiness) {
+                this.#readiness = undefined;
+            }
+        });
+
+        return readiness;
     }
 
     /** Wait until the store's replicas synced and its scope's row exists. */
