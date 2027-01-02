@@ -839,7 +839,8 @@ test("follow a growing tree", async () => {
         title: "Guide",
     }).predicted;
     await watched.next();
-    await device.page.create({ parent: { id: guide.id }, title: "Chapter" }).predicted;
+    const chapter = await device.page.create({ parent: { id: guide.id }, title: "Chapter" })
+        .predicted;
     let shown = await next();
     while (shown[0]?.[1].length !== 2) {
         shown = await next();
@@ -847,6 +848,16 @@ test("follow a growing tree", async () => {
     expect([shown, shelf(await tops.read())]).toEqual([
         [["Handbook", ["Chapter", "Guide"]]],
         [["Handbook", ["Chapter", "Guide"]]],
+    ]);
+
+    // delete the chapter, which leaves the tree
+    await device.page.delete({ id: chapter.id }).predicted;
+    while (shown[0]?.[1].length !== 1) {
+        shown = await next();
+    }
+    expect([shown, shelf(await tops.read())]).toEqual([
+        [["Handbook", ["Guide"]]],
+        [["Handbook", ["Guide"]]],
     ]);
     controller.abort();
 });

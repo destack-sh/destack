@@ -587,6 +587,15 @@ export class RelationGraph {
             }
         }
 
+        // relate the objects below and above one in its tree
+        const { tree } = object.table[TABLE];
+        if (tree !== undefined) {
+            for (const kind of ["descendants", "ancestors"] as const) {
+                const on = { kind, column: tree.parent };
+                relate(kind, QueryDerivation.many(object, on));
+            }
+        }
+
         // relate the referrers whose reference to the type names its inverse, by that name
         for (const inverse of this.#inverses.get(RelationGraph.#table(object)) ?? []) {
             // match a reference to several types by this type, through the value storing it
@@ -964,7 +973,7 @@ const QueryDerivation = {
     },
 
     /** Relate many objects of a type, leaving its trash and archive out. */
-    many(target: ObjectType, on: Relation["on"], where: Condition | undefined): Relation {
+    many(target: ObjectType, on: Relation["on"], where?: Condition): Relation {
         return QueryDerivation.excludeSelected(target, {
             table: target.table,
             cardinality: "many",
