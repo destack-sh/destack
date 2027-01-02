@@ -74,6 +74,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { MemoryResponseCache } from "@destack/environment/browser";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
+    Digest,
     JsonValue,
     type DigestCrypto,
     Duration,
@@ -2275,6 +2276,206 @@ test("forget a removed type offline", async () => {
     // expect the one type offline
     types.mockRejectedValue(ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable"));
     expect(await descriptions.types(spaceId)).toEqual([first]);
+});
+
+test("join concurrent type reads on the full answer before filtering known types", async () => {
+    // set up two types and hold the single server fetch
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first, second] = await remote.types(spaceId);
+    const firstType = present(first, "first type");
+    const secondType = present(second, "second type");
+    const requested = [
+        ObjectDescription.reference(firstType),
+        ObjectDescription.reference(secondType),
+    ];
+    const pending = Promise.withResolvers<ObjectDescription[]>();
+    const types = vi.spyOn(remote, "types").mockReturnValue(pending.promise);
+    onTestFinished(() => types.mockRestore());
+
+    // start one caller knowing the first type and a concurrent caller knowing nothing
+    const descriptions = new ObjectDescriptionCache(remote, person, environment);
+    const knowingFirst = descriptions.types(spaceId, {
+        types: requested,
+        known: [ObjectDescription.key(firstType)],
+    });
+    const knowingNone = descriptions.types(spaceId, { types: requested });
+    pending.resolve([firstType, secondType]);
+
+    // expect one server call and each caller filtered by its own known set
+    expect(await knowingFirst).toEqual([secondType]);
+    expect(await knowingNone).toEqual([firstType, secondType]);
+    expect(types).toHaveBeenCalledTimes(1);
+    await descriptions.close();
+});
+
+test("deliver joined type reads when the first caller aborts", async () => {
+    // hold one shared server type read
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first] = await remote.types(spaceId);
+    const firstType = present(first, "first type");
+    const pending = Promise.withResolvers<ObjectDescription[]>();
+    const types = vi.spyOn(remote, "types").mockReturnValue(pending.promise);
+    onTestFinished(() => types.mockRestore());
+
+    // start two callers, abort the first, then resolve the shared fetch
+    const descriptions = new ObjectDescriptionCache(remote, person, environment);
+    const cancelled = new AbortController();
+    const firstRead = descriptions.types(spaceId, {}, cancelled.signal);
+    const secondRead = descriptions.types(spaceId, {});
+    cancelled.abort(new DOMException("aborted", "AbortError"));
+    await expect(firstRead).rejects.toThrow("aborted");
+    pending.resolve([firstType]);
+
+    // expect the second caller to receive the types from the single fetch
+    expect(await secondRead).toEqual([firstType]);
+    expect(types).toHaveBeenCalledTimes(1);
+    await descriptions.close();
+});
+
+test("merge concurrent partial and whole type reads in both completion orders", async () => {
+    // test both orders: part then whole, and whole then part
+    for (const order of ["part-first", "whole-first"] as const) {
+        const simulation = testSimulation();
+        const environment = new BrowserSimulation(simulation).environment("browser");
+        const { connection } = await serveNotes({ simulation, node: "browser" });
+        const id = Identifier.create("user", simulation.environment("test"));
+        const remote = connection(id).at(spaceId);
+        const person = principal.user.reference("universe", id);
+        const [first, second] = await remote.types(spaceId);
+        const firstType = present(first, "first type");
+        const secondType = present(second, "second type");
+        const descriptions = new ObjectDescriptionCache(remote, person, environment);
+        await descriptions.describe(spaceId);
+
+        // hold both the partial and whole server reads
+        const partPending = Promise.withResolvers<ObjectDescription[]>();
+        const wholePending = Promise.withResolvers<ObjectDescription[]>();
+        const typesSpy = vi
+            .spyOn(remote, "types")
+            .mockImplementation((_scope, asked) =>
+                asked?.types === undefined ? wholePending.promise : partPending.promise,
+            );
+        onTestFinished(() => typesSpy.mockRestore());
+
+        const partRead = descriptions.types(spaceId, {
+            types: [ObjectDescription.reference(firstType)],
+        });
+        const wholeRead = descriptions.types(spaceId);
+        if (order === "part-first") {
+            partPending.resolve([firstType]);
+            await partRead;
+            wholePending.resolve([firstType, secondType]);
+            await wholeRead;
+        } else {
+            wholePending.resolve([firstType, secondType]);
+            await wholeRead;
+            partPending.resolve([firstType]);
+            await partRead;
+        }
+
+        // next full read is served from the merged in-memory record with zero server calls
+        const after = await descriptions.types(spaceId);
+        expect(after.map((each) => ObjectDescription.key(each)).toSorted()).toEqual(
+            [ObjectDescription.key(firstType), ObjectDescription.key(secondType)].toSorted(),
+        );
+        expect(typesSpy).toHaveBeenCalledTimes(2);
+        await descriptions.close();
+    }
+});
+
+test("preserve starting types and do not overwrite a newer version when store digest changes mid-read", async () => {
+    // warm a partial read under digest D1 so a subsequent whole read sends known=[first]
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first, second] = await remote.types(spaceId);
+    const firstType = present(first, "first type");
+    const secondType = present(second, "second type");
+    const descriptions = new ObjectDescriptionCache(remote, person, environment);
+    const storeV1 = await descriptions.describe(spaceId);
+    const typesSpy = vi.spyOn(remote, "types");
+    const describeSpy = vi.spyOn(remote, "describe");
+    onTestFinished(() => {
+        typesSpy.mockRestore();
+        describeSpy.mockRestore();
+    });
+    typesSpy.mockResolvedValueOnce([firstType]);
+    await descriptions.types(spaceId, { types: [ObjectDescription.reference(firstType)] });
+
+    // start a whole read under D1 (sending known=[first]), then advance to D2 while it is in flight
+    const stalePending = Promise.withResolvers<ObjectDescription[]>();
+    typesSpy.mockReturnValueOnce(stalePending.promise);
+    const staleWhole = descriptions.types(spaceId);
+
+    const storeV2 = { ...storeV1, digest: Digest.parse("b".repeat(64)) };
+    describeSpy.mockResolvedValueOnce(storeV2);
+    await descriptions.describe(spaceId);
+    typesSpy.mockResolvedValueOnce([secondType]);
+    expect(await descriptions.types(spaceId)).toEqual([secondType]);
+
+    // resolve the older D1 whole read: caller still gets [first, second], and D2 stays intact
+    stalePending.resolve([secondType]);
+    const staleAnswer = await staleWhole;
+    expect(staleAnswer.map((each) => ObjectDescription.key(each)).toSorted()).toEqual(
+        [ObjectDescription.key(firstType), ObjectDescription.key(secondType)].toSorted(),
+    );
+    expect(await descriptions.types(spaceId)).toEqual([secondType]);
+    expect(typesSpy).toHaveBeenCalledTimes(3);
+    await descriptions.close();
+});
+
+test("reuse stored types while the store digest matches and refetch when it changes", async () => {
+    // warm the cache once from the live store
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const first = new ObjectDescriptionCache(remote, person, environment);
+    const storedStore = await first.describe(spaceId);
+    const storedTypes = await first.types(spaceId);
+    await first.close();
+
+    // reopen while the server holds the background store check
+    const pendingStore = Promise.withResolvers<Awaited<ReturnType<typeof remote.describe>>>();
+    const describeSpy = vi.spyOn(remote, "describe").mockReturnValue(pendingStore.promise);
+    const typesSpy = vi.spyOn(remote, "types");
+    onTestFinished(() => {
+        describeSpy.mockRestore();
+        typesSpy.mockRestore();
+    });
+    const reopened = new ObjectDescriptionCache(remote, person, environment);
+
+    // expect stored store and types at once with zero server type reads
+    expect(await reopened.describe(spaceId)).toEqual(storedStore);
+    expect(await reopened.types(spaceId)).toEqual(storedTypes);
+    expect(describeSpy).toHaveBeenCalledTimes(1);
+    expect(typesSpy).toHaveBeenCalledTimes(0);
+
+    // resolve the background check with a new store digest and expect fresh types on next read
+    const updatedStore = { ...storedStore, digest: Digest.parse("b".repeat(64)) };
+    const updatedTypes = storedTypes.slice(0, 1);
+    typesSpy.mockResolvedValueOnce(updatedTypes);
+    const refreshing = reopened.describe(spaceId);
+    pendingStore.resolve(updatedStore);
+    expect(await refreshing).toEqual(updatedStore);
+    expect(await reopened.types(spaceId)).toEqual(updatedTypes);
+    expect(typesSpy).toHaveBeenCalledTimes(1);
+    await reopened.close();
 });
 
 test("describe a store with a full disk", async () => {

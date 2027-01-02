@@ -145,7 +145,15 @@ export class BrowserDevice<
             options.environment,
         );
 
-        return new BrowserDevice(client, scopes, () => server.close(), options.deliver);
+        return new BrowserDevice(
+            client,
+            scopes,
+            async () => {
+                await described.close();
+                await server.close();
+            },
+            options.deliver,
+        );
     }
 
     /** Open the device a starting tab asks for, tell the tab it serves or why not, and run it. */
