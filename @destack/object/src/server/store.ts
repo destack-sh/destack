@@ -3687,6 +3687,11 @@ export class ObjectStore {
         );
     }
 
+    /** Report whether a page shows a call before its home answers, unknown ones included. */
+    isPredicted(call: Pick<sync.Call, "type" | "method">): boolean {
+        return this.typeOf(call)?.methods[call.method]?.isPredicted ?? true;
+    }
+
     /** Refuse a call that needs a recent sign-in and waited in a queue. */
     static #queueError({ object, name }: Pick<MethodCall, "object" | "name">): Error {
         return ObjectError.of(
