@@ -890,8 +890,8 @@ test("offer the people who may read an object", async () => {
     );
     onTestFinished(() => rendered[Symbol.dispose]());
 
-    // list that person, titled from their row in the universe
-    await changed(element, () => element.textContent === "Example", RENDER_MILLISECONDS);
+    // list nobody, then that person
+    await changed(element, () => element.textContent === "None,Example", RENDER_MILLISECONDS);
 });
 
 test("offer the space's people where who reads an object is hidden", async () => {
@@ -909,8 +909,8 @@ test("offer the space's people where who reads an object is hidden", async () =>
     );
     onTestFinished(() => rendered[Symbol.dispose]());
 
-    // list that person, titled from their row in the universe
-    await changed(element, () => element.textContent === "Example", RENDER_MILLISECONDS);
+    // list nobody, then that person
+    await changed(element, () => element.textContent === "None,Example", RENDER_MILLISECONDS);
 });
 
 test("search numbered objects at their home", async () => {
@@ -928,6 +928,10 @@ test("search numbered objects at their home", async () => {
     );
     onTestFinished(() => rendered[Symbol.dispose]());
 
-    // find the round by its type and number
-    await changed(element, () => element.textContent === "Round 1|Round 1", RENDER_MILLISECONDS);
+    // find the round after none
+    await changed(
+        element,
+        () => element.textContent === "Round 1|None|Round 1",
+        RENDER_MILLISECONDS,
+    );
 });
