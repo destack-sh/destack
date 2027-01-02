@@ -2936,6 +2936,83 @@ test("confirm a final delete by title", async () => {
     }).toEqual({ asked: ["Groceries"], isDestructive: true, canUndo: true });
 });
 
+test("run a press while scopes open", async () => {
+    // attach a page whose scopes open later
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+            traits: [trashable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const [client] = await openBoards({ note });
+    const page = {
+        open: ActionHost.closed,
+        scope: client.$scope,
+        installation: "installation-1",
+        person: PERSON,
+    };
+    const clients = new Map([[client.$scope, client]]);
+    const create = note.action("create");
+    const press = (actions: ActionRegistry) => {
+        const button = document.createElement("button");
+        document.body.append(button);
+        onTestFinished(() => button.remove());
+        const ran = actions.attempt(create, null, {}, button);
+
+        return { button, ran };
+    };
+    const attachPage = (opening: PromiseWithResolvers<void>) => {
+        const actions = new ActionRegistry();
+        const attaching = new AbortController();
+        onTestFinished(() => attaching.abort());
+        actions.attach({ ...page, clients: new Map() }, attaching.signal, opening.promise);
+        const told: string[] = [];
+        onTestFinished(actions.report(({ kind }) => void told.push(kind)));
+
+        return { actions, told, signal: attaching.signal };
+    };
+
+    // press twice while they open, and remove one of the buttons
+    const opening = Promise.withResolvers<void>();
+    const { actions, signal } = attachPage(opening);
+    const isOffered = actions.has(create, null);
+    const [pressed, left] = [press(actions), press(actions)];
+    flush();
+    const isRunning = actions.isRunning(pressed.button);
+    left.button.remove();
+    actions.attach({ ...page, clients }, signal);
+    opening.resolve();
+    const results = [(await pressed.ran)?.length, await left.ran];
+    const live = client.$collection(note).findMany({}).subscribe();
+    const count = (await live.read()).length;
+    await live.close();
+
+    // press on a page whose scopes fail to open
+    const failing = Promise.withResolvers<void>();
+    const failed = attachPage(failing);
+    const { ran } = press(failed.actions);
+    failing.reject(ObjectError.of("SERVER_UNAVAILABLE", "space is unavailable: it is off"));
+    await ran;
+
+    // create one note, and tell the person of the failure
+    expect({ isOffered, isRunning, results, count, told: failed.told }).toEqual({
+        isOffered: true,
+        isRunning: true,
+        results: [1, undefined],
+        count: 1,
+        told: ["failed"],
+    });
+});
+
 test("offer the actions the caller may run", async () => {
     // keep a memo its writer may read and delete, yet nobody may edit
     const memo = defineObject(

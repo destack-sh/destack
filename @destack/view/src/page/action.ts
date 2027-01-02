@@ -766,6 +766,8 @@ export class ActionRegistry {
     #frame: Accessor<ActionFrame | null | undefined> = () => null;
     /** What the page calls methods with, absent until the page attaches its clients. */
     #host: ActionHost | undefined;
+    /** The opening of the page's scopes, null once they are open or before the page has a host. */
+    #opening: Promise<unknown> | null = null;
     /** Count the hosts attached, which readers of the host follow. */
     readonly #attachments: Accessor<number>;
     /** Replace the count of hosts attached. */
@@ -951,7 +953,7 @@ export class ActionRegistry {
 
     /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
     has(action: Action, focus: Element | null, given: JsonObject = {}): boolean {
-        // take a handled action, else one calling a method on a type a scope of the page opens
+        // take a handled action, else one calling a method on a type of an open or opening scope
         const key = DeclarationReference.key(action.reference);
         const places = () => this.places(focus);
         this.#revision();
@@ -962,7 +964,7 @@ export class ActionRegistry {
         return (
             (this.#handling(key, focus) !== undefined && isGiven(action, places, given)) ||
             (action.call !== undefined &&
-                this.#client(action.call) !== undefined &&
+                this.#isCallable(action.call) &&
                 isGiven(action, places, given))
         );
     }
@@ -1087,7 +1089,7 @@ export class ActionRegistry {
                 return isPermitted;
             }
 
-            return false;
+            return undefined;
         } finally {
             deciding.abort();
         }
@@ -2584,11 +2586,20 @@ export class ActionRegistry {
         };
     }
 
-    /** Run a page's methods and undo through its clients until the signal aborts. */
-    attach(options: ActionHostOptions, signal: AbortSignal): void {
+    /**
+     * Run a page's methods and undo through its clients until the signal aborts.
+     *
+     * A page that still opens its scopes gives their opening, and attaches again with the clients.
+     */
+    attach(
+        options: ActionHostOptions,
+        signal: AbortSignal,
+        opening: Promise<unknown> | null = null,
+    ): void {
         // take the host, and tell the readers
         const host = new ActionHost(options);
         this.#host = host;
+        this.#opening = opening;
         this.#changed();
         if (!isServer) {
             // end the attachment before, then follow the undo across the clients' stacks
@@ -3593,7 +3604,12 @@ export class ActionRegistry {
         // place a question beside the control as it stood when pressed
         const press = trigger === null ? null : { trigger, anchor: ActionRegistry.#box(trigger) };
 
-        return this.#run(action, element, values, "missing", press, "object");
+        // mark the control at once, before the run waits for anything
+        const settle = this.#begin(press);
+        const ran = this.#run(action, element, values, "missing", press, "object");
+        void ran.then(settle, settle);
+
+        return ran;
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -3609,6 +3625,13 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const handler = this.#handling(key, element)?.handler;
         const { call } = action;
+        if (handler === undefined && call !== undefined && this.#client(call) === undefined) {
+            // wait for the page's scopes, and drop a press whose control left meanwhile
+            await this.#opening;
+            if (press?.trigger.isConnected === false) {
+                return undefined;
+            }
+        }
         const client = call === undefined ? undefined : this.#client(call);
         if (handler === undefined && (call === undefined || client === undefined)) {
             throw new TypeError(`the page runs no action '${key}' now`);
@@ -4587,6 +4610,11 @@ export class ActionRegistry {
         return this.#clientOf(call.object.typeReference, this.#host?.scope);
     }
 
+    /** Report whether a scope the page opens has, or may have once open, the type a call is on. */
+    #isCallable(call: ActionCall): boolean {
+        return this.#opening !== null || this.#client(call) !== undefined;
+    }
+
     /** Find the client with a type, or any: a scope's, else the page's space's, else another's. */
     #clientOf(
         type: ObjectTypeReference | undefined,
@@ -4693,7 +4721,7 @@ export class ActionRegistry {
     #isCalled(key: string): boolean {
         const call = this.#offers.get(key)?.call;
 
-        return call !== undefined && this.#client(call) !== undefined;
+        return call !== undefined && this.#isCallable(call);
     }
 }
 

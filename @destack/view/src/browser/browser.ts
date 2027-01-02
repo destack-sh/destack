@@ -363,6 +363,7 @@ export class BrowserMount {
                 open: async (scope, closing) => await (await this.scopes).open(scope, closing),
             },
             signal,
+            this.scopes,
         );
 
         // attach the clients once the scopes open
