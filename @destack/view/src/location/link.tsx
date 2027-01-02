@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { ObjectPath, ViewAddress } from "../declare/address.ts";
@@ -22,10 +23,10 @@ export interface LinkAttributes {
 
 /** Link anchors to locations of a view and to objects, and open objects without an anchor. */
 export interface ViewLink<State extends schema.Object> {
-    /** Link an anchor to a location of the view or to an object. */
-    <Declared extends RouteParameters>(
-        to: ViewDestination<State, Declared> | ObjectReference,
-    ): LinkAttributes;
+    /** Link an anchor to a location of the view. */
+    <Declared extends RouteParameters>(to: ViewDestination<State, Declared>): LinkAttributes;
+    /** Link an anchor to an object, none for a person or an agent without a route of the view. */
+    readonly object: (object: ObjectReference) => LinkAttributes | undefined;
     /** Link an anchor to a location above the page, stepping back where it is the entry behind. */
     readonly up: <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
@@ -68,7 +69,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     };
 
     // link a location of the view, moved within the page
-    const routeLink = <Declared extends RouteParameters>(
+    const link = <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
         move: () => void = () => navigate(to, { history: "push" }),
     ): LinkAttributes => ({
@@ -121,11 +122,15 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     };
 
     // link an object to the view's route showing it, else to Home, which the shell opens it in
-    const objectLink = (object: ObjectReference): LinkAttributes => {
+    const objectLink = (object: ObjectReference): LinkAttributes | undefined => {
         // link the view's own route
         const destination = view.destination(object);
         if (destination !== undefined) {
-            return routeLink(destination);
+            return link(destination);
+        }
+        // link no person or agent, which no app has a page of
+        else if (principal.user.is(object) || principal.agent.is(object)) {
+            return undefined;
         }
 
         // link Home's route of the object at the host, opened by the shell where the click asks
@@ -141,14 +146,9 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         };
     };
 
-    // link either, and open objects
-    const link = <Declared extends RouteParameters>(
-        to: ViewDestination<State, Declared> | ObjectReference,
-    ) => ("packageId" in to ? objectLink(to) : routeLink(to));
-
     // link a location above the page
     const up = <Declared extends RouteParameters>(to: ViewDestination<State, Declared>) =>
-        routeLink(to, () => navigate.up(to));
+        link(to, () => navigate.up(to));
 
     // enter an object here
     const enter = (object: ObjectReference): void => {
@@ -166,7 +166,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     const show = (location: FrameLocation, placement: FramePlacement): void =>
         present(shell, "the shell").show(location, placement);
 
-    return Object.assign(link, { up, open, enter, show });
+    return Object.assign(link, { object: objectLink, up, open, enter, show });
 }
 
 /** Write the path of the last object a location's route shows, none on the current route. */
