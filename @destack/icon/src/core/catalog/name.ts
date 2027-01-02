@@ -568,6 +568,7 @@ export const ICON_NAMES = [
     "bot-cool",
     "bot-error",
     "bot-exclamation-point",
+    "bot-face",
     "bot-graduate",
     "bot-hard-hat",
     "bot-headset",

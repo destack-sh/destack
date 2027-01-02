@@ -8356,4 +8356,5 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "bot-star": ["agent", "robot", "star"],
     "bot-arrow-right": ["agent", "arrow", "right", "robot"],
     "bot-exclamation-point": ["agent", "exclamation", "point", "robot"],
+    "bot-face": ["agent", "avatar", "eyes", "mouth", "robot"],
 };

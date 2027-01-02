@@ -246,6 +246,7 @@ export const UNFILLED = [
     "border-style",
     "border-top",
     "border-width",
+    "bot-face",
     "bottleneck",
     "bounce-easing",
     "box-blur",
