@@ -696,7 +696,7 @@ export const TrackedHistory = {
                         target.isDecidedByRecord(term.permission) &&
                         target.table[TABLE].retention !== "history"
                             ? new TypeError(
-                                  `object '${recorder.name}' records history but reads through '${target.name}', which has no history`,
+                                  `object '${recorder.name}' records history but reads through '${target.name}', which has no history: add tracked() to the traits of '${target.name}'`,
                               )
                             : TrackedHistory.refusal(recorder, target, term.permission, served);
                     if (refused !== undefined) {

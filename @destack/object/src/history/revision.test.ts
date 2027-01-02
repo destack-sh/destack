@@ -1606,7 +1606,7 @@ test("refuse untracked history", async () => {
             }),
     ).toThrow(
         new TypeError(
-            "object 'sheet' records history but reads through 'folder', which has no history",
+            "object 'sheet' records history but reads through 'folder', which has no history: add tracked() to the traits of 'folder'",
         ),
     );
 
@@ -1638,7 +1638,7 @@ test("refuse untracked history", async () => {
                 installation: installation.installation,
                 packageId: revision.package.id,
                 error: new TypeError(
-                    "object 'sheet' records history but reads through 'folder', which has no history",
+                    "object 'sheet' records history but reads through 'folder', which has no history: add tracked() to the traits of 'folder'",
                 ),
             },
         ],
