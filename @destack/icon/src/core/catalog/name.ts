@@ -6437,6 +6437,7 @@ export const FILL_ICON_NAMES = [
     "fill/bottle-wine",
     "fill/bouncy-castle",
     "fill/bouquet",
+    "fill/bow-arrow",
     "fill/bow-tie",
     "fill/bowl",
     "fill/bowl-chopsticks",
