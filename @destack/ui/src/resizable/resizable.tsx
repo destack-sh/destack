@@ -458,8 +458,12 @@ export function ResizablePanel(properties: ResizablePanelProperties): JSX.Elemen
         element: () => element,
         size: share,
         resize,
-        minimum: properties.minSize ?? 0,
-        maximum: properties.maxSize ?? 100,
+        get minimum() {
+            return properties.minSize ?? 0;
+        },
+        get maximum() {
+            return properties.maxSize ?? 100;
+        },
         collapsible: properties.collapsible === true,
         collapsedSize: properties.collapsedSize ?? 0,
     };

@@ -37,6 +37,7 @@
                 "src/canvas/search.tsx",
                 "src/command/command.tsx",
                 "src/dialog/dialog.tsx",
+                "src/frame/peek.tsx",
                 "src/history/history.tsx",
                 "src/overlay/action.ts",
                 "src/palette/palette.tsx",

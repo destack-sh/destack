@@ -9,11 +9,13 @@ import {
     type Accessor,
     createMemo,
     type JSX,
+    PeekNavigation,
     place,
     placeAt,
     Show,
     useLink,
     useContext,
+    useEnvironment,
     useLocale,
     useObject,
 } from "@destack/view";
@@ -231,13 +233,16 @@ function ObjectTrailParents<State extends schema.Object>(
     // read the object and its parent
     const { found, parent } = useTrailParent(() => properties.reference);
 
+    // leave the list out beside the list itself
+    const isPeeked = useEnvironment().navigation instanceof PeekNavigation;
+
     return (
         <Show when={found()}>
             {(object) => (
                 <Show
                     when={parent()}
                     fallback={
-                        <>
+                        <Show when={!isPeeked}>
                             <ObjectTrailInstallation view={properties.view} />
                             <BreadcrumbItem>
                                 <BreadcrumbEllipsis />
@@ -248,7 +253,7 @@ function ObjectTrailParents<State extends schema.Object>(
                                 type={object().type}
                                 layout={properties.layout}
                             />
-                        </>
+                        </Show>
                     }
                 >
                     {(shown) => (

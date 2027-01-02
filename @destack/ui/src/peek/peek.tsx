@@ -27,20 +27,23 @@ import {
 import { surface } from "@destack/theme/surface";
 
 /** The panel's share of the peek when it first opens, in percent. */
-const PANEL_SIZE = 35;
+const PANEL_SIZE = 62;
 
-// TODO #Incomplete: Resizable takes pixels only, so this minimum ignores the theme's scaling
+// TODO #Incomplete: Resizable takes pixels only, so these widths ignore the theme's scaling
+/** The content's narrowest width, room for a row's marks and a few words of its title. */
+const CONTENT_MINIMUM = "320px";
+
 /** The panel's narrowest width, room for a label and a value side by side. */
 const PANEL_MINIMUM = "320px";
 
-/** The panel's widest share, in percent, leaving the content most of the room. */
-const PANEL_MAXIMUM = 60;
+/** The panel's widest share, in percent, leaving the content room for its titles. */
+const PANEL_MAXIMUM = 75;
 
 /** The nearest peek, null outside one. */
 const PeekContext = createContext<PeekState | null>(null);
 
 /** Read the nearest peek, refusing a part outside one. */
-function usePeek(): PeekState {
+export function usePeekState(): PeekState {
     const peek = useContext(PeekContext);
     if (peek === null) {
         throw new TypeError("a peek's part needs a peek around it");
@@ -50,7 +53,7 @@ function usePeek(): PeekState {
 }
 
 /** The open state of a peek, which its panel and close button read. */
-interface PeekState {
+export interface PeekState {
     /** Whether the panel shows. */
     readonly isOpen: Accessor<boolean>;
     /** Whether the panel covers the content. */
@@ -80,6 +83,9 @@ const styles = style.create({
         boxSizing: "border-box",
         height: "100%",
         overflow: "auto",
+    },
+    beside: {
+        minWidth: CONTENT_MINIMUM,
     },
     covered: {
         visibility: "hidden",
@@ -153,14 +159,21 @@ export function Peek(properties: PeekProperties): JSX.Element {
 export function PeekContent(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    // hide the covered content
-    const peek = usePeek();
+    // hide the covered content, and leave content beside the panel its least width
+    const peek = usePeekState();
     const isCovered = () => peek.isOpen() && peek.isNarrow();
+    const isBeside = () => peek.isOpen() && !peek.isNarrow();
 
     return (
         <ResizablePanel
             data-slot="peek-content"
-            xstyle={[styles.content, isCovered() && styles.covered, properties.xstyle]}
+            minSize={isBeside() ? CONTENT_MINIMUM : 0}
+            xstyle={[
+                styles.content,
+                isBeside() && styles.beside,
+                isCovered() && styles.covered,
+                properties.xstyle,
+            ]}
         >
             {properties.children}
         </ResizablePanel>
@@ -172,7 +185,7 @@ export function PeekPanel(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
     // read the peek
-    const peek = usePeek();
+    const peek = usePeekState();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -183,7 +196,7 @@ export function PeekPanel(
             "peek-panel",
             rest,
             () => [
-                [surface.sidebar, styles.panel],
+                [surface.page, styles.panel],
                 peek.isNarrow() && styles.over,
                 transition.panelEnd,
             ],
@@ -228,7 +241,7 @@ export function PeekHeader(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // close it with the button beside the title
-    const peek = usePeek();
+    const peek = usePeekState();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -255,7 +268,7 @@ export function PeekHeader(
 export function PeekTitle(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLHeadingElement>>,
 ): JSX.Element {
-    const peek = usePeek();
+    const peek = usePeekState();
 
     return renderElement("h2", "peek-title", properties, styles.title, { id: peek.titleId });
 }

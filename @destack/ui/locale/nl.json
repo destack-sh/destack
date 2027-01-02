@@ -1449,6 +1449,12 @@
             "locations": ["src/color-picker/state.ts", "src/inspector/panel.browser.scenario.tsx"],
             "translation": "Rood"
         },
+        "1i0h9687y20zv": {
+            "source": "Open",
+            "context": "label",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Openen"
+        },
         "1i8clesidxtyr": {
             "source": "Sketches",
             "context": "title",
@@ -1532,6 +1538,12 @@
             "source": "A palette's width, for commands with details.",
             "locations": ["src/command/command.tsx"],
             "translation": "De breedte van een palet, voor opdrachten met details."
+        },
+        "1jigdvctoxpvr": {
+            "source": "Side by side",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Naast elkaar"
         },
         "1jjuwbxt46ncw": {
             "source": "How urgent the banner is, which sets its color.",
@@ -2934,6 +2946,12 @@
             "locations": ["src/event-calendar/state.ts", "src/object-layout-options/state.ts"],
             "translation": "Jaar"
         },
+        "2093g4te2bfe6": {
+            "source": "Open as page",
+            "context": "action",
+            "locations": ["src/frame/peek.tsx"],
+            "translation": "Als pagina openen"
+        },
         "20auvhsz2od71": {
             "source": "Restore defaults",
             "context": "action",
@@ -2987,6 +3005,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "afmeting"
         },
+        "20ts9iu8ktsca": {
+            "source": "Cookbook",
+            "context": "title",
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": "Kookboek"
+        },
         "210bk4hmrhv7u": {
             "source": "Refuses changes where the timing cannot change now.",
             "locations": ["src/timing-field/timing-field.tsx"],
@@ -3026,10 +3050,31 @@
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "{$days} dagen verifiëren"
         },
+        "21f1x1zi7cn9g": {
+            "source": "Open side by side",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Naast elkaar openen"
+        },
         "21fkvgyqmph9b": {
             "source": "Shows the number, which a person cannot change.",
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Toont het getal, dat niemand kan veranderen."
+        },
+        "21if2jr9j69gi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recipe}}",
+                "* {{recipes}}"
+            ],
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recept}}",
+                "* {{recepten}}"
+            ]
         },
         "21uav5ijfppwu": {
             "source": "Shared",
@@ -4028,6 +4073,12 @@
             "locations": ["src/input/input.tsx"],
             "translation": "Een omkaderd veld, zoals in een formulier."
         },
+        "2cpbi2byaew27": {
+            "source": "As page",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Als pagina"
+        },
         "2cpjlcwf05zn7": {
             "source": "Pin to the left",
             "context": "action",
@@ -4554,6 +4605,7 @@
                 "src/backup/backup.browser.scenario.tsx",
                 "src/canvas/comment.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
+                "src/frame/peek.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/files.browser.scenario.tsx",
@@ -4989,6 +5041,7 @@
                 "src/canvas/search.tsx",
                 "src/command/command.tsx",
                 "src/dialog/dialog.tsx",
+                "src/frame/peek.tsx",
                 "src/history/history.tsx",
                 "src/overlay/action.ts",
                 "src/palette/palette.tsx",
@@ -7696,6 +7749,12 @@
             "source": "Tabs narrow to fit their list, their labels cut short.",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Tabbladen worden smaller om in hun lijst te passen, hun labels ingekort."
+        },
+        "3jjvof56swf75": {
+            "source": "All recipes",
+            "context": "title",
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": "Alle recepten"
         },
         "3jn1bkps0v1ry": {
             "source": "Move later",

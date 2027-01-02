@@ -175,14 +175,14 @@ export const objectLayoutOptionsBoard = defineScenario({
                 name: "None",
                 within: { role: "combobox", name: "Grouping" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["None", "None"] }],
+            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["As page", "None", "None"] }],
         },
         {
             click: { role: "radio", name: "Board" },
             then: [
                 { count: { css: "[role=radio][aria-checked=true]" }, is: 1 },
                 { text: { css: "[role=radio][aria-checked=true]" }, is: "Board" },
-                { texts: { css: "[data-slot=select-value]" }, is: ["Priority", "None"] },
+                { texts: { css: "[data-slot=select-value]" }, is: ["As page", "Priority", "None"] },
             ],
         },
     ],
@@ -230,7 +230,9 @@ export const objectLayoutOptionsOrdering = defineScenario({
                 name: "Due",
                 within: { role: "combobox", name: "Ordering" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "Due"] }],
+            then: [
+                { texts: { css: "[data-slot=select-value]" }, is: ["As page", "Priority", "Due"] },
+            ],
         },
         { click: { role: "combobox", name: "Ordering" } },
         {
@@ -239,7 +241,9 @@ export const objectLayoutOptionsOrdering = defineScenario({
                 name: "None",
                 within: { role: "combobox", name: "Ordering" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Priority", "None"] }],
+            then: [
+                { texts: { css: "[data-slot=select-value]" }, is: ["As page", "Priority", "None"] },
+            ],
         },
     ],
 });
@@ -259,7 +263,12 @@ export const objectLayoutOptionsPeriod = defineScenario({
                 name: "Due",
                 within: { role: "combobox", name: "Grouping" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Due", "Relative", "Due"] }],
+            then: [
+                {
+                    texts: { css: "[data-slot=select-value]" },
+                    is: ["As page", "Due", "Relative", "Due"],
+                },
+            ],
         },
         { click: { role: "combobox", name: "Period" } },
         {
@@ -268,7 +277,12 @@ export const objectLayoutOptionsPeriod = defineScenario({
                 name: "Week",
                 within: { role: "combobox", name: "Period" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["Due", "Week", "Due"] }],
+            then: [
+                {
+                    texts: { css: "[data-slot=select-value]" },
+                    is: ["As page", "Due", "Week", "Due"],
+                },
+            ],
         },
         { click: { role: "combobox", name: "Ordering" } },
         {
@@ -277,7 +291,9 @@ export const objectLayoutOptionsPeriod = defineScenario({
                 name: "Priority",
                 within: { role: "combobox", name: "Ordering" },
             },
-            then: [{ texts: { css: "[data-slot=select-value]" }, is: ["None", "Priority"] }],
+            then: [
+                { texts: { css: "[data-slot=select-value]" }, is: ["As page", "None", "Priority"] },
+            ],
         },
     ],
 });

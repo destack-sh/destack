@@ -90,6 +90,16 @@ const styles = style.create({
         justifyItems: "end",
         justifyContent: "end",
     },
+    // stand at the row's end, beside the actions where a header has them
+    end: {
+        display: "flex",
+        flexShrink: 0,
+        gap: { default: space.rowGap, [media.pointerCoarse]: space[1] },
+        marginInlineStart: {
+            default: "auto",
+            [style.when.ancestor(":has([data-slot=header-actions])", headerMarker)]: 0,
+        },
+    },
 });
 
 /** The properties of a header's part, its native element's attributes included. */
@@ -134,6 +144,11 @@ export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement
             </AsyncBoundary>
         </OverflowHiddenContext>
     );
+}
+
+/** Render the controls after a header's actions, such as the button that closes a pane. */
+export function HeaderEnd(properties: HeaderElementProperties<HTMLDivElement>): JSX.Element {
+    return renderElement("div", "header-end", properties, styles.end);
 }
 
 /** Render a header's actions in an overflow, after a menu unless they have their own. */

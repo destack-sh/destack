@@ -109,7 +109,12 @@ import {
     GridLayout,
 } from "../gallery/index.ts";
 import { useFrame } from "../frame/context.ts";
-import { useObjectNavigation } from "../object-chip/index.ts";
+import {
+    type ObjectNavigation,
+    ObjectNavigationContext,
+    useObjectNavigation,
+} from "../object-chip/index.ts";
+import { FramePlacement } from "@destack/view/frame";
 import { ObjectCover } from "../object-cover/index.ts";
 import { ObjectChart, ObjectChartSelection } from "../object-chart/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
@@ -380,6 +385,57 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
 
 /** Render the objects as the layout's display shows them, by the type's default items. */
 export function ObjectLayoutDisplay<Row extends ObjectRow>(
+    properties: ObjectLayoutDisplayProperties<Row>,
+): JSX.Element {
+    const { query } = untrack(() => properties);
+
+    return (
+        <ObjectNavigationContext value={useLayoutNavigation(query)}>
+            <ObjectLayoutDisplayRoot {...properties} />
+        </ObjectNavigationContext>
+    );
+}
+
+/** Open the objects of a list as the layout says, a page of their own or beside the list. */
+function useLayoutNavigation(query: ObjectLayoutDisplayProperties<ObjectRow>["query"]) {
+    // leave a list outside a frame
+    const navigation = useContext(ObjectNavigationContext);
+    if (navigation === null) {
+        return null;
+    }
+    const isPeek = (reference: ObjectReference) =>
+        query.layout().opening === "peek" && query.catalog.type.is(reference);
+
+    return {
+        ...navigation,
+        link: (reference) => {
+            const link = navigation.link(reference);
+
+            // show an object beside the list where a plain press would open it here
+            return link === undefined || !isPeek(reference)
+                ? link
+                : {
+                      ...link,
+                      onClick: (event) => {
+                          const isHere = event.button === 0 && FramePlacement.of(event) === "here";
+                          if (isHere && !event.defaultPrevented) {
+                              event.preventDefault();
+                              navigation.open(reference, "peek");
+                          } else {
+                              link.onClick(event);
+                          }
+                      },
+                  };
+        },
+        open: (reference, placement) => {
+            const isBeside = placement === "here" && isPeek(reference);
+            navigation.open(reference, isBeside ? "peek" : placement);
+        },
+    } satisfies ObjectNavigation;
+}
+
+/** Render a layout's display inside the navigation of its objects. */
+function ObjectLayoutDisplayRoot<Row extends ObjectRow>(
     properties: ObjectLayoutDisplayProperties<Row>,
 ): JSX.Element {
     // follow the objects, and the list their rows share
