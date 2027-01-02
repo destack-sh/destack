@@ -311,8 +311,22 @@ const ticket = defineObject(
     (method) => ({
         create: method.create(),
         update: method.update(),
+        retitle: method.mutation({
+            permission: "write",
+            input: schema.object({ title: schema.string() }),
+        }),
     }),
-);
+).implement({
+    methods: {
+        // write the title through the ticket's update
+        retitle: async (call) => {
+            const input = { id: call.id, title: call.input.title };
+            await call.mutate(call.caller, [ticket.record("update", input, call.scope)]);
+
+            return call.target;
+        },
+    },
+});
 
 /** Badges of a person, whose history outlives them, except the drafts. */
 const badge = defineObject(
@@ -1187,6 +1201,21 @@ test("drop a session whose changes undo each other", async () => {
     // keep only its creation
     const listed = await call(revision, "list", {});
     expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
+});
+
+test("record a nested update in one session", async () => {
+    // retitle a ticket, then retitle it through a method in the same minute
+    const { call } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan" });
+    await call(ticket, "update", { id, title: "Trip" });
+    await call(ticket, "retitle", { id, title: "Route" });
+
+    // expect one revision of both edits
+    const { items } = await call(revision, "list", {});
+    const edits = items.filter(({ kind }) => kind === "update");
+    expect(edits.map(({ fields }) => fields)).toEqual([
+        { title: { before: "Plan", after: "Route" } },
+    ]);
 });
 
 test("start a revision after a restore", async () => {

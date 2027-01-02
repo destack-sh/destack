@@ -229,9 +229,10 @@ export const TrackedHistory = {
             ? await TrackedHistory.latestRevision(context, { parent, caller }, change.from.log)
             : undefined;
 
-        // continue a revision of this transaction
+        // continue a revision this transaction wrote
         const isSameTransaction =
-            latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
+            latest !== undefined &&
+            context.transaction.changes.change(table, { id: latest.id }) !== undefined;
 
         // tell a change of phase, such as a move to the trash, from an edit
         const marksOf = (names: readonly string[]) =>
