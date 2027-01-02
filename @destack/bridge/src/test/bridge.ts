@@ -102,6 +102,7 @@ export class TestBridge {
             parent,
             values,
             version: null,
+            createdAt: null,
             updatedAt: null,
             fields: null,
             isDeletable: true,

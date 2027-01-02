@@ -68,6 +68,7 @@ export const EmailRecord = defineRecord({
         preview: preview.replaceAll(FILLERS, "").replaceAll(/\s+/gu, " ").trim(),
         hasFiles: attachments.some(({ contentId }) => contentId === undefined),
     }),
+    createdAt: ({ at }) => at,
 });
 
 /** Name a person by the address where the email has no name. */

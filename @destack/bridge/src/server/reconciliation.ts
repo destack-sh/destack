@@ -8,6 +8,7 @@ import {
     type Condition,
     ObjectFile,
     type ObjectReconciliation,
+    type RecordTimes,
     Report,
     SYNCED,
 } from "@destack/object";
@@ -213,7 +214,12 @@ export class SourceReconciliation {
     }
 
     /** Write objects as the person may, recorded as the app's changes and managed by the source. */
-    async write(step: RecordStep, calls: readonly Call[], manager: Manager): Promise<void> {
+    async write(
+        step: RecordStep,
+        calls: readonly Call[],
+        manager: Manager,
+        times: RecordTimes | undefined,
+    ): Promise<void> {
         const { scope } = this.row;
         const mutation = { id: step.requestId, calls };
         await this.store.mutate(await step.authorize(), mutation, {
@@ -221,6 +227,7 @@ export class SourceReconciliation {
             scope,
             manager,
             author: this.author,
+            ...(times === undefined ? {} : { times }),
         });
     }
 

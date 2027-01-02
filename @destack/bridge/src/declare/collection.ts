@@ -18,6 +18,8 @@ export const CollectionRecord = schema.object({
     values: schema.jsonObject(),
     /** The provider's version, such as an etag, null for none. */
     version: schema.string().min(1).nullable(),
+    /** The time of the creation in UTC epoch milliseconds, null for unknown. */
+    createdAt: schema.number().int().nullable().default(null),
     /** The time of the last change in UTC epoch milliseconds, null for unknown. */
     updatedAt: schema.number().int().nullable(),
     /** The fields that the person may change, null for all. */
