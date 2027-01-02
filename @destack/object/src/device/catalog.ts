@@ -107,15 +107,15 @@ export class DeviceCatalog {
             }
         }
 
-        // refuse a scope's types that read a type without a description
+        // refuse a scope's types that count a type without a description
         const catalog = new DeviceCatalog(pool, database, instruments);
         for (const [scope, declared] of scopes) {
             if (invalid.has(scope)) {
                 continue;
             }
             const types = declared.flatMap(({ key }) => pool.objects.get(key) ?? []);
-            const reading = types.filter((type) => RelationGraph.read(type).length > 0);
-            const [missing] = reading.length === 0 ? [] : catalog.#references(reading).missing;
+            const counting = types.filter((type) => RelationGraph.counted(type).length > 0);
+            const [missing] = counting.length === 0 ? [] : catalog.#references(counting).missing;
             if (missing !== undefined) {
                 invalid.set(
                     scope,
@@ -226,17 +226,38 @@ export class DeviceCatalog {
         return this.#references(types).listed;
     }
 
-    /** List the keys of some types without those that refer to a type the catalog lacks. */
+    /** List the keys of some types without those that refer to or read a type the catalog lacks. */
     complete(keys: readonly string[]): string[] {
         // walk them together, then each alone once a reference is missing
         const { objects } = this.pool;
         const known = keys.flatMap((key) => objects.get(key) ?? []);
-        const isComplete = this.#references(known).missing.length === 0;
-        const complete = isComplete
-            ? known
-            : known.filter((type) => this.#references([type]).missing.length === 0);
+        const isComplete = (types: readonly ObjectType[]) => {
+            const { missing, unread } = this.#references(types);
+
+            return missing.length === 0 && unread.length === 0;
+        };
+        const complete = isComplete(known) ? known : known.filter((type) => isComplete([type]));
 
         return complete.map((type) => sync.ObjectTypeReference.key(type.typeReference));
+    }
+
+    /** List some types with the types they read, those the catalog has in its release. */
+    withRead(types: readonly ObjectType[]): ObjectType[] {
+        const { objects } = this.pool;
+        const released = types.map(
+            (type) => objects.get(sync.ObjectTypeReference.key(type.typeReference)) ?? type,
+        );
+
+        return new RelationGraph([...objects.values()]).withRead(released);
+    }
+
+    /** List the types among some with a layout that reads a type the catalog lacks. */
+    incomplete(types: readonly ObjectType[]): ObjectType[] {
+        const graph = new RelationGraph([...this.pool.objects.values()]);
+
+        return types.filter((type) =>
+            RelationGraph.followed(type).some((via) => graph.find(type, via) === undefined),
+        );
     }
 
     /** List the types a scope's clients declared, by reference. */
@@ -417,14 +438,20 @@ export class DeviceCatalog {
         return { keys, byScope };
     }
 
-    /** Walk some types and every type they refer to: the known ones, and the keys of the others. */
+    /**
+     * Walk some types and every type they refer to or read.
+     *
+     * A type is missing when a definition or a rollup needs it, and unread when only a layout does.
+     */
     #references(types: readonly ObjectType[]): {
         readonly listed: ObjectType[];
         readonly missing: string[];
+        readonly unread: string[];
     } {
         // walk the references of each definition beyond the exported types
         const listed = new Map<string, ObjectType>();
         const missing = new Set<string>();
+        const unread = new Set<string>();
         const pending = [...types];
         let graph: RelationGraph | undefined;
         for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
@@ -451,13 +478,16 @@ export class DeviceCatalog {
             }
 
             // take each type its rollups and layouts read
-            const relations = RelationGraph.read(type);
+            const relations = [
+                ...RelationGraph.counted(type).map((via) => ({ via, absent: missing })),
+                ...RelationGraph.followed(type).map((via) => ({ via, absent: unread })),
+            ];
             if (relations.length > 0) {
                 graph ??= new RelationGraph([...this.pool.objects.values()]);
-                for (const via of relations) {
+                for (const { via, absent } of relations) {
                     const related = graph.find(type, via)?.object;
                     if (related === undefined) {
-                        missing.add(`${key}.${via}`);
+                        absent.add(`${key}.${via}`);
                     } else {
                         pending.push(related);
                     }
@@ -465,7 +495,7 @@ export class DeviceCatalog {
             }
         }
 
-        return { listed: [...listed.values()], missing: [...missing] };
+        return { listed: [...listed.values()], missing: [...missing], unread: [...unread] };
     }
 
     /** List the keys of the types each scope's followers, requests and replicas query. */

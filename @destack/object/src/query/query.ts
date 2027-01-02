@@ -410,12 +410,14 @@ export class RelationGraph {
             .at(0);
     }
 
-    /** List some types with those their rollups and layouts read, transitively. */
+    /** List some types with those their rollups count and the known ones their layouts follow. */
     withRead(types: readonly ObjectType[]): ObjectType[] {
         // add each type once, as the graph may list a copy of a given one
         const found = [...types];
         for (const type of found) {
-            const read = RelationGraph.read(type).map((via) => this.related(type, via).object);
+            const counted = RelationGraph.counted(type).map((via) => this.related(type, via));
+            const followed = RelationGraph.followed(type).map((via) => this.find(type, via));
+            const read = [...counted, ...followed].flatMap((related) => related?.object ?? []);
             for (const object of read) {
                 if (!found.some((each) => each.same(object))) {
                     found.push(object);
@@ -478,12 +480,16 @@ export class RelationGraph {
             : { object: target, relation };
     }
 
-    /** List the relations that the rollups and the layouts of a type read. */
-    static read(type: ObjectType): string[] {
-        // read those its rollups count
+    /** List the relations that the rollups of a type count. */
+    static counted(type: ObjectType): string[] {
         const rollups = Object.values(type.rollups).flatMap((each) => Expression.rollups(each));
 
-        // read those the conditions of its layouts follow
+        return [...new Set(rollups.map(({ via }) => via))];
+    }
+
+    /** List the relations that the conditions of a type's layouts follow. */
+    static followed(type: ObjectType): string[] {
+        // resolve each condition over the type's fields
         const names = Namespace.fields(type.table, { extras: type.rollups });
         const followed = type.layouts.flatMap(({ where }) =>
             where === undefined
@@ -491,7 +497,7 @@ export class RelationGraph {
                 : Predicate.relations(Condition.resolve(type.table[TABLE].condition(where), names)),
         );
 
-        return [...new Set([...rollups, ...followed].map(({ via }) => via))];
+        return [...new Set(followed.map(({ via }) => via))];
     }
 
     /** Read a field's value type. */

@@ -1070,17 +1070,22 @@ export class DeviceReplica<
         return ObjectType.packages((this.#base ?? this).#types);
     }
 
-    /** Upgrade to a home's later packages of the store's types, as the home describes them. */
+    /** Upgrade to a home's later packages, and add the types that stored ones read and lack. */
     async #upgrade(
         packages: readonly PackageVersion[],
         remote: ObjectRemote,
         scope: string,
     ): Promise<void> {
-        // read the descriptions of the later packages, whose local types the home lacks
-        const earlier = this.#types.filter(
-            (type) => type.storage !== "local" && type.compare(packages) === "earlier",
+        // list the home's types among the store's, as it lacks the local ones
+        const homed = this.#types.filter(
+            (type) => type.storage !== "local" && type.compare(packages) !== undefined,
         );
-        const types = earlier.map((type) => type.typeReference);
+
+        // read the descriptions of the later and the incomplete ones
+        const incomplete = this.#catalog.incomplete(homed);
+        const types = homed
+            .filter((type) => type.compare(packages) === "earlier" || incomplete.includes(type))
+            .map((type) => type.typeReference);
         if (types.length > 0) {
             await this.$upgrade(await remote.types(scope, { types }, this.#closing.signal));
         }
@@ -1116,10 +1121,10 @@ export class DeviceReplica<
             const catalog = base.#catalog.copy();
             const upgraded = catalog.declare(later);
 
-            // group them by the scopes that have them, with the types their rollups read
+            // group them by the scopes that have them or a type that reads them, with what they read
             const declared = new Map(
                 [...base.#clients].map((client) => {
-                    const known = client.$objects.value;
+                    const known = catalog.withRead(client.$objects.value);
                     const own = upgraded.filter((type) => known.some((each) => each.same(type)));
 
                     return [client, client.#withReferences(own, catalog)] as const;

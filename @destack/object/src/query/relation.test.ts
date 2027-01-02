@@ -179,9 +179,13 @@ test("read the types that the layouts of a type follow", () => {
         (method) => ({ create: method.create({ permission: "read" }) }),
     );
 
-    // expect the comments beside the pages
-    const graph = new RelationGraph([page, comment]);
-    expect(graph.withRead([page]).map(({ name }) => name)).toEqual(["page", "comment"]);
+    // expect the comments beside the pages, and the pages alone without them
+    const read = (known: readonly ObjectType[]) =>
+        new RelationGraph(known).withRead([page]).map(({ name }) => name);
+    expect({ both: read([page, comment]), alone: read([page]) }).toEqual({
+        both: ["page", "comment"],
+        alone: ["page"],
+    });
 });
 
 test("refuse an attachment type listed twice", () => {
