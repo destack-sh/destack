@@ -119,6 +119,59 @@ test("continue to a path on the page's own origin, refusing another origin, a sc
     });
 });
 
+test("return to the object or app of a link", async () => {
+    // write where a sign-in with each return address continues
+    await using simulation = testSimulation();
+    const issuer = new Issuer(
+        "https://accounts.destack.test/oauth",
+        answer(undefined),
+        simulation.environment("issuer"),
+        new Bookmark(),
+    );
+    const origin = "https://accounts.destack.test";
+    const home = `${origin}/oauth/home`;
+    const ids =
+        "package-01a0c80b-614e-739e-a21a-66fd749e17ca/page/space-01a2d35c-9c06-7759-9422-feab526636be";
+    const object = `/object/${ids}/page-01a2d35c-9c06-7759-9422-feab526636be`;
+    const continued = (address: string) =>
+        issuer.continuation(new URLSearchParams({ return: address }));
+
+    // keep an object and an app, without credentials, queries or fragments
+    expect({
+        object: continued(`${origin}${object}`),
+        app: continued(`${origin}/@ada/work/tasks/board`),
+        query: continued(`${origin}${object}?return=https://evil.example/#top`),
+        credentials: continued(`https://ada:secret@accounts.destack.test${object}`),
+    }).toEqual({
+        object: `${origin}${object}`,
+        app: `${origin}/@ada/work/tasks/board`,
+        query: `${origin}${object}`,
+        credentials: `${origin}${object}`,
+    });
+
+    // send every other address Home
+    const refused = [
+        `https://evil.example${object}`,
+        `https://accounts.destack.test.evil.example${object}`,
+        `https://accounts.destack.test@evil.example${object}`,
+        `https://accounts.destack.test:8443${object}`,
+        `http://accounts.destack.test${object}`,
+        `//evil.example${object}`,
+        object,
+        `${origin}/%6fbject/${ids}/page-01`,
+        `${origin}${object}%2F..%2Foauth`,
+        `${origin}${object}/../../../../../oauth/sign-out`,
+        `${origin}/oauth/home?return=https://evil.example/`,
+        `${origin}/@ada/work/tasks/..%5c..%5coauth`,
+        `${origin}/@ada/site.git`,
+        "javascript:alert(1)",
+        "",
+    ];
+    expect(refused.map((address) => [address, continued(address)])).toEqual(
+        refused.map((address) => [address, home]),
+    );
+});
+
 test("read the person from a session answer", async () => {
     // answer with a session and extra person fields
     await using simulation = testSimulation();
