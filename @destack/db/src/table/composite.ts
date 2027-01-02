@@ -1,4 +1,5 @@
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { DatabaseError } from "../error/error.ts";
 import { Condition, type JsonCondition } from "../query/condition.ts";
 import type { Row } from "./row.ts";
 import type { ColumnValue } from "./column.ts";
@@ -6,6 +7,9 @@ import type { Variant } from "./variant.ts";
 
 /** The operators a composite takes beside a value, each on its identifying part. */
 const PRESENCE = ["isNull", "isNotNull"] as const;
+
+/** Where a value comes from: a write, or a condition of a query. */
+export type ValueSource = "value" | "condition";
 
 /** A value stored over several columns, as one composite or variant. */
 export type Stored<Columns extends string = string> =
@@ -292,7 +296,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         }
 
         // fill in the defaults, and refuse a shared part other than the row's
-        const given = { ...this.defaults, ...this.#given(name, value) };
+        const given = { ...this.defaults, ...this.#given("value", name, value) };
         for (const [part, column] of Object.entries(this.shared)) {
             const owned = row[column];
             const found = given[part];
@@ -356,7 +360,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
 
         // refuse a presence operator other than true, which conditions do not take
         if (presence !== undefined && operators[presence] !== true) {
-            throw new TypeError(`condition of '${name}' is invalid: '${presence}' must be true`);
+            throw Composite.refusal("condition", name, `'${presence}' must be true`);
         }
         // match an absent or present value by its key part
         else if (presence !== undefined) {
@@ -424,7 +428,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     /** Write equality on a whole value's parts, an absent one as null, else on the parts given. */
     #equal(name: string, value: JsonValue): JsonCondition {
         // compare each stored part given, and an absent part as null for a whole value
-        const given = this.#given(name, value);
+        const given = this.#given("condition", name, value);
         const isWhole = this.schema.safeParse({ ...this.constants, ...given }).success;
         let isSimple = true;
         const simple: Record<string, JsonCondition[string]> = {};
@@ -465,14 +469,20 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     }
 
     /** Read a value's parts, refusing a value that is no object or changes a constant part. */
-    #given(name: string, value: JsonValue): Readonly<Record<string, JsonValue | undefined>> {
-        const given = Composite.object(name, value);
+    #given(
+        source: ValueSource,
+        name: string,
+        value: JsonValue,
+    ): Readonly<Record<string, JsonValue | undefined>> {
+        const given = Composite.object(source, name, value);
         for (const [part, constant] of Object.entries(this.constants)) {
             const found = given[part];
             if (found !== undefined && found !== constant) {
                 const shown = typeof found === "string" ? found : JSON.stringify(found);
-                throw new TypeError(
-                    `value of '${name}' is invalid: its '${part}' must be '${constant}', not '${shown}'`,
+                throw Composite.refusal(
+                    source,
+                    name,
+                    `its '${part}' must be '${constant}', not '${shown}'`,
                 );
             }
         }
@@ -481,15 +491,28 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     }
 
     /** Read a composite value as an object, refusing anything else. */
-    static object(name: string, value: JsonValue): Readonly<Record<string, JsonValue | undefined>> {
+    static object(
+        source: ValueSource,
+        name: string,
+        value: JsonValue,
+    ): Readonly<Record<string, JsonValue | undefined>> {
         if (typeof value !== "object" || value === null || Array.isArray(value)) {
-            throw new TypeError(`value of '${name}' is invalid: must be an object`);
+            throw Composite.refusal(source, name, "must be an object");
         }
         if (Composite.isFlatObject(value)) {
             return value;
         }
 
         return JsonValue.object(value);
+    }
+
+    /** Describe an invalid value: a caller's wrong query in a condition, else a wrong write. */
+    static refusal(source: ValueSource, name: string, reason: string): Error {
+        const message = `${source} of '${name}' is invalid: ${reason}`;
+
+        return source === "condition"
+            ? DatabaseError.of("QUERY_INVALID", message)
+            : new TypeError(message);
     }
 
     /** Report whether a value is a flat JSON object. */

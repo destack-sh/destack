@@ -1,3 +1,4 @@
+import { DatabaseError } from "../error/error.ts";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { text } from "./column.ts";
@@ -95,7 +96,7 @@ test("refuse changed constant parts", () => {
         refused(() => links.row({ target: { ...task, scope: "" } })),
     ]).toEqual([
         "TypeError: value of 'list' is invalid: its 'type' must be 'list', not 'page'",
-        "TypeError: value of 'list' is invalid: its 'type' must be 'list', not 'page'",
+        "FamilyError: condition of 'list' is invalid: its 'type' must be 'list', not 'page'",
         String(reference.safeParse({ ...task, scope: "" }).error),
     ]);
 });
@@ -154,7 +155,7 @@ test("write composite conditions", () => {
 
 test("refuse a presence operator other than true", () => {
     expect(() => links.condition({ list: { isNull: false } })).toThrow(
-        new TypeError("condition of 'list' is invalid: 'isNull' must be true"),
+        DatabaseError.of("QUERY_INVALID", "condition of 'list' is invalid: 'isNull' must be true"),
     );
 });
 
