@@ -1,5 +1,7 @@
-import { principal } from "@destack/access";
+import { ANONYMOUS, principal } from "@destack/access";
+import { NetworkError, REQUEST_TIMEOUT_MILLISECONDS, waitAborted } from "@destack/environment";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { Failure } from "@destack/error";
 import { OriginPath } from "@destack/package";
 import { FileResponse } from "@destack/package/file";
 import { Digest } from "@destack/schema";
@@ -26,7 +28,10 @@ const BOB = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000002",
 );
 
-/** Describe the pages of a person at a build: Home's shell, and the board it mounts. */
+/** The failure of a request without a connection. */
+const LOST = NetworkError.of("FETCH_UNAVAILABLE", "fetch is unavailable: the network is lost");
+
+/** Describe the pages of a person at a linked build: Home's shell, and the board it mounts. */
 function describe(user: ViewContext["user"], build: string): OfflinePageSet {
     const digest = Digest.parse(build.repeat(64));
     const context = (name: string, view: string) =>
@@ -36,7 +41,7 @@ function describe(user: ViewContext["user"], build: string): OfflinePageSet {
             account: "account-01996ab0-0000-7000-8000-00000000f008",
             address: "@example",
             view,
-            build: digest,
+            build: Digest.parse("0".repeat(64)),
             link: digest,
             base: "",
             root: "",
@@ -70,7 +75,8 @@ function describe(user: ViewContext["user"], build: string): OfflinePageSet {
 /** Open a browser whose server describes some pages and has their files. */
 function open(set: OfflinePageSet) {
     // serve the pages and their files, except the lost ones
-    const environment = new BrowserSimulation(testSimulation()).environment("device");
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("device");
     const requests: string[] = [];
     const server = { set, lost: new Set<string>(), requests };
     const headers = { "cache-control": FileResponse.cacheControl("immutable") };
@@ -89,6 +95,25 @@ function open(set: OfflinePageSet) {
     const pages = new PageCache(ORIGIN, { ...environment, network });
     const store = new PageStorage(ORIGIN, environment.storage);
 
+    /** Open the pages over a link and an answer to each request of the page set. */
+    const openOver = (isOnline: () => boolean, answer?: (request: Request) => Promise<Response>) =>
+        new PageCache(ORIGIN, {
+            ...environment,
+            network: {
+                ...environment.network,
+                get isOnline() {
+                    return isOnline();
+                },
+                fetch: (request) => {
+                    if (!isOnline()) {
+                        return Promise.reject(LOST);
+                    }
+
+                    return answer?.(request) ?? fetch(request);
+                },
+            },
+        });
+
     /** Read the person and the build of each page the device opens. */
     const read = async () => {
         const document = await store.document(new URL("/tasks/board?a=1", ORIGIN));
@@ -101,11 +126,11 @@ function open(set: OfflinePageSet) {
         return [shell, board?.context].map((each) =>
             each === undefined
                 ? "none"
-                : `${each.user.id === ADA.id ? "ada" : "bob"} ${each.build[0]}`,
+                : `${each.user.id === ADA.id ? "ada" : "bob"} ${each.link[0]}`,
         );
     };
 
-    return { server, pages, store, read };
+    return { server, pages, store, read, openOver, environment, simulation };
 }
 
 test("store each page after its files and open it", async () => {
@@ -163,6 +188,100 @@ test("leave an app at its last build until its files load", async () => {
         ["ada b", "ada b"],
         ["ada b", "none"],
     ]);
+});
+
+test("store the pages before the database changes", async () => {
+    // renew a device without pages, then store build a and serve build b
+    const context = open(describe(ADA, "a"));
+    const { server, pages, read, environment, simulation } = context;
+    const { signal } = new AbortController();
+    const next = { installation: "home", link: Digest.parse("b".repeat(64)), user: ADA };
+    await pages.renew(next, signal, REQUEST_TIMEOUT_MILLISECONDS);
+    const without = await read();
+    await pages.follow(ADA, signal);
+    server.set = describe(ADA, "b");
+
+    // renew without the link past the limit, then get the link back
+    const linked = context.openOver(() => environment.network.isOnline);
+    simulation.network.isolate("device");
+    let isSettled = false;
+    const refreshing = linked
+        .renew(next, signal, REQUEST_TIMEOUT_MILLISECONDS)
+        .then(() => void (isSettled = true));
+    await simulation.run(environment.clock.now() + REQUEST_TIMEOUT_MILLISECONDS * 2);
+    const offline = { pages: await read(), isSettled };
+    simulation.network.rejoin("device");
+    await refreshing;
+    const online = await read();
+
+    // expect a wait for the link, and none once the running page is stored
+    simulation.network.isolate("device");
+    await linked.renew(next, signal, REQUEST_TIMEOUT_MILLISECONDS);
+    expect({ without, offline, online }).toEqual({
+        without: ["none", "none"],
+        offline: { pages: ["ada a", "ada a"], isSettled: false },
+        online: ["ada b", "ada b"],
+    });
+});
+
+test("leave a person's pages when a visitor's page opens", async () => {
+    // store the pages of Ada, then open a later build without a person
+    const { server, pages, read } = open(describe(ADA, "a"));
+    const { signal } = new AbortController();
+    await pages.follow(ADA, signal);
+    const stored = server.requests.length;
+    const link = Digest.parse("b".repeat(64));
+    await pages.renew({ installation: "tasks", link, user: ANONYMOUS }, signal);
+
+    // expect the pages of Ada, without a request
+    expect({ pages: await read(), requests: server.requests.length - stored }).toEqual({
+        pages: ["ada a", "ada a"],
+        requests: 0,
+    });
+});
+
+test("stop storing the pages at the limit while the link is up", async () => {
+    // store build a and serve build b
+    const { server, pages, read, openOver, environment, simulation } = open(describe(ADA, "a"));
+    const { signal } = new AbortController();
+    const next = { installation: "home", link: Digest.parse("b".repeat(64)), user: ADA };
+    await pages.follow(ADA, signal);
+    server.set = describe(ADA, "b");
+
+    // refuse, lose and never answer the requests
+    const answers: ((request: Request) => Promise<Response>)[] = [
+        () => Promise.resolve(new Response("busy", { status: 503 })),
+        () => Promise.reject(LOST),
+        async (request) => {
+            await waitAborted(request.signal);
+            throw request.signal.reason;
+        },
+    ];
+    const ends = [];
+    for (const answer of answers) {
+        const start = environment.clock.now();
+        const ended = openOver(() => true, answer)
+            .renew(next, signal, REQUEST_TIMEOUT_MILLISECONDS)
+            .then(
+                () => ["stored", 0],
+                (error: unknown) => [
+                    Failure.of(error).code,
+                    Math.floor((environment.clock.now() - start) / REQUEST_TIMEOUT_MILLISECONDS),
+                ],
+            );
+        await simulation.run(start + REQUEST_TIMEOUT_MILLISECONDS * 3);
+        ends.push(await ended);
+    }
+
+    // expect an end at once or at the limit, over the earlier pages
+    expect({ ends, pages: await read() }).toEqual({
+        ends: [
+            ["SERVICE_UNAVAILABLE", 0],
+            ["SERVICE_UNAVAILABLE", 1],
+            ["GATEWAY_TIMEOUT", 1],
+        ],
+        pages: ["ada a", "ada a"],
+    });
 });
 
 test("remove another person's pages before the server answers", async () => {

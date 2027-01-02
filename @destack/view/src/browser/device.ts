@@ -228,6 +228,8 @@ export class PageDevice {
                 root: authorization.root,
                 session: authorization.session,
                 build: context.build,
+                installation: context.installation.name,
+                link: context.link,
                 log: address.searchParams.get(LOG_PARAMETER),
                 logLevel: context.logLevel ?? "info",
             };

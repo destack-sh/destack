@@ -1,4 +1,4 @@
-import { type Environment, Level } from "@destack/environment";
+import { type Environment, Level, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import { broadcastChannel } from "@destack/db/channel";
@@ -14,6 +14,7 @@ import { startWorkerTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { type CaptureScope, TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { DeviceRequest, DeviceRole } from "../browser/request.ts";
+import { PageCache } from "./page.ts";
 
 export { BrowserEnvironment } from "@destack/environment/browser";
 
@@ -122,6 +123,18 @@ export function serveDevice(
                         ...(request.device === undefined ? {} : { device: request.device }),
                         remote: connection,
                         storage: { rows: STORED_ROWS },
+                        // store the pages that read changed tables first, until the tab ends the worker
+                        beforeApply: async ({ isAdding }) => {
+                            if (!isAdding) {
+                                const pages = new PageCache(request.root, environment);
+                                const { installation, link, caller: user } = request;
+                                const running = { installation, link, user };
+                                const { signal } = new AbortController();
+                                await pages
+                                    .renew(running, signal, REQUEST_TIMEOUT_MILLISECONDS)
+                                    .catch((error: unknown) => instruments.captureException(error));
+                            }
+                        },
                         publisher: (followed) => connection.home(followed),
                         deliver: (signal, body, abort) =>
                             OtlpExporter.send(target, signal, body, abort),
