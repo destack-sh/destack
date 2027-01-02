@@ -50,6 +50,9 @@ const LABELED_EDITED = t.context("label")`edited`;
 /** The most lines an item shows of quoted words, or of a value. */
 const QUOTE_LINES = 2;
 
+/** The kinds of values that read as words. */
+const WORDS: ReadonlySet<ValueType["kind"]> = new Set(["text", "message", "language", "zone"]);
+
 /** The width of a history's list which writes a change after the title of its object. */
 const ROW = "@container object-list (width > 28rem)";
 
@@ -788,20 +791,39 @@ function ChangedValue(properties: {
     const period = () =>
         read({ object: properties.object, name: properties.field }, properties.value);
 
-    // write a list as text, which wraps, except one of texts, which show as badges
+    // write words as text, which wraps
     const locale = useLocale();
-    const list = () =>
-        Array.isArray(properties.value) && ActionInput.item(properties.type)?.kind !== "text"
-            ? ValueType.plain(properties.type, properties.value, locale())
+    const words = () => {
+        const { type, value } = properties;
+
+        return value !== undefined && isWords(type, value)
+            ? ValueType.plain(type, value, locale())
             : undefined;
+    };
 
     return (
         <Switch fallback={<Value type={properties.type} value={properties.value} />}>
             <Match when={title()}>{(shown) => <LineText text={shown()} />}</Match>
             <Match when={period()}>{(shown) => <>{shown()}</>}</Match>
-            <Match when={list()}>{(shown) => <>{shown()}</>}</Match>
+            <Match when={words()}>{(shown) => <>{shown()}</>}</Match>
         </Switch>
     );
+}
+
+/** Report whether a value reads as words, without a face of its own. */
+function isWords(type: ValueType, value: JsonValue): boolean {
+    // leave texts in a list to their badges
+    if (Array.isArray(value)) {
+        return ActionInput.item(type)?.kind !== "text";
+    }
+    // leave a glyph and a file to their pictures
+    else if (type.kind === "json") {
+        return (
+            ValueType.glyph(type, value) === undefined && ValueType.file(type, value) === undefined
+        );
+    }
+
+    return WORDS.has(type.kind);
 }
 
 /** Read a side of a change without the items of a list on both sides, absent for nothing. */

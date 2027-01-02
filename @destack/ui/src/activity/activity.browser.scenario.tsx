@@ -160,6 +160,12 @@ function sessions(now: number): { readonly by: string; readonly revision: Sessio
             estimate: { before: null, after: 3 },
             summary: { before: "Draft prices", after: null },
         }),
+        session("Ada", 6, "update", {
+            summary: {
+                before: "Draft the prices of all three plans for the release in the autumn",
+                after: "Draft prices",
+            },
+        }),
         session("Grace", 26, "update", { status: { before: "todo", after: "doing" } }),
         session("Ada", 30, "update", { hours: { before: [WORK, LATE], after: [WORK] } }),
         session("Ada", 31, "update", { hours: { before: [WORK], after: [WORK, LATE] } }),
@@ -203,6 +209,7 @@ export const activityRevisions = defineScenario({
                 "Estimate3",
                 "SummaryDraft prices",
                 "Due18 Dec",
+                "SummaryDraft the prices of all three plans for the release in the autumnDraft prices",
                 "StatusTodoDoing",
                 "HoursEvery week on Monday from 18:00 to 19:00",
                 "HoursEvery week on Monday from 18:00 to 19:00",
