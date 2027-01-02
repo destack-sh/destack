@@ -410,12 +410,12 @@ export class RelationGraph {
             .at(0);
     }
 
-    /** List some types with those their rollups read, transitively. */
-    withRollups(types: readonly ObjectType[]): ObjectType[] {
+    /** List some types with those their rollups and layouts read, transitively. */
+    withRead(types: readonly ObjectType[]): ObjectType[] {
         // add each type once, as the graph may list a copy of a given one
         const found = [...types];
         for (const type of found) {
-            const read = RelationGraph.counted(type).map((via) => this.related(type, via).object);
+            const read = RelationGraph.read(type).map((via) => this.related(type, via).object);
             for (const object of read) {
                 if (!found.some((each) => each.same(object))) {
                     found.push(object);
@@ -478,11 +478,20 @@ export class RelationGraph {
             : { object: target, relation };
     }
 
-    /** List the relations that the rollups of a type read. */
-    static counted(type: ObjectType): string[] {
+    /** List the relations that the rollups and the layouts of a type read. */
+    static read(type: ObjectType): string[] {
+        // read those its rollups count
         const rollups = Object.values(type.rollups).flatMap((each) => Expression.rollups(each));
 
-        return [...new Set(rollups.map(({ via }) => via))];
+        // read those the conditions of its layouts follow
+        const names = Namespace.fields(type.table, { extras: type.rollups });
+        const followed = type.layouts.flatMap(({ where }) =>
+            where === undefined
+                ? []
+                : Predicate.relations(Condition.resolve(type.table[TABLE].condition(where), names)),
+        );
+
+        return [...new Set([...rollups, ...followed].map(({ via }) => via))];
     }
 
     /** Read a field's value type. */

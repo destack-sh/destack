@@ -107,15 +107,15 @@ export class DeviceCatalog {
             }
         }
 
-        // refuse a scope's types that count a type without a description
+        // refuse a scope's types that read a type without a description
         const catalog = new DeviceCatalog(pool, database, instruments);
         for (const [scope, declared] of scopes) {
             if (invalid.has(scope)) {
                 continue;
             }
             const types = declared.flatMap(({ key }) => pool.objects.get(key) ?? []);
-            const counted = types.filter((type) => RelationGraph.counted(type).length > 0);
-            const [missing] = counted.length === 0 ? [] : catalog.#references(counted).missing;
+            const reading = types.filter((type) => RelationGraph.read(type).length > 0);
+            const [missing] = reading.length === 0 ? [] : catalog.#references(reading).missing;
             if (missing !== undefined) {
                 invalid.set(
                     scope,
@@ -447,16 +447,16 @@ export class DeviceCatalog {
                 }
             }
 
-            // take each type its rollups read
-            const rollups = RelationGraph.counted(type);
-            if (rollups.length > 0) {
+            // take each type its rollups and layouts read
+            const relations = RelationGraph.read(type);
+            if (relations.length > 0) {
                 graph ??= new RelationGraph([...this.pool.objects.values()]);
-                for (const via of rollups) {
-                    const counted = graph.find(type, via)?.object;
-                    if (counted === undefined) {
+                for (const via of relations) {
+                    const related = graph.find(type, via)?.object;
+                    if (related === undefined) {
                         missing.add(`${key}.${via}`);
                     } else {
-                        pending.push(counted);
+                        pending.push(related);
                     }
                 }
             }
