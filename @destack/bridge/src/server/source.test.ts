@@ -3077,7 +3077,7 @@ test("delete no items with their agenda", async () => {
         trashed: { there: 5, writes: 0, synced: "Synced" },
         restored: { there: 5, writes: 0, synced: "Synced" },
         back: 5,
-        during: { there: 3, writes: 2, synced: "Synced" },
+        during: { there: 4, writes: 1, synced: "Synced" },
         after: { there: 3, writes: 2, synced: "Synced" },
         purged: { there: 3, writes: 2, synced: undefined },
     });
@@ -3138,7 +3138,7 @@ test("send nothing without access or a loan", async () => {
     };
     const denied = await change("Denied");
     const later = await change("Later");
-    expect({ taken, lent, denied, later }).toEqual({ taken: 2, lent: 4, denied: 6, later: 6 });
+    expect({ taken, lent, denied, later }).toEqual({ taken: 1, lent: 4, denied: 5, later: 5 });
 });
 
 test("send changes made during a request", async () => {
@@ -3256,7 +3256,7 @@ test("keep detached entries, and stop on unfollow", async () => {
         isEnded: ended?.endedAt !== null,
     }).toEqual({
         own: { there: ["Item a", "Item b", "Item c"], writes: 0 },
-        writes: 2,
+        writes: 1,
         dueAt: null,
         isEnded: true,
     });
@@ -3426,7 +3426,7 @@ test("keep entries created during a listing", async () => {
         counts.push([(await entries.findMany({ scope })).length, api.size]);
     }
     expect(counts).toEqual([
-        [4, 5],
+        [5, 5],
         [5, 5],
         [5, 5],
     ]);

@@ -23,7 +23,7 @@ export class RecordLookup {
     readonly declaration: SourceDeclaration;
     /** The crypto for identifiers. */
     readonly #crypto: DigestCrypto;
-    /** The rows by identifier, null for a missing row. */
+    /** The rows by type and key, null for a missing row. */
     readonly #rows = new Map<string, RecordRow | null>();
 
     /** Look up the records of a source in a view. */
@@ -43,32 +43,33 @@ export class RecordLookup {
     /** Read the rows of some records in one query. */
     async load(keys: readonly RecordKey[]): Promise<void> {
         // skip cached rows
-        const ids = await Promise.all(
-            keys.map(async (key) => [await this.id(key), key.key] as const),
-        );
-        const missing = new Map(ids.filter(([id]) => !this.#rows.has(id)));
+        const names = keys.map((key) => [RecordLookup.#name(key), key.key] as const);
+        const missing = new Map(names.filter(([name]) => !this.#rows.has(name)));
         if (missing.size === 0) {
             return;
         }
 
-        // read rows by key
+        // read rows by key, since imports change identifiers
         const { id: sourceId, scope } = this.#source;
         const rows = await this.#view.read(record.table).findMany({
             where: { scope, source: { id: sourceId }, key: { in: [...missing.values()] } },
         });
+        const found = new Map(
+            rows.map((row) => [RecordLookup.#name({ $type: row.type, key: row.key }), row]),
+        );
 
         // refuse a second type for one key
-        const other = rows.find((row) => !missing.has(row.id) && !this.#rows.has(row.id));
+        const other = [...found].find(([name]) => !missing.has(name) && !this.#rows.has(name));
         if (other !== undefined) {
             throw BridgeError.of(
                 "RECORD_INVALID",
-                `record '${other.key}' is invalid: a record of another type has its key`,
+                `record '${other[1].key}' is invalid: a record of another type has its key`,
             );
         }
 
         // cache the rows, with null for each missing row
-        for (const id of missing.keys()) {
-            this.#rows.set(id, rows.find((row) => row.id === id) ?? null);
+        for (const name of missing.keys()) {
+            this.#rows.set(name, found.get(name) ?? null);
         }
     }
 
@@ -76,7 +77,7 @@ export class RecordLookup {
     async row(key: RecordKey): Promise<RecordRow | undefined> {
         await this.load([key]);
 
-        return this.#rows.get(await this.id(key)) ?? undefined;
+        return this.#rows.get(RecordLookup.#name(key)) ?? undefined;
     }
 
     /** Find the row of a record by its key, or by the key given to `create`. */
@@ -93,7 +94,7 @@ export class RecordLookup {
         return made?.values === null ? made : undefined;
     }
 
-    /** Derive the identifier of a record's row. */
+    /** Derive the identifier of a new record's row. */
     async id({ $type: type, key }: RecordKey): Promise<RecordRow["id"]> {
         return record.identifier(await this.#derive(record.identity, [this.#source.id, type, key]));
     }
@@ -170,6 +171,11 @@ export class RecordLookup {
         const id = await this.#derive(record.identity, [this.#source.id, objectId]);
 
         return Identifier.uuid(record.identifier(id)).replaceAll("-", "");
+    }
+
+    /** Write the type and the key of a record as one text. */
+    static #name({ $type: type, key }: RecordKey): string {
+        return canonicalize([type, key]);
     }
 
     /** Derive an identifier from the source and some parts. */
