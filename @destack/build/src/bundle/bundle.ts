@@ -24,7 +24,7 @@ const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 7, oldest: 5 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 42;
+export const LINK_CACHE_KEY = 43;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =
@@ -1201,6 +1201,7 @@ export class BuildBundle {
             readonly code: string;
             readonly packages: readonly PackageId[];
         }[],
+        emitted: ReadonlySet<string>,
         isHosted: (specifier: string) => boolean,
         crypto: DigestCrypto,
     ): Promise<Map<string, DigestedChunk>> {
@@ -1241,7 +1242,7 @@ export class BuildBundle {
                     }
                 }
 
-                // find the own chunks its URLs load, and the files, a published asset by its name
+                // find the own chunks, published assets and emitted files its URLs load
                 const assets: string[] = [];
                 for (const loaded of code.matchAll(FILE_URL)) {
                     const literal = present(loaded.groups?.["path"], "the URL's path");
@@ -1252,7 +1253,7 @@ export class BuildBundle {
                         spans.push({ start, end, isQuoted: true, load: "url", target: { path } });
                     } else if (literal.startsWith(PUBLISHED_URL)) {
                         assets.push(BuildBundle.published(literal.slice(PUBLISHED_URL.length)));
-                    } else {
+                    } else if (emitted.has(path)) {
                         assets.push(path);
                     }
                 }

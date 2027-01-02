@@ -694,6 +694,7 @@ class BuildLink {
                     code: chunk.code,
                     packages: nth(translated, index),
                 })),
+                new Set(primary.assets.map(([path]) => path)),
                 isExternal,
                 crypto,
             ),
@@ -749,6 +750,7 @@ class BuildLink {
             const packages = await this.#packages(chunk, resolution);
             const addressed = await BuildBundle.address(
                 [{ fileName: chunk.fileName, code: chunk.code, packages }],
+                new Set(),
                 isExternal,
                 crypto,
             );

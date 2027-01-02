@@ -1417,6 +1417,29 @@ test("link the files Vite preloads before a dynamic import", async () => {
     });
 });
 
+test("leave a missing file out of a chunk", async () => {
+    // link an app whose module loads a file its package does not have
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const platformImage = await platform(store, VIEW, crypto);
+    const code = 'export const load = () => new URL("./missing.js", import.meta.url).href;\n';
+    const image = await app(store, code, platformImage, crypto);
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+
+    // expect the chunk alone, at its address
+    const entry = found(linked.exports, "@example/app").chunk;
+    expect({
+        assets: found(linked.chunks, entry).assets,
+        loads: linked.loads("@example/app"),
+        addresses: linked.addresses("@example/app", ""),
+    }).toEqual({
+        assets: [],
+        loads: [`${entry}.js`],
+        addresses: [`/.destack/chunk/${entry}.js`],
+    });
+});
+
 test("leave a stylesheet off a page importing an empty module", async () => {
     // link a platform, then an app that imports only the view's empty types module
     await using simulation = testSimulation();
