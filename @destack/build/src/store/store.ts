@@ -1,5 +1,5 @@
 import { Cache, type Environment, Pipe, waitAborted } from "@destack/environment";
-import { Digest, found, present, schema, type Version } from "@destack/schema";
+import { Digest, found, JsonValue, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
 import {
@@ -1693,17 +1693,23 @@ export class BuildStore<
     /** Delete the directories of dropped builds, none for a store without directories. */
     async clean(): Promise<void> {}
 
-    /** Store a build's content under a release, a new manifest over the same lists and files. */
+    /** Store a build's content as a release, with a new manifest over the same lists and files. */
     async release(
         digest: Digest,
-        versions: { readonly version: Version; readonly destack: Version },
+        {
+            version,
+            destack,
+            requires,
+        }: Pick<BuildManifest, "destack" | "requires"> & { readonly version: Version },
     ): Promise<Digest> {
         // leave an npm unit's build, and one already at the versions, as it is
         const source = await this.contents(digest);
         const { manifest } = source;
         if (
             !BuildManifest.isPackage(manifest) ||
-            (manifest.package.version === versions.version && manifest.destack === versions.destack)
+            (manifest.package.version === version &&
+                manifest.destack === destack &&
+                JsonValue.equals(manifest.requires, requires))
         ) {
             return digest;
         }
@@ -1712,8 +1718,9 @@ export class BuildStore<
         const released = source.rewrite(
             () => ({
                 ...manifest,
-                package: { ...manifest.package, version: versions.version },
-                destack: versions.destack,
+                package: { ...manifest.package, version },
+                destack,
+                requires,
             }),
             new BuildFileCache(),
         );
