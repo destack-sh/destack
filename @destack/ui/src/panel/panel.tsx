@@ -621,11 +621,11 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                             keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
                         }
                         aria-disabled={own.isEnabled() ? undefined : "true"}
-                        aria-busy={own.isRunning() ? "true" : undefined}
+                        aria-busy={own.isBusy() ? "true" : undefined}
                         xstyle={[
                             isPermitted() === undefined && styles.menuUnknown,
                             isPermitted() === false && styles.menuHidden,
-                            own.isRunning() && styles.menuBusy,
+                            own.isBusy() && styles.menuBusy,
                         ]}
                         onClick={() => own.isEnabled() && own.start()}
                     >

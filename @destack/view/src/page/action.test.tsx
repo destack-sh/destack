@@ -789,6 +789,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: false,
                 isRemoval: false,
                 isRestoration: false,
+                isMain: false,
                 origin: { kind: "engine" },
                 isEnabled: true,
                 state: {
@@ -806,6 +807,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: false,
                 isRemoval: false,
                 isRestoration: false,
+                isMain: false,
                 origin: { kind: "engine" },
                 isEnabled: true,
                 state: { kind: "enter", input: present(date, "the day").describe() },
@@ -818,6 +820,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: false,
                 isRemoval: false,
                 isRestoration: false,
+                isMain: false,
                 origin: { kind: "engine" },
                 isEnabled: true,
                 state: { kind: "check", isOn: true },
@@ -830,6 +833,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: true,
                 isRemoval: true,
                 isRestoration: false,
+                isMain: false,
                 origin: { kind: "engine" },
                 isEnabled: true,
                 state: { kind: "run" },
@@ -3837,7 +3841,7 @@ test("mark a control while its action runs", async () => {
         await wait(0);
         flush();
 
-        return [actions.isRunning(control), actions.isRunning(other)];
+        return [control, other].map((each) => [actions.isRunning(each), actions.isBusy(each)]);
     };
 
     // read the state before the run, during the question and the work, and after
@@ -3850,10 +3854,22 @@ test("mark a control while its action runs", async () => {
     const after = await read();
 
     expect({ before, asking, working, after }).toEqual({
-        before: [false, false],
-        asking: [false, false],
-        working: [true, false],
-        after: [false, false],
+        before: [
+            [false, false],
+            [false, false],
+        ],
+        asking: [
+            [true, false],
+            [false, false],
+        ],
+        working: [
+            [true, true],
+            [false, false],
+        ],
+        after: [
+            [false, false],
+            [false, false],
+        ],
     });
 });
 

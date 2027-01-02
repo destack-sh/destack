@@ -1,7 +1,7 @@
 import { IconName } from "@destack/icon";
 import { type Localization, Shortcut } from "@destack/locale";
 import {
-    type Action,
+    Action,
     ActionInputDescription,
     type ActionInputs,
     type Choice,
@@ -88,6 +88,8 @@ export const MenuEntry = schema.object({
     isRemoval: schema.boolean(),
     /** Whether it brings what it runs on back into view, as a restore or an unarchive does. */
     isRestoration: schema.boolean(),
+    /** Whether the action is a main one of its objects. */
+    isMain: schema.boolean().default(false),
     /** Where it comes from, the engine for an entry of a page that does not say. */
     origin: MenuEntryOrigin.default({ kind: "engine" }),
     /** Whether a person can press it. */
@@ -207,16 +209,24 @@ export class PageMenu implements MenuSource {
                 ),
         );
 
-        // describe each action in its own memo, deleting last
+        // follow the language
         const locale = useLocale();
         this.#locale = locale;
+
+        // order the actions
+        const order = createMemo(() => {
+            // list main actions first and deleting last
+            const all = [...this.#listed().values()];
+            const deletions = all.filter(({ call }) => call?.isDeletion === true);
+            const others = all.filter((action) => !deletions.includes(action));
+            const main = new Set(Action.main(others));
+
+            return { main, all: [...new Set([...main, ...others, ...deletions])] };
+        });
+
+        // describe each action in its own memo
         const described = mapArray(
-            () =>
-                [...this.#listed().values()].toSorted(
-                    (one, other) =>
-                        Number(one.call?.isDeletion ?? false) -
-                        Number(other.call?.isDeletion ?? false),
-                ),
+            () => order().all,
             (action) => {
                 // enable one that picks an object once those it is on have any
                 const entry = createMemo(() => actions.entry(action, element(), locale(), given));
@@ -245,7 +255,13 @@ export class PageMenu implements MenuSource {
                 return createMemo(() => {
                     const own = entry();
 
-                    return own !== undefined && isFilled() ? { ...own, isEnabled: true } : own;
+                    return own === undefined
+                        ? undefined
+                        : {
+                              ...own,
+                              isMain: order().main.has(action),
+                              isEnabled: own.isEnabled || isFilled(),
+                          };
                 });
             },
         );

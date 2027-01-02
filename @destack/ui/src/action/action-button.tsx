@@ -148,7 +148,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                 keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
             }
             aria-disabled={isDisabled() ? "true" : undefined}
-            loading={own.isRunning() || properties.loading === true}
+            loading={own.isBusy() || properties.loading === true}
             hidden={isPermitted() === false}
             xstyle={[
                 isPermitted() === undefined && styles.unknown,

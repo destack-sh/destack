@@ -1293,6 +1293,7 @@ export class ActionRegistry {
             isDestructive: action.isDestructive,
             isRemoval: action.isRemoval,
             isRestoration: action.call?.isRestoration === true,
+            isMain: false,
             origin: ActionRegistry.#origin(action, localization),
             isEnabled: action.child === undefined,
             state: this.#state(action, element, localization, given),
@@ -3922,9 +3923,14 @@ export class ActionRegistry {
         return [...moves, { action, given: rest, asking: "missing" }];
     }
 
-    /** Report whether an action that a person ran from a control still runs, asking nothing. */
-    isRunning(trigger: Element): boolean {
-        return this.#running().has(trigger) && this.#questions() === 0;
+    /** Report whether an action runs from an element or a control inside. */
+    isRunning(element: Element): boolean {
+        return [...this.#running()].some((trigger) => element.contains(trigger));
+    }
+
+    /** Report whether an action from an element works, with no choice open. */
+    isBusy(element: Element): boolean {
+        return this.isRunning(element) && this.#questions() === 0;
     }
 
     /** Mark a control while an action runs, until the returned end. */
