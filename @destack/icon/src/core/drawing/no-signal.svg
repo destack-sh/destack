@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M4 6.75L20 6.75A1.5 1.5 0 0 1 21.5 8.25L21.5 17.75A1.5 1.5 0 0 1 20 19.25L4 19.25A1.5 1.5 0 0 1 2.5 17.75L2.5 8.25A1.5 1.5 0 0 1 4 6.75Z" data-fill="body"/>
+    <path d="M7.5 2L12 6.5L16.5 2"/>
+    <path d="M9 10.25L15 15.75M15 10.25L9 15.75" data-fill="cut"/>
+    <path d="M7 19.25L7 22M17 19.25L17 22"/>
+</svg>
