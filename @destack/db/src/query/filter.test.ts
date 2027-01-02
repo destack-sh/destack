@@ -32,9 +32,14 @@ test("parse filter comparisons", () => {
         { title: { ilike: "%50\\%\\_off%" } },
         { deletedAt: { isNull: true } },
         { deletedAt: { isNotNull: true } },
-        { title: { like: "plan%" } },
+        { title: { startsWith: "plan" } },
         { isStarred: true },
     ]);
+});
+
+test("match every row without a term", () => {
+    expect(["", "  "].map((filter) => Filter.parse(filter))).toEqual([{}, {}]);
+    expect(Filter.format({})).toBe("");
 });
 
 test("bind AND over OR", () => {
@@ -51,8 +56,8 @@ test("bind AND over OR", () => {
     ).toEqual([
         { OR: [{ AND: [{ status: "open" }, { priority: "high" }] }, { due: { lt: 5 } }] },
         { AND: [{ status: "open" }, { priority: "high" }] },
-        { NOT: { status: "done" } },
-        { NOT: { labels: { ilike: "%blocked%" } } },
+        { status: { OR: [{ ne: "done" }, { isNull: true }] } },
+        { labels: { OR: [{ notIlike: "%blocked%" }, { isNull: true }] } },
         { AND: [{ OR: [{ status: "open" }, { status: "blocked" }] }, { assignee: "bob" }] },
         { project: { name: "Launch" } },
     ]);
@@ -90,6 +95,7 @@ test("write conditions as the filters that read them", () => {
         texts: new Set(["title"]),
         isSearched: true,
         references: new Set(["parent"]),
+        comparisons: new Map([["due", new Map([["this-week", { gte: 1, lt: 8 }]])]]),
     };
     const filters = [
         "status:open,done -priority:low",
@@ -100,6 +106,10 @@ test("write conditions as the filters that read them", () => {
         "status:open (priority:high OR due:<5)",
         "-(status:open priority:high)",
         "parent:page-1 parent.title:Plan",
+        "-parent:page-1 -title:plan",
+        "title = *plan due:this-week",
+        'title = "a\\*b" title = "a\\*b*"',
+        'status:open "or" launch',
         'status:"null" estimate:3 ship the book',
     ];
     expect(filters.map((filter) => Filter.format(Filter.parse(filter, options), options))).toEqual(
@@ -155,9 +165,9 @@ test("read filters as people type them", () => {
         { status: "todo" },
         { due: { isNull: true } },
         { status: "todo" },
-        { NOT: { status: "done" } },
+        { status: { OR: [{ ne: "done" }, { isNull: true }] } },
         { OR: [{ status: "todo" }, { status: "done" }] },
-        { AND: [{ NOT: { status: "done" } }, { status: "todo" }] },
+        { AND: [{ status: { OR: [{ ne: "done" }, { isNull: true }] } }, { status: "todo" }] },
         { OR: [{ status: "todo" }, { SEARCH: "launch" }] },
         { SEARCH: "salt and pepper" },
         { AND: [{ status: { in: ["todo", "done"] } }, { SEARCH: "launch" }] },
@@ -190,10 +200,11 @@ test("decide filters like SQL", () => {
         { "session.status": "crashed", release: "2026.10.1" },
         { "session.status": "crashed", release: "2026.10.0" },
         { "session.status": "ok", release: "2026.10.1" },
+        { release: "2026.10.1" },
     ];
     expect([rows.map(crashed), rows.map(healthy)]).toEqual([
-        [true, false, false],
-        [false, false, true],
+        [true, false, false, false],
+        [false, false, true, true],
     ]);
 });
 
