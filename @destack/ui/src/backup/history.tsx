@@ -1,24 +1,26 @@
+import { principal } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import {
+    Backup,
     backup,
     BACKUP_INCOMPLETE,
     installation,
     RESTORED_CONDITION,
 } from "@destack/installation/object";
-import { argument, type Message, t } from "@destack/locale";
+import { argument, BYTES, type Message, t } from "@destack/locale";
 import { Revision, type RevisionAct, revision, REVISION_TIMELINE } from "@destack/object";
-import { present } from "@destack/schema";
+import { isSameList, present } from "@destack/schema";
 import { Setting, SETTING_KIND } from "@destack/setting";
 import { setting } from "@destack/setting/object";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
-import { text } from "@destack/theme/text";
-import { color, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
     createMemo,
     type JSX,
+    type LinkAttributes,
     LayoutCatalog,
     LayoutQuery,
     omit,
@@ -34,8 +36,10 @@ import {
     useSelection,
     useView,
 } from "@destack/view";
+import { SubjectAvatar } from "../avatar/index.ts";
+import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
-import { ObjectFilter, ObjectFilterDays } from "../object-filter/index.ts";
+import { ObjectFilter } from "../object-filter/index.ts";
 import type { ActivitySessionRow } from "../activity/index.ts";
 import {
     ObjectListItem,
@@ -44,30 +48,23 @@ import {
     ObjectListItemTitle,
 } from "../object-list/index.ts";
 import {
-    RevisionCaller,
+    RevisionChart,
     RevisionLayout,
-    RevisionItem,
+    revisionStyles,
     RevisionTime,
     RevisionUndo,
     RevisionWord,
+    RevisionMark,
+    type RevisionMarkProperties,
 } from "../revision/index.ts";
-import { type BackupItem, isListed, useDayTime, useRestoring } from "./backups.ts";
+import { type BackupItem, useDayTime, useRestoring } from "./backups.ts";
+import { type InstallationItem, useInstallations } from "../installation/index.ts";
+import { BackupContents } from "./contents.tsx";
+import { BackupState, BackupTitle } from "./list.tsx";
 import { BackupUndoButton } from "./restore.tsx";
 
 /** The type of the backups. */
 const { packageId, type } = backup.typeReference;
-
-/** The words for what a change did to an installation, as its actions say them. */
-const INSTALLATION_ACTS: { readonly [Act in RevisionAct]?: Message } = {
-    created: t.context("label")`Added`,
-    deleted: t.context("label")`Removed`,
-};
-
-/** The word for another version of an installation. */
-const UPDATED = t.context("label")`Updated`;
-
-/** The word for a value of a setting, its first one too. */
-const EDITED = t.context("label")`Edited`;
 
 /** The words for how a restore stands. */
 const RESTORE_WORDS = {
@@ -87,21 +84,48 @@ const LINE = t.context("title")`Backup, ${argument("time")}`;
 /** The backups, which are no changes of the space. */
 const BACKUPS = { kind: "create", parent: { packageId, type } } as const;
 
-/** The changes that delete an object, by the time they set. */
-const REMOVAL = {
-    where: { "fields.deletedAt.after": { isNotNull: true } },
-    title: t.context("label")`deleted`,
+/** The space's own updates of an installation without an earlier version. */
+const DEPLOYMENTS = {
+    kind: "update",
+    caller: { type: principal.space.name },
+    parent: installation.typeReference,
+    "fields.desired.before.id": { isNull: true },
 } as const;
 
-/** The height of a backup's line, lower than a change's row. */
-const LINE_HEIGHT = "1.75rem";
+/** The changes of the space, without the backups and deployments. */
+const CHANGES = { ...REVISION_TIMELINE, NOT: { OR: [BACKUPS, DEPLOYMENTS] } } as const;
+
+/** The action that restores a backup. */
+const restoreBackup = backup.action("restore");
 
 /** The styles of the rows of restores and backups. */
 const styles = style.create({
-    // write a backup between the changes, as quiet as a time
-    line: { minHeight: LINE_HEIGHT, paddingBlock: 0, color: color.mutedForeground },
-    label: { color: "inherit", fontWeight: weight.regular },
-    selected: { color: color.foreground, fontWeight: weight.medium },
+    selected: { backgroundColor: color.selected },
+    failed: { color: swatch.destructiveText },
+    schedule: { flexShrink: 0, color: color.mutedForeground },
+    // stand out from the changes around it
+    card: {
+        height: "auto",
+        paddingBlock: space[3],
+        borderBlockWidth: space[1],
+        borderBlockStyle: "solid",
+        borderBlockColor: "transparent",
+        borderRadius: `${radius[3]} / calc(${radius[3]} + ${space[1]})`,
+        backgroundColor: color.muted,
+        backgroundClip: "padding-box",
+    },
+    // write the contents below the title
+    words: { flexGrow: 1, minWidth: 0, display: "grid", gap: space[1] },
+    title: { fontWeight: weight.medium },
+    contents: {
+        display: "flex",
+        columnGap: space[4],
+        minWidth: 0,
+        color: color.mutedForeground,
+        whiteSpace: "nowrap",
+    },
+    // raise the button above the row's press area
+    above: { position: "relative", zIndex: 1, flexShrink: 0 },
     // cover the row, so a press anywhere on it selects the backup
     press: {
         all: "unset",
@@ -134,15 +158,24 @@ export function BackupHistory(properties: {
     /** The parts. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // read the changes, whose counts leave out the backups
+    // list the complete backups and the latest one
     const client = useClient({ backup, revision });
     const backups = useQuery(() => client.backup.findMany({ orderBy: { createdAt: "desc" } }));
-    const listed = createMemo(() => backups().flatMap((row) => (isListed(row) ? [row.id] : [])), {
-        equals: (one, other) => one.join() === other.join(),
-    });
+    const listed = createMemo(
+        () =>
+            backups()
+                .filter(({ reason }) => reason !== "restore")
+                .filter(({ copiedAt }, index) => index === 0 || copiedAt !== null)
+                .map(({ id }) => id),
+        {
+            equals: isSameList,
+        },
+    );
+
+    // read the changes
     const query: LayoutQuery<ActivitySessionRow> = new LayoutQuery(client.revision, {
         catalog: new LayoutCatalog(revision),
-        within: { ...REVISION_TIMELINE, NOT: BACKUPS },
+        within: CHANGES,
         get beside() {
             // list the backups between them, unless a filter selects some changes of a day
             const { parent, kind } = BACKUPS;
@@ -184,6 +217,13 @@ export function BackupHistory(properties: {
     );
 }
 
+/** Render the number of changes of each day. */
+export function BackupHistoryDays(): JSX.Element {
+    const { query } = useBackupHistory();
+
+    return <RevisionChart query={query} within={CHANGES} />;
+}
+
 /** Report whether a filter selects nothing but a period, as an empty one does. */
 function isPeriod(filter: JsonCondition): boolean {
     return Object.entries(filter).every(
@@ -194,51 +234,42 @@ function isPeriod(filter: JsonCondition): boolean {
     );
 }
 
-/** Render the latest days of the history, the deletions in red and the backups marked. */
-export function BackupHistoryDays(): JSX.Element {
-    const { query, backups } = useBackupHistory();
-    const marks = createMemo(
-        () => backups().flatMap((row) => (isListed(row) ? [row.createdAt] : [])),
-        { equals: (one, other) => one.join() === other.join() },
-    );
-
-    return (
-        <ObjectFilterDays
-            object={revision}
-            field="endedAt"
-            count={(starts, filter) => query.countBy("endedAt", starts, filter)}
-            removal={REMOVAL}
-            marks={marks()}
-        />
-    );
-}
-
 /** Render the changes of the history, whose restores and imports are one change each. */
-export function BackupHistoryList(): JSX.Element {
+export function BackupHistoryList(properties: {
+    /** Link to the page of a backup. */
+    readonly link: (row: BackupItem) => LinkAttributes;
+}): JSX.Element {
+    // read the backups and the apps of the space
     const { query, backups, isSelected, select } = useBackupHistory();
     const isRestoring = useRestoring();
+    const installations = useInstallations();
 
     return (
         <RevisionLayout
             query={query}
+            act={actOf}
+            installation={({ parent }) => installations().get(parent.packageId)}
+            mark={markOf}
+            title={(row) => (setting.isTypeOf(row.parent) ? <SettingTitle row={row} /> : undefined)}
             row={(item) => {
-                // write an installation in its words, and a setting by its title
-                const { parent, kind } = item.item;
-                if (installation.isTypeOf(parent)) {
-                    return <RevisionItem {...item} act={installationAct(item.item)} />;
-                } else if (setting.isTypeOf(parent)) {
-                    return <SettingItem {...item} />;
-                }
                 // write a backup and a restore, and leave another change to its own row
-                else if (!backup.isTypeOf(parent)) {
+                const { parent, kind } = item.item;
+                if (!backup.isTypeOf(parent)) {
                     return undefined;
                 } else if (kind === "create") {
                     return (
-                        <BackupLine
-                            {...item}
-                            isMarked={isSelected(parent.id)}
-                            onSelect={() => select(parent.id)}
-                        />
+                        <Show when={backups().find(({ id }) => id === parent.id)}>
+                            {(row) => (
+                                <BackupLine
+                                    {...item}
+                                    row={row()}
+                                    installations={installations()}
+                                    link={properties.link(row())}
+                                    isMarked={isSelected(parent.id)}
+                                    onSelect={() => select(parent.id)}
+                                />
+                            )}
+                        </Show>
                     );
                 } else {
                     return <RestoreItem {...item} backups={backups} />;
@@ -249,22 +280,40 @@ export function BackupHistoryList(): JSX.Element {
     );
 }
 
-/** Read the word for what a change did to an installation, absent for the common one. */
-function installationAct(row: ActivitySessionRow): Message | undefined {
-    const act = Revision.act(row);
-    const isUpdate = act === "edited" && row.fields["desired"] !== undefined;
-
-    return isUpdate ? UPDATED : INSTALLATION_ACTS[act];
+/** Read the emblem of a changed installation or setting. */
+function markOf({ parent }: ActivitySessionRow): RevisionMarkProperties | undefined {
+    if (installation.isTypeOf(parent)) {
+        return { icon: "package", color: "yellow" };
+    } else if (setting.isTypeOf(parent)) {
+        return { icon: "settings", color: "gray" };
+    } else {
+        return undefined;
+    }
 }
 
-/** Render a change of a setting by the title its package declares. */
-function SettingItem(properties: ObjectListItemProperties<ActivitySessionRow>): JSX.Element {
+/** Read what a change did, absent for a backup, whose row stays on its own. */
+function actOf(row: ActivitySessionRow): RevisionAct | undefined {
+    const act = Revision.act(row);
+
+    // write the first value of a setting as an edit
+    if (setting.isTypeOf(row.parent)) {
+        return act === "created" ? "edited" : act;
+    } else {
+        return backup.isTypeOf(row.parent) ? undefined : act;
+    }
+}
+
+/** Render the title of a changed setting, as its package declares it. */
+function SettingTitle(properties: {
+    /** The change. */
+    readonly row: ActivitySessionRow;
+}): JSX.Element {
     // read the setting that the value is of
     const locale = useLocale();
     const packages = usePackages();
     const value = useObject(() => ({
-        ...properties.item.parent,
-        scope: properties.item.scope,
+        ...properties.row.parent,
+        scope: properties.row.scope,
     }));
     const title = createMemo(() => {
         // find its latest declaration
@@ -278,44 +327,80 @@ function SettingItem(properties: ObjectListItemProperties<ActivitySessionRow>): 
         return found && locale().render(found.definition.title);
     });
 
-    // write its first value as an edit
-    const act = () => (properties.item.kind === "create" ? EDITED : undefined);
-
-    return <RevisionItem {...properties} heading={title()} act={act()} />;
+    return <>{title()}</>;
 }
 
 /** Render a backup between the changes before and after it, which a press selects. */
 function BackupLine(
     properties: ObjectListItemProperties<ActivitySessionRow> & {
-        /** Whether its backup is the selected one. */
+        /** The backup. */
+        readonly row: BackupItem;
+        /** The installations of the space by package. */
+        readonly installations: ReadonlyMap<string, InstallationItem>;
+        /** The link to the backup's page. */
+        readonly link: LinkAttributes;
+        /** Whether the backup is selected. */
         readonly isMarked: boolean;
-        /** Select its backup. */
+        /** Select the backup. */
         readonly onSelect: () => void;
     },
 ): JSX.Element {
     const locale = useLocale();
-    const time = () => locale().date(properties.item.endedAt, { timeStyle: "short" });
+    const isFailed = () => Backup.isFailed(properties.row);
 
     return (
         <ObjectListItem
-            {...omit(properties, "isMarked", "onSelect")}
-            xstyle={[text.xs, styles.line]}
+            {...omit(properties, "row", "installations", "link", "isMarked", "onSelect")}
+            xstyle={[styles.card, properties.isMarked && styles.selected]}
         >
-            <ObjectListItemIcon>
-                <Icon icon="database-backup" size="xs" />
+            <ObjectListItemIcon xstyle={revisionStyles.mark}>
+                <RevisionMark icon="archive" color={isFailed() ? "red" : "cyan"} />
             </ObjectListItemIcon>
-            <ObjectListItemTitle
-                xstyle={[text.xs, styles.label, properties.isMarked && styles.selected]}
+            <span {...style.attrs(styles.words)}>
+                <ObjectListItemTitle xstyle={styles.title}>
+                    <button
+                        type="button"
+                        aria-pressed={properties.isMarked ? "true" : "false"}
+                        onClick={() => properties.onSelect()}
+                        {...style.attrs(styles.press)}
+                    >
+                        <BackupTitle row={properties.row} />
+                    </button>
+                </ObjectListItemTitle>
+
+                {/* Size and contents */}
+                <span {...style.attrs(styles.contents, isFailed() && styles.failed)}>
+                    <BackupState row={properties.row}>
+                        <Show when={properties.row.size}>
+                            {(size) => <span>{locale().number(size(), BYTES)}</span>}
+                        </Show>
+                        <BackupContents
+                            row={properties.row}
+                            installations={properties.installations}
+                        />
+                    </BackupState>
+                </span>
+            </span>
+            <Show when={properties.row.copiedAt !== null}>
+                <span {...style.attrs(styles.above)}>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        render={(attributes) => <a {...attributes} {...properties.link} />}
+                    >
+                        {locale().render(present(restoreBackup.title, "a title"))}
+                    </Button>
+                </span>
+            </Show>
+
+            {/* Person or schedule */}
+            <Show
+                when={properties.row.reason === "schedule"}
+                fallback={<SubjectAvatar subject={properties.item.caller} size="xs" />}
             >
-                <button
-                    type="button"
-                    aria-pressed={properties.isMarked ? "true" : "false"}
-                    onClick={() => properties.onSelect()}
-                    {...style.attrs(styles.press)}
-                >
-                    {locale().render(LINE, { time: time() })}
-                </button>
-            </ObjectListItemTitle>
+                <Icon icon="clock" xstyle={styles.schedule} />
+            </Show>
+            <RevisionTime row={properties.item} />
         </ObjectListItem>
     );
 }
@@ -382,11 +467,12 @@ function RestoreItem(
     };
 
     return (
-        <ObjectListItem {...omit(properties, "backups")}>
-            <ObjectListItemIcon>
-                <Icon icon={restored()?.reason === "import" ? "upload" : "history"} />
+        <ObjectListItem {...omit(properties, "backups")} xstyle={revisionStyles.row}>
+            <ObjectListItemIcon xstyle={revisionStyles.mark}>
+                <RevisionMark icon="archive" color="green" />
             </ObjectListItemIcon>
             <ObjectListItemTitle>{title()}</ObjectListItemTitle>
+            <RevisionWord tone={word().tone}>{locale().render(word().message)}</RevisionWord>
             <Show when={undoable()}>
                 {(row) => (
                     <RevisionUndo isLasting>
@@ -394,8 +480,7 @@ function RestoreItem(
                     </RevisionUndo>
                 )}
             </Show>
-            <RevisionWord tone={word().tone}>{locale().render(word().message)}</RevisionWord>
-            <RevisionCaller row={properties.item} />
+            <SubjectAvatar subject={properties.item.caller} size="xs" />
             <RevisionTime row={properties.item} />
         </ObjectListItem>
     );

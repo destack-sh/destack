@@ -31,7 +31,8 @@ import {
     ObjectListItemValue,
 } from "../object-list/index.ts";
 import type { BackupItem } from "./backups.ts";
-import { BackupContents, useInstalledPackages } from "./contents.tsx";
+import { type InstallationItem, useInstallations } from "../installation/index.ts";
+import { BackupContents } from "./contents.tsx";
 
 /** The titles of backups without one of their own, by reason. */
 const TITLES = {
@@ -67,13 +68,13 @@ export function BackupList(): JSX.Element {
         catalog: new LayoutCatalog(backup),
         within: {},
     });
-    const packages = useInstalledPackages();
+    const installations = useInstallations();
 
     return (
         <ObjectLayoutContent query={query}>
             <ObjectLayoutDisplay
                 query={query}
-                row={(item) => <BackupListItem {...item} packages={packages()} />}
+                row={(item) => <BackupListItem {...item} installations={installations()} />}
             />
         </ObjectLayoutContent>
     );
@@ -82,8 +83,8 @@ export function BackupList(): JSX.Element {
 /** Render a backup in the list: what it is, what it has or how far it is, its size and time. */
 function BackupListItem(
     properties: ObjectListItemProperties<BackupItem> & {
-        /** The packages of the apps in the space. */
-        readonly packages: ReadonlySet<string>;
+        /** The installations of the space by package. */
+        readonly installations: ReadonlyMap<string, InstallationItem>;
     },
 ): JSX.Element {
     const isFailed = () => Backup.isFailed(properties.item);
@@ -95,7 +96,7 @@ function BackupListItem(
     });
 
     return (
-        <ObjectListItem {...omit(properties, "packages")}>
+        <ObjectListItem {...omit(properties, "installations")}>
             <ObjectListItemControl>
                 <ObjectListItemIcon>
                     <Icon icon="database-backup" />
@@ -107,7 +108,10 @@ function BackupListItem(
                 </ObjectListItemTitle>
                 <ObjectListItemSubtitle xstyle={styles.contents}>
                     <BackupState row={properties.item}>
-                        <BackupContents row={properties.item} packages={properties.packages} />
+                        <BackupContents
+                            row={properties.item}
+                            installations={properties.installations}
+                        />
                     </BackupState>
                 </ObjectListItemSubtitle>
                 <ObjectListItemValue {...value("size")} />

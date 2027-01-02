@@ -34,7 +34,6 @@ import {
 } from "../object-filter/index.ts";
 import { Toaster } from "../toast/index.ts";
 import {
-    BackupCards,
     BackupHistory,
     BackupHistoryDays,
     BackupHistoryList,
@@ -242,10 +241,6 @@ const diary = defineView({
             component: async () => ({ default: BackupList }),
         }),
         previewRoute,
-        defineRoute("/cards", {
-            title: t.context("title")`Backups`,
-            component: async () => ({ default: Cards }),
-        }),
         defineRoute("/import", {
             title: t.context("title")`Import`,
             component: async () => ({ default: () => <Import /> }),
@@ -348,14 +343,14 @@ export const backupHistory = defineScenario({
         },
         observe("own"),
     ],
-    then: [{ texts: TITLES, is: ["Backup, 02:03", "Backup, 02:02", "Offsite"] }],
+    then: [{ texts: TITLES, is: ["Before the move", "Automatic backup", "Offsite"] }],
 });
 
-/** Filter the changes by a pressed day, then read what they did to an installation. */
-export const backupDay = defineScenario({
+/** List what people did to objects and installations, without the steps of installing. */
+export const backupChanges = defineScenario({
     of: diary,
     interaction: viewInteraction,
-    name: "day",
+    name: "changes",
     from: backupHistory,
     parameters: {},
     when: [
@@ -363,26 +358,6 @@ export const backupDay = defineScenario({
         { call: "note.create", as: "owner", input: { title: "Draft" }, bind: "draft" },
         { wait: MINUTE },
         { call: "note.delete", as: "owner", input: { id: "$draft" } },
-        {
-            click: { css: "[data-slot=object-filter-days] button:last-child" },
-            then: [
-                {
-                    texts: { css: "[data-slot=object-filter-days] [aria-live]" },
-                    is: ["3 changes1 deleted"],
-                },
-                {
-                    texts: TITLES,
-                    is: ["Draft", "Draft", "Backup, 02:03", "Backup, 02:02", "Offsite"],
-                },
-                { texts: { css: "[data-slot=filter-item]" }, is: ["Timeis1 Oct 2026"] },
-            ],
-        },
-        {
-            click: { role: "button", name: "Yesterday" },
-            then: [{ texts: TITLES, is: [] }],
-        },
-        { press: "Escape" },
-
         // add an installation
         {
             call: "installation.create",
@@ -413,7 +388,20 @@ export const backupDay = defineScenario({
         // remove it
         { call: "installation.delete", as: "owner", input: { id: "$tasks" } },
     ],
-    then: [{ texts: WORDS, is: ["Removed", "Updated", "Added", "Deleted", "Created", "Created"] }],
+    then: [
+        {
+            texts: TITLES,
+            is: [
+                "tasks",
+                "tasks",
+                "Draft",
+                "Draft",
+                "Before the move",
+                "Automatic backup",
+                "Offsite",
+            ],
+        },
+    ],
 });
 
 /** List the backups, the latest first. */
@@ -427,22 +415,12 @@ export const backupList = defineScenario({
     then: [{ texts: TITLES, is: ["Before the move", "Automatic backup"] }],
 });
 
-/** Show no cards without a backup. */
-export const backupCards = defineScenario({
+/** List the backups by what they have. */
+export const backupContents = defineScenario({
     of: diary,
     interaction: viewInteraction,
-    name: "cards",
-    parameters: {},
-    when: [{ set: { path: "/cards" } }],
-    then: [{ count: { css: "[data-slot=backup-cards]" }, is: 0 }],
-});
-
-/** Select a backup by its card. */
-export const backupCard = defineScenario({
-    of: diary,
-    interaction: viewInteraction,
-    name: "card",
-    from: backupCards,
+    name: "contents",
+    from: backupEmpty,
     parameters: {},
     when: [
         // add the app of the objects
@@ -479,19 +457,10 @@ export const backupCard = defineScenario({
             ],
             size: 1_490_000_000,
         }),
-        { click: { role: "button", name: "Before the move" } },
     ],
     then: [
-        {
-            texts: { css: "[data-slot=backup-cards] [aria-pressed=true]" },
-            is: ["Before the move"],
-        },
-        {
-            texts: { css: "[data-slot=backup-cards] [aria-pressed=false]" },
-            is: ["Today"],
-        },
-        { count: { text: "124 objects" }, is: 1 },
-        { count: { text: "12.7K objects" }, is: 1 },
+        { count: { text: "124 notes" }, is: 1 },
+        { count: { text: "12.4K notes" }, is: 1 },
         { count: { role: "link", name: "Restore" }, is: 2 },
     ],
 });
@@ -501,7 +470,7 @@ export const backupFailed = defineScenario({
     of: diary,
     interaction: viewInteraction,
     name: "failed",
-    from: backupCard,
+    from: backupContents,
     parameters: {},
     when: [
         { wait: MINUTE },
@@ -517,10 +486,6 @@ export const backupFailed = defineScenario({
         },
     ],
     then: [
-        {
-            texts: { css: "[data-slot=backup-cards] [aria-pressed]" },
-            is: ["Today", "Before the move", "Today"],
-        },
         { count: { text: "The disk is full" }, is: 1 },
         { count: { role: "link", name: "Restore" }, is: 2 },
     ],
@@ -535,41 +500,9 @@ export const backupRunning = defineScenario({
     parameters: {},
     when: [{ wait: MINUTE }, schedule("next")],
     then: [
-        {
-            texts: { css: "[data-slot=backup-cards] [aria-pressed]" },
-            is: ["Today", "Before the move", "Today"],
-        },
         { count: { text: "Backing up" }, is: 1 },
         { count: { text: "The disk is full" }, is: 0 },
     ],
-});
-
-/** Select a backup by its line in the list. */
-export const backupLine = defineScenario({
-    of: diary,
-    interaction: viewInteraction,
-    name: "line",
-    from: backupHistory,
-    parameters: {},
-    when: [{ click: { role: "button", name: "Backup, 02:02" } }],
-    then: [
-        { texts: { css: "[aria-pressed=true]" }, is: ["Today", "Backup, 02:02"] },
-        {
-            texts: { css: "[data-slot=backup-cards] [aria-pressed=false]" },
-            is: ["Before the move"],
-        },
-    ],
-});
-
-/** Clear the selection by a second press of the backup's card. */
-export const backupCleared = defineScenario({
-    of: diary,
-    interaction: viewInteraction,
-    name: "cleared",
-    from: backupLine,
-    parameters: {},
-    when: [{ click: { css: "[data-slot=backup-cards] [aria-pressed=true]" } }],
-    then: [{ count: { css: "[aria-pressed=true]" }, is: 0 }],
 });
 
 /** Disable every restore and undo while a restore runs. */
@@ -592,9 +525,9 @@ export const backupRestoring = defineScenario({
     then: [
         {
             texts: TITLES,
-            is: ["Before the move", "Backup, 02:03", "Backup, 02:02", "Offsite"],
+            is: ["Before the move", "Before the move", "Automatic backup", "Offsite"],
         },
-        { texts: WORDS, is: ["Restoring", "Created"] },
+        { texts: WORDS, is: ["Restoring"] },
         { count: { text: "Restoring, 2 of 3" }, is: 1 },
         { count: { css: `${ACTIONS}:not(:disabled):not([aria-disabled=true])` }, is: 0 },
     ],
@@ -611,7 +544,7 @@ export const backupRestored = defineScenario({
     then: [
         {
             texts: TITLES,
-            is: ["Before the move", "Backup, 02:03", "Backup, 02:02", "Offsite"],
+            is: ["Before the move", "Before the move", "Automatic backup", "Offsite"],
         },
         {
             texts: { css: "[data-slot=object-property]" },
@@ -637,9 +570,9 @@ export const backupUndone = defineScenario({
     then: [
         {
             texts: TITLES,
-            is: ["Before the move", "Backup, 02:03", "Backup, 02:02", "Offsite"],
+            is: ["Before the move", "Before the move", "Automatic backup", "Offsite"],
         },
-        { texts: WORDS, is: ["Undone", "Created"] },
+        { texts: WORDS, is: ["Undone"] },
         { count: { role: "button", name: "Undo" }, is: 1 },
         { count: { role: "button", name: "Redo" }, is: 1 },
     ],
@@ -720,25 +653,13 @@ function Changes(): JSX.Element {
             <ActionButton action={backup.action("create")} />
             <BackupStatus />
             <BackupProperties />
-            <BackupHistoryDays />
-            <BackupCards link={() => link({ route: previewRoute, parameters: {} })} />
             <ObjectFilterBar>
                 <ObjectFilterAdd />
                 <ObjectFilterList />
                 <ObjectFilterClear />
             </ObjectFilterBar>
-            <BackupHistoryList />
-        </BackupHistory>
-    );
-}
-
-/** Render the backups as cards, the pressed one selected. */
-function Cards(): JSX.Element {
-    const link = useLink(diary);
-
-    return (
-        <BackupHistory>
-            <BackupCards link={() => link({ route: previewRoute, parameters: {} })} />
+            <BackupHistoryDays />
+            <BackupHistoryList link={() => link({ route: previewRoute, parameters: {} })} />
         </BackupHistory>
     );
 }

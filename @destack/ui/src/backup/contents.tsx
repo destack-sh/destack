@@ -1,11 +1,10 @@
-import { HOME_INSTALLATION } from "@destack/account/object";
 import {
     Backup,
     type BackupChange,
     BackupComparison,
     installation,
 } from "@destack/installation/object";
-import { argument, plural, t } from "@destack/locale";
+import { t } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
@@ -17,22 +16,18 @@ import {
     For,
     type JSX,
     Show,
-    useClient,
+    useAppearance,
     useLocale,
     useObjectStoreDescription,
     useObjectTypes,
-    useQuery,
     useView,
 } from "@destack/view";
+import { type InstallationItem, useInstallations } from "../installation/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
 /** The most types a row shows, as many as a person compares at a glance. */
 const SHOWN_TYPES = 2;
-
-/** What a backup counts. */
-const OBJECTS = t.context(
-    "label",
-)`${plural(argument("count"), { one: "object", other: "objects" })}`;
 
 /** The styles of what a backup has. */
 const styles = style.create({
@@ -40,7 +35,14 @@ const styles = style.create({
     heading: { margin: 0, fontWeight: weight.medium },
     title: { display: "flex", alignItems: "center", gap: space[2] },
     // wrap each type that does not fit whole onto a line that is cut off
-    contents: { display: "flex", flexWrap: "wrap", height: "1lh", overflow: "hidden" },
+    contents: {
+        display: "flex",
+        flexWrap: "wrap",
+        columnGap: space[4],
+        height: "1lh",
+        overflow: "hidden",
+    },
+    entry: { display: "flex", alignItems: "center", gap: space[2], maxWidth: "100%" },
     content: {
         maxWidth: "100%",
         overflow: "hidden",
@@ -94,67 +96,51 @@ function useTypeEntries<Count extends ObjectTypeReference>(
     });
 }
 
-/** Read the packages of the apps in the space, without Home, whose objects are open tabs. */
-export function useInstalledPackages(): Accessor<ReadonlySet<string>> {
-    const client = useClient({ installation });
-    const installations = useQuery(() =>
-        client.installation.findMany({ where: { name: { ne: HOME_INSTALLATION } } }),
-    );
-
-    return createMemo(() => new Set(installations().map(({ packageId }) => packageId)));
-}
-
 /** The properties of what a backup has. */
 export interface BackupContentsProperties {
     /** The backup. */
     readonly row: Pick<Backup, "contents">;
-    /** The packages of the apps in the space. */
-    readonly packages: ReadonlySet<string>;
+    /** The installations of the space by package. */
+    readonly installations: ReadonlyMap<string, InstallationItem>;
 }
 
-/** Render the most common types of a backup and how many others, as in "124 notes, 12 pages +1". */
+/** Render the most common types of a backup with the emblems of their apps. */
 export function BackupContents(properties: BackupContentsProperties): JSX.Element {
     // list the types of apps, the most common first
     const locale = useLocale();
+    const appearance = useAppearance(installation);
     const found = useTypeEntries(() => Backup.counts(properties.row));
     const entries = createMemo(() =>
         found()
-            .filter(({ count }) => properties.packages.has(count.packageId))
+            .filter(({ count }) => properties.installations.has(count.packageId))
             .toSorted((one, other) => other.count.count - one.count.count),
     );
 
     return (
         <span {...style.attrs(styles.contents)}>
             <For each={entries().slice(0, SHOWN_TYPES)}>
-                {({ type, count: { count } }, index) => (
-                    <span {...style.attrs(styles.content)}>
-                        {index() > 0 && ", "}
-                        {locale().count(count)} {locale().render(type.source.title, { count })}
+                {({ type, count: { count, packageId } }) => (
+                    <span {...style.attrs(styles.entry)}>
+                        <Show when={properties.installations.get(packageId)}>
+                            {(row) => (
+                                <ObjectIcon
+                                    reference={installation.reference(row().scope, row().id)}
+                                    appearance={appearance(row())}
+                                />
+                            )}
+                        </Show>
+                        <span {...style.attrs(styles.content)}>
+                            {locale().count(count)} {locale().render(type.source.title, { count })}
+                        </span>
                     </span>
                 )}
             </For>
             <Show when={entries().length > SHOWN_TYPES}>
                 <span {...style.attrs(styles.content)}>
-                    {" "}
                     +{locale().number(entries().length - SHOWN_TYPES)}
                 </span>
             </Show>
         </span>
-    );
-}
-
-/** Render how many objects of apps a backup has. */
-export function BackupCount(properties: BackupContentsProperties): JSX.Element {
-    const locale = useLocale();
-    const count = () =>
-        Backup.counts(properties.row)
-            .filter(({ packageId }) => properties.packages.has(packageId))
-            .reduce((total, each) => total + each.count, 0);
-
-    return (
-        <>
-            {locale().count(count())} {locale().render(OBJECTS, { count: count() })}
-        </>
     );
 }
 
@@ -167,7 +153,7 @@ export function BackupUnchanged(properties: {
 }): JSX.Element {
     // list the types of the apps, the most common first
     const locale = useLocale();
-    const packages = useInstalledPackages();
+    const installations = useInstallations();
     const found = useTypeEntries(() => Backup.counts(properties.row));
     const entries = createMemo(() => {
         const changed = new Set(
@@ -177,7 +163,7 @@ export function BackupUnchanged(properties: {
         );
 
         return found()
-            .filter(({ count }) => packages().has(count.packageId))
+            .filter(({ count }) => installations().has(count.packageId))
             .filter(({ count }) => !changed.has(ObjectTypeReference.key(count)))
             .toSorted((one, other) => other.count.count - one.count.count);
     });

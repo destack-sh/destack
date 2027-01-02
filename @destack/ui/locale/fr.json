@@ -32,12 +32,6 @@
             "locations": ["src/motion-field/frame.tsx"],
             "translation": "Ajouter une valeur"
         },
-        "10flypmtpbhs": {
-            "source": "deleted",
-            "context": "label",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "supprimés"
-        },
         "10gpzq12snkbf": {
             "source": "Ghost",
             "context": "option",
@@ -173,12 +167,6 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Tirets"
         },
-        "126w5u25q8da5": {
-            "source": "Removed",
-            "context": "label",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "Supprimé"
-        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
@@ -247,12 +235,6 @@
             "context": "action",
             "locations": ["src/field/field.tsx"],
             "translation": "Utiliser"
-        },
-        "1312xg7tfpegm": {
-            "source": "Updated",
-            "context": "label",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "Mis à jour"
         },
         "136q0598rujxq": {
             "source": "draggable",
@@ -2024,6 +2006,16 @@
             "locations": ["src/pagination/pagination.tsx"],
             "translation": "Aller à la page précédente"
         },
+        "1o5rr7zgyx6eb": {
+            "source": "Space",
+            "context": "label",
+            "locations": [
+                "src/facet/facet.tsx",
+                "src/object-filter/types.tsx",
+                "src/revision/chart.tsx"
+            ],
+            "translation": "Espace"
+        },
         "1o6r46hwuy8o6": {
             "source": [
                 ".input {$days :number}",
@@ -2397,7 +2389,7 @@
         "1snp8785ecrdf": {
             "source": "Type",
             "context": "title",
-            "locations": ["src/facet/facet.tsx"],
+            "locations": ["src/facet/facet.tsx", "src/object-filter/object-filter.tsx"],
             "translation": "Type"
         },
         "1sq9pznlgmss5": {
@@ -2806,7 +2798,7 @@
         "1y4pejdzu7g4n": {
             "source": "Imported",
             "context": "label",
-            "locations": ["src/backup/cards.tsx", "src/backup/history.tsx"],
+            "locations": ["src/backup/history.tsx"],
             "translation": "Importé"
         },
         "1y72v0ekni5ch": {
@@ -3084,12 +3076,6 @@
                 "one {{recette}}",
                 "* {{recettes}}"
             ]
-        },
-        "21uav5ijfppwu": {
-            "source": "Shared",
-            "context": "label",
-            "locations": ["src/revision/revision.tsx"],
-            "translation": "Partagé"
         },
         "21uc1khhwt22r": {
             "source": "Whether the hours count to 12 beside a day period or to 23, the language's by default.",
@@ -3400,7 +3386,7 @@
         "25d7hfmelqn7": {
             "source": "Added",
             "context": "label",
-            "locations": ["src/backup/history.tsx", "src/connection/accounts.tsx"],
+            "locations": ["src/connection/accounts.tsx"],
             "translation": "Ajouté"
         },
         "25gm1i5jk4sr3": {
@@ -3411,7 +3397,7 @@
         "25o8riibzdewa": {
             "source": "Edited",
             "context": "label",
-            "locations": ["src/backup/history.tsx", "src/revision/revision.tsx"],
+            "locations": ["src/revision/revision.tsx"],
             "translation": "Modifié"
         },
         "25q6jgv50f9cp": {
@@ -5676,11 +5662,7 @@
         "2vbbh7dg07c26": {
             "source": "Left",
             "context": "label",
-            "locations": [
-                "src/revision/revision.tsx",
-                "src/value-field/box.tsx",
-                "src/value-field/position.tsx"
-            ],
+            "locations": ["src/value-field/box.tsx", "src/value-field/position.tsx"],
             "translation": "Gauche"
         },
         "2vckt0shj5r64": {
@@ -6151,12 +6133,6 @@
             ],
             "translation": "Échéance"
         },
-        "316xhej5b9cqq": {
-            "source": "Automatic",
-            "context": "label",
-            "locations": ["src/backup/cards.tsx"],
-            "translation": "Automatique"
-        },
         "31858y6ux2ulb": {
             "source": "All notes",
             "context": "title",
@@ -6412,12 +6388,6 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Si l'élément se présente sans cadre, bordé ou sur un fond atténué."
-        },
-        "349wa4qv0fwo6": {
-            "source": "Joined",
-            "context": "label",
-            "locations": ["src/revision/revision.tsx"],
-            "translation": "A rejoint"
         },
         "34bpx21yvxmof": {
             "source": "thickness",
@@ -6866,6 +6836,12 @@
             ],
             "translation": "orientation"
         },
+        "39osiiun4cr3i": {
+            "source": "App",
+            "context": "title",
+            "locations": ["src/facet/facet.tsx"],
+            "translation": "App"
+        },
         "39qn6a3cl348o": {
             "source": "Whether they hide until the message is pointed at.",
             "locations": ["src/message/message.tsx"],
@@ -6917,6 +6893,7 @@
             "locations": [
                 "src/backup/backup.browser.scenario.tsx",
                 "src/revision/action.ts",
+                "src/revision/chart.tsx",
                 "src/revision/revision.browser.scenario.tsx"
             ],
             "translation": "Historique"
@@ -8888,12 +8865,6 @@
             "locations": ["src/connection/request.ts"],
             "translation": "Ajout…"
         },
-        "4vo8odkfhdn9": {
-            "source": "Unshared",
-            "context": "label",
-            "locations": ["src/revision/revision.tsx"],
-            "translation": "Non partagé"
-        },
         "4xlfe06k09jq": {
             "source": "A problem that needs attention soon.",
             "locations": ["src/alert/alert.tsx"],
@@ -10106,7 +10077,7 @@
         "jow7wwxahd5c": {
             "source": "Deleted",
             "context": "label",
-            "locations": ["src/activity/entry.tsx", "src/revision/revision.tsx"],
+            "locations": ["src/activity/entry.tsx"],
             "translation": "Supprimé"
         },
         "jrsuz9vvulap": {
@@ -10178,22 +10149,6 @@
             "context": "action",
             "locations": ["src/widget/widget.tsx"],
             "translation": "Déplacer {$widget}"
-        },
-        "koieksv7k734": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{object}}",
-                "* {{objects}}"
-            ],
-            "context": "label",
-            "locations": ["src/backup/contents.tsx"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{objet}}",
-                "* {{objets}}"
-            ]
         },
         "kp7u3jomqdkt": {
             "source": "Shows a button in its corner that closes the dialog.",
