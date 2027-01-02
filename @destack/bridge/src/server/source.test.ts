@@ -59,7 +59,15 @@ import {
 } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
-import { Identifier, type JsonObject, JsonValue, nth, present, schema } from "@destack/schema";
+import {
+    Identifier,
+    type JsonObject,
+    JsonValue,
+    nth,
+    present,
+    schema,
+    Uuid,
+} from "@destack/schema";
 import { type Call, type ObjectReference, RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -1659,6 +1667,32 @@ async function open() {
             await objects.store.idle();
         }
     };
+    // install a new release of the app or of the provider's bridge
+    const update = async (
+        owner: PackageVersion,
+        descriptions: Readonly<Record<string, JsonObject>> = {},
+    ) => {
+        // build the release with the changed declarations
+        const release = declared
+            .filter((each) => each.owner === owner)
+            .map(({ kind, name, description }) => ({
+                ...kind.identity,
+                name,
+                description: { ...description, ...descriptions[name] },
+            }));
+        builds.set(owner.id, await MemoryBuild.of(owner, release, environment.crypto));
+
+        // run its revision
+        const revision = installationPackage.objects.installationRevision;
+        const currentId = revision.identifier(`installation-revision-${Uuid.v7(environment)}`);
+        await objects.database.transaction(async (transaction) => {
+            await transaction
+                .update(stored.table)
+                .set({ currentId })
+                .where(eq(stored.table.packageId, owner.id));
+        });
+        await settle();
+    };
     const follow = async (person = ADA) => {
         const followed = await objects
             .as(person)
@@ -1719,6 +1753,7 @@ async function open() {
     return {
         running,
         settle,
+        update,
         simulation,
         objects,
         access,
@@ -1851,6 +1886,32 @@ test("remove the missing guests of a whole event", async () => {
         whole: ["bob@example.org", "eve@example.org"],
         none: ["eve@example.org"],
     });
+});
+
+test("list a failed source after an update", async () => {
+    // fail for hours
+    const { running, follow, read, serve, served, objects, update } = await open();
+    await using _ = running;
+    await follow();
+    await serve({ items: "{" });
+    await serve({}, 5 * HOUR);
+    const failed = await read();
+
+    // correct the bridge
+    served.items = [item("new-year", "New Year")];
+    await update(FILES.package);
+    expect([failed.synced, failed.wait > 60, await read()]).toEqual([
+        ["false", "Invalid"],
+        true,
+        { entries: [["New Year", NOTES]], guests: [], ...UP_TO_DATE },
+    ]);
+
+    // expect a report of each failure
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect(captured.map(({ message }) => message)).toEqual([
+        "source is unavailable: 'Invalid'",
+        "source is unavailable: 'Invalid'",
+    ]);
 });
 
 test("report each problem, and keep the objects", async () => {
