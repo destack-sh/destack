@@ -1155,6 +1155,7 @@ export const UNFILLED = [
     "minimize",
     "minimize-2",
     "minus",
+    "mobius-strip",
     "moire",
     "monochrome",
     "moon-first-quarter",
