@@ -143,13 +143,12 @@ export function useObjectStoreDescription(): Accessor<ObjectStoreDescription> {
 async function* describeStore(
     mount: Pick<ViewMount, "describe">,
 ): AsyncGenerator<ObjectStoreDescription> {
-    // read the current packages beside the last ones
-    const reading = Promise.allSettled([mount.describe(undefined, { isCurrent: true })]);
+    // yield the stored description first before checking current against the server
     const last = await mount.describe();
     yield last;
 
     // follow a changed app, and stay with the last packages in an outage
-    const [current] = await reading;
+    const [current] = await Promise.allSettled([mount.describe(undefined, { isCurrent: true })]);
     if (current.status === "fulfilled") {
         if (current.value.digest !== last.digest) {
             yield current.value;

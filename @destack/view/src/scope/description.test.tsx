@@ -1,7 +1,10 @@
+import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { IconSprite } from "@destack/icon";
 import { ICON_KIND } from "@destack/icon/declare";
 import { IconLibrary } from "@destack/icon/library";
+import { argument, plural, t } from "@destack/locale";
+import { ObjectDescription, ObjectTypeEntry, defineObject, field } from "@destack/object";
 import { ObjectStoreDescription } from "@destack/object/client";
 import { type graph, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
@@ -109,6 +112,18 @@ function Counted() {
     return <p>{String(packages().length)}</p>;
 }
 
+/** Show the field names of every package's object types. */
+function Fields() {
+    const packages = usePackages();
+    const fields = () =>
+        packages()
+            .flatMap((each) => each.types() ?? [])
+            .flatMap((type) => Object.keys(type.fields))
+            .join(",");
+
+    return <p>{fields()}</p>;
+}
+
 test("read a returned package", async () => {
     // show the icons that each package declares
     const { simulation, tab } = testWorld();
@@ -184,6 +199,74 @@ test("read a package added to the space", async () => {
     // show the package once the machine answered
     resolve();
     await expect.poll(() => container.innerHTML).toBe("<p>2</p>");
+});
+
+test("reopen types when the current store digest differs from the stored one", async () => {
+    // define an earlier and a later version of a note type
+    const { tab } = testWorld();
+    const title = t`${plural(argument("count"), { one: "note", other: "notes" })}`;
+    const first = defineObject({
+        name: "note",
+        plural: "notes",
+        title,
+        scope: [principal.space],
+        fields: { title: field.string() },
+    });
+    const second = defineObject({
+        name: "note",
+        plural: "notes",
+        title,
+        scope: [principal.space],
+        fields: { title: field.string(), summary: field.string().optional() },
+    });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const open = (type: typeof first | typeof second, digest: string) =>
+        ObjectStoreDescription.read(
+            {
+                describe: async () => ({
+                    digest: Digest.parse(digest.repeat(64)),
+                    packages: [
+                        {
+                            packageId: type.package.id,
+                            scope: SPACE,
+                            installation: null,
+                            build: Digest.parse(digest.repeat(64)),
+                            types: [ObjectTypeEntry.of(type)],
+                        },
+                    ],
+                }),
+                types: async () => [ObjectDescription.of(type)],
+                declarations: async () => [],
+            },
+            SPACE,
+        );
+    const stored = await open(first, "c");
+    const describe: ViewMount["describe"] = async (_scope, options) => {
+        // return the stored description first, then the updated store once ready
+        if (options?.isCurrent !== true) {
+            return stored;
+        }
+        await promise;
+
+        return await open(second, "d");
+    };
+
+    // render the fields of the package's types and expect the stored fields first
+    const { container } = render(
+        () => (
+            <MountRoot mount={{ ...testMount(null), describe }}>
+                <Loading fallback={null}>
+                    <Fields />
+                </Loading>
+            </MountRoot>
+        ),
+        { environment: tab },
+    );
+    await expect.poll(() => container.innerHTML).toBe("<p>createdBy,updatedBy,title</p>");
+
+    // resolve the current store check and expect the types to reopen with the new fields
+    resolve();
+    await expect.poll(() => container.innerHTML).toBe("<p>createdBy,updatedBy,title,summary</p>");
 });
 
 test("read packages at once", async () => {
