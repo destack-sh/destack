@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BucketError, MemoryBucket } from "@destack/bucket";
@@ -7,6 +8,7 @@ import { BucketBlobStorage } from "@destack/bucket/blob";
 import { CatalogueBucket } from "@destack/bucket/catalogue";
 import { DatabaseState, defineDatabase, defineTable, integer, text } from "@destack/db";
 import { connectBunSqlite, SqliteDatabaseHost } from "@destack/db/sqlite/host";
+import type { Clock } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { Failure } from "@destack/error";
 import { type ContentStore, ResourceId, type ResourceRecord } from "@destack/resource";
@@ -74,6 +76,10 @@ class FaultBucket extends MemoryBucket {
     onNextPut: (() => Promise<void>) | undefined;
     /** The running uploads of the archives in the bucket. */
     readonly uploads = new Set<Promise<void>>();
+    /** When each wait inside a running upload ends, in UTC epoch milliseconds. */
+    readonly waits = new Set<{ readonly end: number }>();
+    /** The next wait to begin inside a running upload. */
+    waiting = Promise.withResolvers<void>();
     /** Recorded keys passed to `get`. */
     readonly getKeys: string[] = [];
 
@@ -148,16 +154,54 @@ class FaultBucket extends MemoryBucket {
 class TestArchive extends SpaceArchive {
     /** The bucket. */
     readonly #bucket: FaultBucket;
+    /** Whether the running code belongs to an upload. */
+    readonly #uploading: AsyncLocalStorage<true>;
 
     /** Open the archive of a space in a bucket. */
     constructor(options: ConstructorParameters<typeof SpaceArchive>[0], bucket: FaultBucket) {
-        super(options);
+        // list the waits of its uploads at the bucket
+        const uploading = new AsyncLocalStorage<true>();
+        const { environment } = options;
+        const clock = TestArchive.#listing(environment.clock, bucket, uploading);
+        super({ ...options, environment: { ...environment, clock } });
         this.#bucket = bucket;
+        this.#uploading = uploading;
+    }
+
+    /** View a clock that lists each wait inside an upload until the wait ends. */
+    static #listing(clock: Clock, bucket: FaultBucket, uploading: AsyncLocalStorage<true>): Clock {
+        return {
+            now: () => clock.now(),
+            timeout: (milliseconds) => clock.timeout(milliseconds),
+            setTimeout: (handler, delay) => clock.setTimeout(handler, delay),
+            setInterval: (handler, delay) => clock.setInterval(handler, delay),
+            clearTimeout: (handle) => clock.clearTimeout(handle),
+            clearInterval: (handle) => clock.clearInterval(handle),
+            sleep: async (milliseconds, signal) => {
+                // leave the waits between uploads to the clock
+                if (uploading.getStore() === undefined) {
+                    await clock.sleep(milliseconds, signal);
+
+                    return;
+                }
+
+                // list the wait
+                const wait = { end: clock.now() + milliseconds };
+                bucket.waits.add(wait);
+                bucket.waiting.resolve();
+                bucket.waiting = Promise.withResolvers();
+                try {
+                    await clock.sleep(milliseconds, signal);
+                } finally {
+                    bucket.waits.delete(wait);
+                }
+            },
+        };
     }
 
     /** Upload the writes, listed until the upload ends. */
     override async sync(...arguments_: Parameters<SpaceArchive["sync"]>): Promise<void> {
-        const upload = super.sync(...arguments_);
+        const upload = this.#uploading.run(true, () => super.sync(...arguments_));
         this.#bucket.uploads.add(upload);
         try {
             await upload;
@@ -595,7 +639,11 @@ async function openSimulatedNode(options: {
     };
 }
 
-/** Advance the clock in steps of 5 s, waiting for the uploads that each step started. */
+/**
+ * Advance the clock in steps of 5 s, waiting for the uploads that each step started.
+ *
+ * An upload that itself waits moves the clock further, to the end of its wait.
+ */
 async function advanceClock(
     simulation: Simulation,
     bucket: FaultBucket,
@@ -610,7 +658,11 @@ async function advanceClock(
 
         // let the uploads end before time moves on, and let their archives wait again
         while (bucket.uploads.size > 0) {
-            await Promise.allSettled(bucket.uploads);
+            const { uploads, waits, waiting } = bucket;
+            const end = Math.min(...[...waits].map((wait) => wait.end));
+            await (waits.size === 0
+                ? Promise.race([Promise.allSettled(uploads), waiting.promise])
+                : simulation.wait(simulation.clock.sleep(end - simulation.clock.now())));
             await simulation.idle();
         }
         remaining -= slice;
@@ -2245,6 +2297,39 @@ test("start while an app database is written", async () => {
         notes: ["n1", "n2", "n3"],
         items: ["att-1", "att-2", "att-3"],
     });
+});
+
+test("upload while a reader blocks the database", async () => {
+    // read the database until 200 ms after the upload begins
+    const { files, root, simulation, bucket } = await openArchiveWorld(4443);
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+    });
+    onTestFinished(async () => {
+        await node.close(false);
+    });
+    await node.writeNote("n1", "first");
+    const reader = new Database(node.mainPath);
+    onTestFinished(() => reader.close());
+    reader.run("BEGIN");
+    reader.query("SELECT count(*) FROM sqlite_master").get();
+    const start = simulation.clock.now();
+    const read = simulation.clock.sleep(ARCHIVE_INTERVAL_MILLISECONDS + 200).then(() => {
+        reader.run("COMMIT");
+    });
+
+    // start the upload at the end of the step, and end it once nothing reads
+    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS);
+    await read;
+    expect({
+        isDirty: node.archive.isDirty,
+        elapsed: simulation.clock.now() - start,
+    }).toEqual({ isDirty: false, elapsed: ARCHIVE_INTERVAL_MILLISECONDS + 200 });
 });
 
 test("archive an unreported write at close", async () => {
