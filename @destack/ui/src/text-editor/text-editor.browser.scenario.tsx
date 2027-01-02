@@ -7,8 +7,10 @@ import {
     textEditorCard,
     textEditorDocument,
     textEditorEmpty,
+    textEditorPage,
     textEditorPlan,
     textEditorSuggestions,
+    title,
 } from "./text-editor.scenario.tsx";
 
 /** The icon button of the third callout. */
@@ -139,6 +141,54 @@ export const textEditorChangeLink = defineScenario({
                 { texts: { css: "[data-type=paragraph]" }, is: ["the plan"] },
             ],
         },
+    ],
+});
+
+/** Write a line in Arabic letter by letter, then a list of it, each at its own side. */
+export const textEditorWriteArabic = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "writeArabic",
+    from: textEditorEmpty,
+    parameters: {},
+    when: [
+        { click: notes },
+        {
+            press: "1",
+            then: [{ attribute: "dir", of: { css: "[data-type=paragraph]" }, is: null }],
+        },
+        {
+            compose: ["خ"],
+            then: [{ attribute: "dir", of: { css: "[data-type=paragraph]" }, is: "rtl" }],
+        },
+        { compose: ["ط"] },
+        {
+            compose: ["ة"],
+            then: [{ texts: { css: "[data-type=paragraph]" }, is: ["1خطة"] }],
+        },
+        { press: "Enter" },
+        ..."- Plan".split("").map((key) => ({ press: key })),
+        { press: "!", then: [{ texts: { css: "[data-type=list]" }, is: ["Plan!"] }] },
+    ],
+});
+
+/** Pass the caret from a title in Arabic to the body and back with the arrow keys. */
+export const textEditorPassArabic = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "passArabic",
+    from: textEditorPage,
+    parameters: {},
+    when: [
+        { fill: title, value: "خطة" },
+        { press: "End" },
+        { press: "ArrowRight" },
+        { press: "ArrowLeft" },
+        { press: "ArrowLeft" },
+        { press: "X", then: [{ count: { role: "heading", name: "XLaunch plan" }, is: 1 }] },
+        { press: "ArrowLeft" },
+        { press: "ArrowLeft" },
+        { press: "!", then: [{ texts: { role: "textbox", name: "Title" }, is: ["خطة!"] }] },
     ],
 });
 

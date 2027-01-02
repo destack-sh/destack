@@ -557,7 +557,7 @@ export const textEditorEmpty = defineScenario({
 });
 
 /** A page's title. */
-const title = { role: "textbox", name: "Title" };
+export const title = { role: "textbox", name: "Title" };
 
 /** The empty text. */
 export const notes = { role: "textbox", name: "Notes" };
