@@ -36,6 +36,7 @@ import {
     TaskGroup,
     abortable,
     waitAborted,
+    type Network,
 } from "@destack/environment";
 import { Observable } from "../client/observable.ts";
 import type { ObjectStore, Subscriber } from "./store.ts";
@@ -990,7 +991,9 @@ export class ObjectSink {
                     isHome: (table, row) => this.store.isHome(table, row),
                     ...this.#orphanClock(),
                     lag: this.store.authorizer.schema.lag,
-                    network: this.store.environment.network,
+                    network: ObjectRemote.is(publisher)
+                        ? ObjectSink.#online(this.store.environment.network, publisher.connection)
+                        : this.store.environment.network,
                     received: (page) => this.store.receive(page),
                     reshape: (subscription) => {
                         // replace the active replica for the reshaped subscription
@@ -1377,6 +1380,40 @@ export class ObjectSink {
                 .filter((entry) => names.has(`${entry.name} ${entry.scope}`))
                 .map((entry) => entry.key),
         );
+    }
+
+    /** Wake a sleeping follow when the OS network or remote connection returns online. */
+    static #online(
+        network: Pick<Network, "online">,
+        connection: Observable<ObjectConnectionState>,
+    ): Pick<Network, "online"> {
+        return {
+            online: async (signal: AbortSignal): Promise<void> => {
+                // wake on a transition to online without spinning when already online
+                const reconnected = new Promise<void>((resolve) => {
+                    // track whether the connection was non-online before returning
+                    let wasOffline = connection.value.status !== "online";
+                    const stop = connection.listen((state) => {
+                        // note a drop, or wake once the connection returns online
+                        if (state.status !== "online") {
+                            wasOffline = true;
+                        } else if (wasOffline) {
+                            stop();
+                            resolve();
+                        }
+                    });
+                    signal.addEventListener(
+                        "abort",
+                        () => {
+                            stop();
+                            resolve();
+                        },
+                        { once: true },
+                    );
+                });
+                await Promise.race([network.online(signal), reconnected]);
+            },
+        };
     }
 }
 

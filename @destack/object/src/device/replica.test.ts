@@ -1387,6 +1387,24 @@ test("resume queries after an outage", async () => {
     });
 });
 
+test("wake sleeping outage follows when the connection returns online", async () => {
+    // fail the notes with an unavailable answer so the durable follow backs off deeply
+    const { client, environment, simulation, connection, fail } = await openFailing();
+    const down = Failure.error(Failure.http("SERVICE_UNAVAILABLE", "space is unavailable"));
+    connection.set(ObjectConnectionState.offline(down));
+    fail(down);
+    const found = client.note.findMany().subscribe();
+    onTestFinished(() => found.close());
+    await simulation.wait(environment.clock.sleep(10_000));
+
+    // end the outage and bring the connection back online without toggling OS network
+    fail(undefined);
+    const start = environment.clock.now();
+    connection.set(ObjectConnectionState.online);
+    await simulation.wait(found.ready);
+    expect(environment.clock.now() - start).toBeLessThan(1000);
+});
+
 test("follow again after a revoked session", async () => {
     const served = await serveNotes();
     const alice = served.connect(users.alice);
