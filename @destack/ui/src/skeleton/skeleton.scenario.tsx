@@ -40,9 +40,9 @@ export const skeletonCard = defineScenario({
     ),
 });
 
-/** A paragraph's three lines while its text loads. */
+/** A line of text while the text loads. */
 export const skeletonText = defineScenario({
     of: SkeletonText,
     name: "text",
-    render: () => <SkeletonText lines={3} />,
+    render: () => <SkeletonText />,
 });

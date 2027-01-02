@@ -1,7 +1,6 @@
 import { For, type JSX, type LayoutQuery, useQuery } from "@destack/view";
 import { AsyncBoundary } from "../boundary/index.ts";
 import type { ObjectRow } from "@destack/object";
-import { SkeletonText } from "../skeleton/index.ts";
 import { Facet } from "../facet/index.ts";
 import { useObjectFilter } from "../object-filter/index.ts";
 
@@ -41,7 +40,7 @@ export function ObjectLayoutFacet<Row extends ObjectRow>(
     );
 
     return (
-        <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+        <AsyncBoundary>
             <Facet facet={facet()} />
         </AsyncBoundary>
     );

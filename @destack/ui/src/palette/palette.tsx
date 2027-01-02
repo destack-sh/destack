@@ -33,7 +33,6 @@ import {
     useObjects,
 } from "@destack/view";
 import type { ObjectReference } from "@destack/sync";
-import { SkeletonText } from "../skeleton/index.ts";
 import {
     Command,
     CommandBody,
@@ -817,7 +816,7 @@ function ActionsPanel(properties: {
 
                     {/* The object's own */}
                     <Show when={properties.item.object}>
-                        <Loading fallback={<SkeletonText lines={2} />}>
+                        <Loading fallback={<Loader />}>
                             <ObjectActions
                                 item={properties.item}
                                 state={properties.state}

@@ -82,7 +82,7 @@ export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Elemen
         <AsyncBoundary
             fallback={
                 <Item size="xs" xstyle={styles.row}>
-                    <SkeletonText lines={1} />
+                    <SkeletonText />
                 </Item>
             }
         >

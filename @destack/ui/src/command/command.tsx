@@ -38,7 +38,8 @@ import {
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { Button } from "../button/index.ts";
 import { TOUCH } from "../interaction/index.ts";
-import { Skeleton, SkeletonText } from "../skeleton/index.ts";
+import { Loader } from "../loader/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 import {
     Autocomplete,
     AutocompleteState,
@@ -1168,7 +1169,7 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
             data-slot="command-detail"
             {...style.attrs(styles.detail, isDialog && dialogStyles.detail, properties.xstyle)}
         >
-            <AsyncShow when={list.activeValue()} fallback={<SkeletonText lines={3} />}>
+            <AsyncShow when={list.activeValue()} fallback={<Loader />}>
                 {(value) => properties.children(value)}
             </AsyncShow>
         </div>

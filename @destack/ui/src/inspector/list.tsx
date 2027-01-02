@@ -42,7 +42,7 @@ import { Icon } from "../icon/index.ts";
 import { contentOr } from "../render/index.ts";
 import { ItemGroup } from "../item/index.ts";
 import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
+import { Loader } from "../loader/index.ts";
 import { ObjectLayoutTitle } from "../object-layout/index.ts";
 import {
     ObjectFieldLabel,
@@ -181,7 +181,7 @@ export function InspectorList(properties: {
                 );
 
                 return (
-                    <Loading fallback={<SkeletonText lines={3} />}>
+                    <Loading fallback={<Loader />}>
                         <Show when={type()} keyed>
                             {(object) => (
                                 <InspectorListRoot
