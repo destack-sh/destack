@@ -547,6 +547,98 @@ test("show a write in a follow opened alongside it", async () => {
     await written;
 });
 
+test("show a created object until its home's copy is here", async () => {
+    // open a device that follows some notes, and asks for more once released
+    const { connect, connection } = await serveNotes();
+    const environment = testSimulation().environment("device");
+    const objects = { notebook, note };
+    const remote = connection(users.alice).at(spaceId);
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: {
+            ...holdRemote(remote, released, new Set()),
+            request: async (subscription) => {
+                if (subscription.publication === DURABLE_PUBLICATION) {
+                    await released;
+                }
+                await remote.request(subscription);
+            },
+        },
+    });
+    const tasks = new TaskGroup();
+    onTestFinished(async () => {
+        release();
+        await client.$close();
+        await tasks.close().catch(() => undefined);
+        await storage.close();
+    });
+    const other = client.note.findMany({ where: { title: "Other" } }).subscribe();
+    tasks.run((signal) => client.$follow(signal));
+    await other.ready;
+
+    // record what a note's live read shows
+    const follow = (shown: string): string[] => {
+        const seen: string[] = [];
+        const live = client.note.get({ scope: spaceId, id: shown }).subscribe();
+        live.listen({
+            next: ({ value, isComplete }) =>
+                void seen.push(`${value.title} ${isComplete ? "complete" : "incomplete"}`),
+            error: (error: unknown) => void seen.push(String(error)),
+            complete: () => undefined,
+        });
+        onTestFinished(() => live.close());
+
+        return seen;
+    };
+
+    // create a note and open it before the home has it
+    const parent = await connect(users.alice).notebook.create({ spaceId, name: "Trips" });
+    const creating = client.note.create({ parent: { id: parent.id }, title: "Travel" });
+    const { id } = await creating.predicted;
+    const seen = follow(id);
+    await expect.poll(() => seen.at(-1)).toBe("Travel complete");
+
+    // open one beside it that the home refuses, as it lacks the notebook
+    const lost = client.note.create({
+        parent: { id: notebook.generateId(environment) },
+        title: "Lost",
+    });
+    lost.then(undefined, () => undefined);
+    const { id: lostId } = await lost.predicted;
+    const refused = follow(lostId);
+    await expect.poll(() => refused.at(-1)).toBe("Lost complete");
+
+    // let the home answer both, before its copy comes back
+    tasks.run((signal) => client.$push(signal));
+    await creating;
+    await expect(lost).rejects.toThrow();
+    await expect.poll(() => client.$prediction.creations(client.$database)).toEqual(new Map());
+    release();
+
+    // change the note, then delete it on another device
+    const elsewhere = connect(users.alice);
+    await elsewhere.note.update({ spaceId, id, title: "Journeys" });
+    await expect.poll(() => seen.at(-1)).toBe("Journeys complete");
+    await elsewhere.note.delete({ spaceId, id });
+    await elsewhere.note.purge({ spaceId, id });
+    const missing = String(CallError.missing("note", id));
+    await expect.poll(() => seen.at(-1)).toBe(missing);
+
+    // show neither as missing before its home says so
+    expect({ seen: [...new Set(seen)], refused: [...new Set(refused)] }).toEqual({
+        seen: ["Travel incomplete", "Travel complete", "Journeys complete", missing],
+        refused: ["Lost incomplete", "Lost complete", String(CallError.missing("note", lostId))],
+    });
+    await other.close();
+});
+
 test("deliver stored telemetry once its origin takes it", async () => {
     // store three exports on a device whose origin is down, then refuses the second for good
     const { openDevice, simulation, environment } = await serveNotes();

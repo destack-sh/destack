@@ -95,6 +95,7 @@ import {
     type Clock,
     type CompressionPair,
     type Environment,
+    abortable,
 } from "@destack/environment";
 import { OtlpExporter, type OtlpSend, type OtlpSignal } from "@destack/telemetry/otlp";
 import {
@@ -1719,10 +1720,10 @@ export class DeviceReplica<
     ): AsyncGenerator<JsonValue> {
         // collect arriving events
         const topic = ObjectReference.key(object.reference(this.$scope, id));
-        const arrived: JsonValue[] = [];
+        const complete: JsonValue[] = [];
         let wake = () => DeviceReplica.#idle();
         const listener = (event: JsonValue) => {
-            arrived.push(event);
+            complete.push(event);
             wake();
         };
         const stop = this.$store.listen(topic, listener);
@@ -1731,7 +1732,7 @@ export class DeviceReplica<
         try {
             // yield them in order, waiting while none is left
             while (!signal.aborted) {
-                const event = arrived.shift();
+                const event = complete.shift();
                 if (event === undefined) {
                     const { promise, resolve } = Promise.withResolvers<void>();
                     wake = resolve;
@@ -2151,7 +2152,11 @@ export class DeviceReplica<
         const attributes = this.#attributes(object, query);
         const read = async () =>
             await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
-                const items = await this.#rows(await named, compile(), followed.extent);
+                // read the items
+                const name = await named;
+                const items = await DeviceReplica.#readComplete(followed, () =>
+                    this.#rows(name, compile(), followed.extent),
+                );
                 span.setAttribute("destack.query.rows", items.length);
 
                 return items;
@@ -2222,7 +2227,13 @@ export class DeviceReplica<
 
         return Subscription.from({
             ready: followed.ready,
-            read: async () => await this.#groups(object, await named, compile(), followed.extent),
+            read: async () => {
+                const name = await named;
+
+                return await DeviceReplica.#readComplete(followed, () =>
+                    this.#groups(object, name, compile(), followed.extent),
+                );
+            },
             latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
@@ -2252,17 +2263,24 @@ export class DeviceReplica<
         const closed = new AbortController();
         const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
         const synced = Promise.withResolvers<void>();
+        const complete = Promise.withResolvers<void>();
+        complete.promise.catch(() => {});
         const follow = (): StorageFollow => {
             // settle by the first follow that the replica has
             const ended = new AbortController();
             const stopped = AbortSignal.any([signal, ended.signal]);
             const subscribed = this.#subscribe(split, stopped, source);
-            subscribed.ready.then(synced.resolve, (error: unknown) => {
-                // leave only a follow that another one replaces
-                if (signal.aborted || !ended.signal.aborted) {
-                    synced.reject(error);
-                }
-            });
+            for (const [settled, { resolve, reject }] of [
+                [subscribed.ready, synced],
+                [subscribed.complete, complete],
+            ] as const) {
+                settled.then(resolve, (error: unknown) => {
+                    // leave only a follow that another one replaces
+                    if (signal.aborted || !ended.signal.aborted) {
+                        reject(error);
+                    }
+                });
+            }
 
             return {
                 ...subscribed,
@@ -2348,6 +2366,8 @@ export class DeviceReplica<
             digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: open.subscribed.named,
             ready,
+            complete: complete.promise,
+            isPending: () => open.subscribed.isPending(),
             close: async () => {
                 // stop following, ignoring a failure
                 closed.abort(new DOMException("the query closed", "AbortError"));
@@ -3249,9 +3269,35 @@ export class DeviceReplica<
         );
     }
 
+    /** Read a follow, again with the home's rows where it took the created ones meanwhile. */
+    static async #readComplete<Value>(
+        followed: Pick<QueryFollow, "extent" | "complete" | "isPending">,
+        read: () => Promise<Value>,
+    ): Promise<Value> {
+        // read what the device has of an incomplete query, or of objects its home has yet to take
+        const isPending = await followed.isPending();
+        if (isPending || followed.extent === "every") {
+            const value = await read();
+            if (!isPending || (await followed.isPending())) {
+                return value;
+            }
+        }
+
+        // read the home's rows once they are here
+        await followed.complete;
+
+        return await read();
+    }
+
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
     async *#complete<Value extends readonly unknown[]>(
-        { digest, named, ready }: Pick<QueryFollow, "digest" | "named" | "ready">,
+        {
+            digest,
+            named,
+            ready,
+            complete,
+            isPending,
+        }: Pick<QueryFollow, "digest" | "named" | "ready" | "complete" | "isPending">,
         watch: (
             name: Promise<string>,
             extent: Extent,
@@ -3320,6 +3366,17 @@ export class DeviceReplica<
                 throw error;
             });
         }
+
+        // show objects created here until their home takes them, then wait for its rows
+        if (await isPending()) {
+            for await (const snapshot of watch(named, "followed", signal)) {
+                if (!(await isPending())) {
+                    break;
+                }
+                yield { ...snapshot, isComplete: true };
+            }
+        }
+        await abortable(complete, signal);
 
         // watch again from a read that has the query
         const head = await this.$database.log.position();
@@ -3893,6 +3950,18 @@ export class DeviceReplica<
                 await Shape.ready(this.$database, shape, this.$objects.value, signal);
             }
         });
+
+        // wait for the home's rows of objects created here too
+        const complete = replicated.then(async () => {
+            if (await created) {
+                await Shape.ready(this.$database, shape, this.$objects.value, signal);
+            }
+        });
+
+        // show created objects until their home takes them
+        const isPending = async () => (await created) && (await this.#isCreated(split));
+
+        // follow the lookups of the rows
         const lookups = new Map<Lookup, LookupSubscription>();
         if (split.lookups.length === 0) {
             const unfollow = async (ttl: Duration) => {
@@ -3906,6 +3975,8 @@ export class DeviceReplica<
                 containment,
                 named,
                 ready: replicated,
+                complete,
+                isPending,
                 done: named.then(() => {}),
                 unfollow,
             };
@@ -3930,6 +4001,8 @@ export class DeviceReplica<
             containment,
             named,
             ready: replicated.then(async () => await Promise.race([ready, done])),
+            complete,
+            isPending,
             done,
             unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
@@ -4723,6 +4796,10 @@ interface QueryFollow extends QueryCompiler {
     readonly extent: Extent;
     /** Settles once the replica has the query. */
     readonly ready: Promise<void>;
+    /** Settles once the query is complete: the home's rows are here, also of created objects. */
+    readonly complete: Promise<void>;
+    /** Report whether it reads only objects created here that the home has yet to take. */
+    readonly isPending: () => Promise<boolean>;
     /** Stop following the query. */
     readonly close: () => Promise<void>;
 }
@@ -4751,6 +4828,10 @@ interface StorageFollow {
     readonly named: Promise<string>;
     /** Settles once the storage's replica has it and its first lookups are ready. */
     readonly ready: Promise<void>;
+    /** Settles once the query is complete: the home's rows are here, also of created objects. */
+    readonly complete: Promise<void>;
+    /** Report whether it reads only objects created here that the home has yet to take. */
+    readonly isPending: () => Promise<boolean>;
     /** Settles once the query stops, rejecting with a failed lookup. */
     readonly done: Promise<void>;
     /** Unfollow the query's and its lookups' shapes, kept followed for a time to live. */
