@@ -34,8 +34,6 @@
     <dict>
         <key>UIColorName</key>
         <string>Space</string>
-        <key>UIImageName</key>
-        <string>Planet</string>
     </dict>
     <key>WKAppBoundDomains</key>
     <array>
