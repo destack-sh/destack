@@ -12,6 +12,7 @@ import type { ConnectionProtocol, ConnectionProtocolKind } from "../declare/prot
 import { ConnectionError } from "../error/error.ts";
 import { authorizationRequest } from "../object/authorization-request.ts";
 import {
+    EXPIRED,
     Connection,
     connection,
     AUTHORIZED,
@@ -276,7 +277,7 @@ async function advance(
         return awaitPerson(reconciliation, current, tokens, authorization);
     }
     // obtain or refresh a token before it expires
-    else if (reason !== "Expired") {
+    else if (reason !== EXPIRED) {
         return renewToken(runner, current, tokens, reconciliation.now);
     }
     // leave an expired grant for a person to authorize again
