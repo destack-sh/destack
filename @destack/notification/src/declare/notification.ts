@@ -1,7 +1,8 @@
 import { Message } from "@destack/locale";
-import type { ObjectType } from "@destack/object";
+import { ObjectType } from "@destack/object";
 import { ModuleMetadata } from "@destack/package";
 import { NotificationActionDescription } from "../notification/content.ts";
+import { notice } from "../object/notice.ts";
 import {
     NotificationMetadata,
     NotificationRule,
@@ -33,10 +34,22 @@ export function defineNotification<
         throw new TypeError(`title of notification '${name}' is invalid: it takes '${other}'`);
     }
 
-    // require a rule or a state, and describe it
+    // require a rule or a state
     if ((on === undefined) === (state === undefined)) {
         throw new TypeError(`notification '${name}' needs a rule or a state, one of them`);
     }
+
+    // refuse a state of an object that takes no notices
+    if (state !== undefined && state.object !== "any" && state.parent === undefined) {
+        const [host] = ObjectType.compose([state.object, notice]);
+        if (host?.attaches(notice) !== true) {
+            throw new TypeError(
+                `state of '${name}' is invalid: '${state.object.name}' takes no notices`,
+            );
+        }
+    }
+
+    // describe what it tells of
     const told = {
         ...(on === undefined ? {} : { on: NotificationRule.describe(name, on, followed) }),
         ...(state === undefined
