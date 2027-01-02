@@ -1,13 +1,16 @@
 import { type Accessor, createSignal, onCleanup, isHydrating } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { Duration } from "@destack/schema";
+import { Duration, TimeZone } from "@destack/schema";
+import { makeEventListener } from "../primitives/event-listener.ts";
+import { createEffect } from "../solid/effect.ts";
 import { useEnvironment } from "./context.ts";
+import { useLocale } from "./locale.ts";
 
 /** How often the time a view reads moves on: each second, finer than any relative time it shows. */
 const NOW_INTERVAL: Duration = { seconds: 1 };
 
-/** Read the time on the view's clock once mounted, absent before, moving on at each interval. */
-export function useNow(interval: Duration = NOW_INTERVAL): Accessor<number | undefined> {
+/** Follow the time at each interval or day, absent before mounting. */
+export function useNow(interval: Duration | "day" = NOW_INTERVAL): Accessor<number | undefined> {
     // read no time on the server and while hydrating, so both render the same, else the clock's
     const { clock } = useEnvironment();
     const isDeferred = isServer || isHydrating();
@@ -18,13 +21,37 @@ export function useNow(interval: Duration = NOW_INTERVAL): Accessor<number | und
         return now;
     }
 
-    // read a deferred time a task after mounting, once hydration completed, then at each interval
+    // read a deferred time after hydration
     const first = isDeferred ? clock.setTimeout(() => setNow(clock.now()), 0) : undefined;
-    const handle = clock.setInterval(() => setNow(clock.now()), Duration.milliseconds(interval));
-    onCleanup(() => {
-        clock.clearTimeout(first);
-        clock.clearInterval(handle);
-    });
+    onCleanup(() => clock.clearTimeout(first));
+
+    // move on at midnight and as the page shows
+    if (interval === "day") {
+        const locale = useLocale();
+        createEffect(
+            () => TimeZone.next(locale().timeZone, ["00:00"], now() ?? clock.now()),
+            (midnight) => {
+                // reach midnight even where the timer runs early
+                const timer = clock.setTimeout(
+                    () => setNow(Math.max(midnight, clock.now())),
+                    midnight - clock.now(),
+                );
+
+                return () => clock.clearTimeout(timer);
+            },
+        );
+        makeEventListener(document, "visibilitychange", () => {
+            setNow(clock.now());
+        });
+    }
+    // move on at each interval
+    else {
+        const handle = clock.setInterval(
+            () => setNow(clock.now()),
+            Duration.milliseconds(interval),
+        );
+        onCleanup(() => clock.clearInterval(handle));
+    }
 
     return now;
 }

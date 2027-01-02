@@ -691,7 +691,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
         // split the rows by today's days
         const { clock } = useEnvironment();
-        const now = useNow();
+        const now = useNow("day");
         const locale = useLocale();
         const today = createMemo(() => TimeZone.date(locale().timeZone, now() ?? clock.now()));
         const split = createMemo(() => {
