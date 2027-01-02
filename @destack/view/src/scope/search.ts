@@ -31,6 +31,7 @@ import {
     createDeferred,
     createEffect,
     createMemo,
+    createStream,
     createSignal,
     isPending,
     onCleanup,
@@ -230,7 +231,7 @@ export function useSearch(
     const question = createDeferred(() => searched()?.question, { loadingValue: undefined });
 
     // answer nothing until the first results, so what else the reader shows never waits for them
-    const results = createMemo(find, { equals: (one, other) => JsonValue.equals(one, other) });
+    const results = createStream(find, { equals: (one, other) => JsonValue.equals(one, other) });
     const result = createDeferred(results, { loadingValue: undefined });
 
     // read the types the searched scopes know

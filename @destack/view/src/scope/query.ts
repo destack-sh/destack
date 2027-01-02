@@ -46,6 +46,7 @@ import { changeOf, useReport } from "./report.ts";
 import {
     type Accessor,
     createMemo,
+    createStream,
     createSignal,
     onCleanup,
     type Setter,
@@ -179,7 +180,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     });
 
     // follow whether the query's remote answers
-    const connection = createMemo(() => {
+    const connection = createStream(() => {
         const current = question().plain;
         const signal = stopAtCleanup(current, mounted().signal);
 

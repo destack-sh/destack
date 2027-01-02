@@ -6,7 +6,7 @@ import { useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
 import type { FrameRefusal, FrameSync } from "../frame/method.ts";
-import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+import { type Accessor, createMemo, createStream, onCleanup } from "../solid/reactive.ts";
 
 /** A change that a device retains with its refusal. */
 export interface RefusedChange {
@@ -32,7 +32,7 @@ export function useSync(): SyncState {
     const mount = useMount();
     const frames = useFrames();
     const locale = useLocale();
-    const replicas = createMemo<readonly ObjectSync[]>(() => {
+    const replicas = createStream<readonly ObjectSync[]>(() => {
         // follow anew whenever the view opens or closes a replica
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());

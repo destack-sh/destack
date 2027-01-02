@@ -26,6 +26,7 @@ import { openTypes } from "./replica.ts";
 import {
     type Accessor,
     createMemo,
+    createStream,
     createRoot,
     createSignal,
     getOwner,
@@ -543,7 +544,7 @@ class LookupGroup {
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
                     // wait for the first read
-                    const read = createMemo(() => {
+                    const read = createStream(() => {
                         const stop = new AbortController();
                         onCleanup(() => stop.abort());
 
