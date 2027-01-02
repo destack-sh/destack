@@ -19,6 +19,7 @@ import { SyncError } from "../error/error.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import type { Encoding } from "../dataflow/sink.ts";
 import type { Query, Item } from "../query/query.ts";
+import { Deadline, QueryTime } from "../query/time.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import { Node } from "../query/node.ts";
 import { EVERY_SCOPE, EVERYONE, type Audience, Watch } from "./audience.ts";
@@ -522,8 +523,22 @@ export class Feed implements RunCache {
         start: Row | undefined,
         head: LogPosition,
     ): Promise<SharedDataflow> {
+        // bind exact times
+        const now = this.clock.now();
+        const schedules: QueryTime[] = [];
+        const bound: Record<string, Query> = {};
+        for (const [name, query] of Object.entries(queries)) {
+            const schedule = QueryTime.of(query, now);
+            if (schedule !== undefined) {
+                schedules.push(schedule);
+                bound[name] = schedule.bound;
+            } else {
+                bound[name] = query;
+            }
+        }
+
         // compile the queries, then select their rows at the head
-        const dataflow = new Dataflow(queries, {
+        const dataflow = new Dataflow(bound, {
             audience,
             database: this.database,
             ...(this.upstream === undefined ? {} : { upstream: this.upstream }),
@@ -538,7 +553,8 @@ export class Feed implements RunCache {
         return {
             dataflow,
             audience,
-            until: await audience.until(),
+            schedules,
+            until: await QueryTime.earliest(this.database, schedules, await audience.until()),
             changed: head.sequence,
             readAt: 0,
         };
@@ -587,6 +603,17 @@ export class Feed implements RunCache {
             await dataflow.step(run);
             if (run.patch.rows.size > 0 || run.patch.results.size > 0) {
                 shared.changed = head.sequence;
+            }
+            if (shared.schedules.length > 0) {
+                const changedTables = new Set(changes.map((change) => change.table));
+                for (const schedule of shared.schedules) {
+                    schedule.invalidate(changedTables);
+                }
+                shared.until = await QueryTime.earliest(
+                    this.database,
+                    shared.schedules,
+                    await audience.until(),
+                );
             }
         }
 
@@ -650,6 +677,7 @@ export class Feed implements RunCache {
         try {
             let last:
                 | {
+                      readonly dataflow: Dataflow;
                       readonly changed: number;
                       readonly value: Result;
                       readonly position: LogPosition;
@@ -658,6 +686,7 @@ export class Feed implements RunCache {
             while (!signal.aborted) {
                 // decide first at the committed head, then at the feed's head
                 const since = last?.changed;
+                const previousDataflow = last?.dataflow;
                 const beats = this.beats.signal;
 
                 // decide by the audience's access at the position
@@ -675,7 +704,7 @@ export class Feed implements RunCache {
                     key = current;
                 }
 
-                // read the result once it changed
+                // read the result on change
                 const read = await this.#useShared(
                     key,
                     queries,
@@ -683,11 +712,15 @@ export class Feed implements RunCache {
                     undefined,
                     async () => head,
                     async (shared) => ({
+                        dataflow: shared.dataflow,
                         changed: shared.changed,
+                        until: shared.until,
                         position: present(shared.dataflow.position, "the dataflow's position"),
                         watches: shared.dataflow.watches(),
                         result:
-                            since === undefined || shared.changed > since
+                            since === undefined ||
+                            shared.changed > since ||
+                            shared.dataflow !== previousDataflow
                                 ? { value: await resultOf(shared.dataflow) }
                                 : undefined,
                     }),
@@ -701,15 +734,28 @@ export class Feed implements RunCache {
                         read.result === undefined
                             ? present(last, "the last result").value
                             : read.result.value;
-                    last = { changed: read.changed, value, position: read.position };
+                    last = {
+                        dataflow: read.dataflow,
+                        changed: read.changed,
+                        value,
+                        position: read.position,
+                    };
                     yield { value, position: read.position };
                 }
 
-                // wait for a change of the rows it reads or the rows deciding them, or a beat
-                await this.next(read.position.sequence, [signal, beats], {
-                    watches: read.watches,
-                    watch,
-                });
+                // wait for a change, deadline or beat
+                const deadline =
+                    read.until === undefined ? undefined : new Deadline(this.clock, read.until);
+                try {
+                    const signals =
+                        deadline === undefined ? [signal, beats] : [signal, beats, deadline.signal];
+                    await this.next(read.position.sequence, signals, {
+                        watches: read.watches,
+                        watch,
+                    });
+                } finally {
+                    deadline?.stop();
+                }
             }
             signal.throwIfAborted();
         } finally {
@@ -1609,8 +1655,10 @@ interface SharedDataflow {
     readonly dataflow: Dataflow;
     /** The audience deciding its rows. */
     readonly audience: Audience;
-    /** The time its audience's decisions change by themselves, absent for never. */
-    readonly until: number | undefined;
+    /** The queries comparing columns to exact times. */
+    readonly schedules: readonly QueryTime[];
+    /** The time its audience's decisions or scheduled queries change, absent for never. */
+    until: number | undefined;
     /** The sequence its rows or groups last changed at, its load's at first. */
     changed: number;
     /** The time of its last read. */

@@ -1,4 +1,5 @@
 import {
+    Condition,
     Key,
     TABLE,
     type Row,
@@ -74,7 +75,10 @@ export class Dataflow implements Arrangement {
                     : query.scopes.length <= 1
                       ? query.scopes
                       : [...new Set(query.scopes)].toSorted(),
-            where: query.where ?? null,
+            where:
+                query.where === undefined
+                    ? null
+                    : Condition.bind(query.where, (placeholder) => ({ placeholder })),
             orderBy: query.orderBy ?? null,
             limit: query.limit ?? null,
             limitBy: query.limitBy ?? null,

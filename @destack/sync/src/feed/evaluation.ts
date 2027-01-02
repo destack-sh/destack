@@ -12,6 +12,7 @@ import {
 } from "@destack/db";
 import { nth, present } from "@destack/schema";
 import type { Query } from "../query/query.ts";
+import { Deadline, QueryTime } from "../query/time.ts";
 import type { Node } from "../query/node.ts";
 import type { Page } from "../query/page.ts";
 import { Dataflow, type DataflowInspection } from "../dataflow/dataflow.ts";
@@ -22,16 +23,6 @@ import type { Feed } from "./feed.ts";
 
 /** The recent advances an evaluation stores for the streams that share it. */
 const DECIDED_RECENT = 4;
-
-/** The timer of a deadline the waiting streams of an evaluation share. */
-interface Expiry {
-    /** The time the decisions expire at. */
-    readonly until: number;
-    /** Aborts once the decisions expire, or another deadline replaces this one. */
-    readonly expired: AbortController;
-    /** Aborts the timer once the evaluation disarms or another deadline replaces this one. */
-    readonly disarm: AbortController;
-}
 
 /** One set of queries evaluated for one audience over a feed, each its own dataflow. */
 export class Evaluation {
@@ -57,6 +48,8 @@ export class Evaluation {
     #queries: Readonly<Record<string, Query>>;
     /** Each query's dataflow, by name. */
     readonly #dataflows: Map<string, Dataflow>;
+    /** Queries comparing columns to exact times, by name. */
+    readonly #schedules: Map<string, QueryTime>;
     /** Cached name of the queries and the audience, cleared on reshape. */
     #key: string | undefined;
     /** The rows any query's dataflow has, which the subscriber has, by key. */
@@ -67,8 +60,8 @@ export class Evaluation {
     readonly #collected: Set<Dataflow>;
     /** The position an advance starts from while it is decided, absent between advances. */
     #from: LogPosition | undefined;
-    /** The expiry of the decisions the waiting streams share, absent while none waits. */
-    #expiry: Expiry | undefined;
+    /** The shared deadline timer for waiting streams, absent while none waits. */
+    #deadline: Deadline | undefined;
     /** The shared feed wait at a sequence, absent while no stream waits. */
     #waiting:
         | {
@@ -92,6 +85,7 @@ export class Evaluation {
         this.#idle = undefined;
         this.#from = undefined;
         this.#collected = new Set<Dataflow>();
+        this.#schedules = new Map<string, QueryTime>();
         this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
@@ -113,17 +107,27 @@ export class Evaluation {
 
     /** The name of the queries and the audience. */
     get key(): string {
-        this.#key ??= [...this.#dataflows.values()].map((dataflow) => dataflow.key).join("\n");
+        this.#key ??=
+            this.#schedules.size === 0
+                ? [...this.#dataflows.values()].map((dataflow) => dataflow.key).join("\n")
+                : `${Dataflow.describe(this.#queries)}\n${this.#audience.key}`;
 
         return this.#key;
     }
 
     /** Compile one query over the feed's tables, refusing a table the feed does not read. */
     #compile(name: string, query: Query): Dataflow {
-        // compile the query
+        // bind exact times
         const feed = this.#feed;
+        const schedule = QueryTime.of(query, feed.clock.now());
+        const compiled = schedule === undefined ? query : schedule.bound;
+        if (schedule !== undefined) {
+            this.#schedules.set(name, schedule);
+        }
+
+        // compile the query
         const dataflow = new Dataflow(
-            { [name]: query },
+            { [name]: compiled },
             {
                 audience: this.#audience,
                 database: feed.database,
@@ -257,25 +261,17 @@ export class Evaluation {
         signal: AbortSignal | readonly AbortSignal[],
         scopes: readonly string[],
     ): Promise<void> {
-        // include the expiry signal when decisions can expire
-        const until = await this.#audience.until();
+        // wait on the next deadline
+        const until = await this.#until();
         const base = signal instanceof AbortSignal ? [signal] : signal;
         let signals: readonly AbortSignal[] = base;
         if (until !== undefined) {
             // wake the waiters of an earlier deadline, and arm one timer for this one
-            if (this.#expiry?.until !== until) {
-                this.#expiry?.expired.abort();
-                this.#expiry?.disarm.abort();
-                const { clock } = this.#feed;
-                const expired = new AbortController();
-                const disarm = new AbortController();
-                void clock.sleep(until - clock.now(), disarm.signal).then(
-                    () => expired.abort(),
-                    () => undefined,
-                );
-                this.#expiry = { until, expired, disarm };
+            if (this.#deadline?.until !== until) {
+                this.#deadline?.cancel();
+                this.#deadline = new Deadline(this.#feed.clock, until);
             }
-            signals = [...base, this.#expiry.expired.signal];
+            signals = [...base, this.#deadline.signal];
         }
 
         // wait directly on the feed when extra scopes are watched
@@ -369,11 +365,11 @@ export class Evaluation {
         return entry;
     }
 
-    /** Disarm the expiry timer and shared wait once no stream uses this evaluation. */
+    /** Disarm the deadline timer and shared wait once no stream uses this evaluation. */
     disarm(): void {
         // stop both timers and waits owned by this evaluation
-        this.#expiry?.disarm.abort();
-        this.#expiry = undefined;
+        this.#deadline?.stop();
+        this.#deadline = undefined;
         this.#waiting?.abort.abort();
         this.#waiting = undefined;
     }
@@ -384,19 +380,42 @@ export class Evaluation {
         const position = this.#requirePosition();
         const difference = QueryDifference.of(this.#queries, queries);
 
-        // compile the added and changed queries
+        // remove old schedules before compiling
         const kept = new Map<string, Dataflow>();
         for (const name of Object.keys(difference.kept)) {
             kept.set(name, present(this.#dataflows.get(name), `dataflow for '${name}'`));
+        }
+        const removed = difference.removed.map(
+            (name) => [name, present(this.#dataflows.get(name), `dataflow for '${name}'`)] as const,
+        );
+        for (const [name] of removed) {
+            this.#schedules.delete(name);
         }
         const added = new Map<string, Dataflow>();
         for (const [name, query] of Object.entries(difference.added)) {
             added.set(name, this.#compile(name, query));
         }
-        const removed = difference.removed.map(
-            (name) => [name, present(this.#dataflows.get(name), `dataflow for '${name}'`)] as const,
-        );
 
+        // clear cached query metadata
+        this.#queries = queries;
+        this.#advances = [];
+        this.#idle = undefined;
+        this.#key = undefined;
+        this.#isRowwise = undefined;
+        this.#watches = undefined;
+        this.#routes = undefined;
+
+        return await this.#replace(kept, added, removed, position, false);
+    }
+
+    /** Replace dataflows at a position, marking the page complete once the subscriber caught up. */
+    async #replace(
+        kept: ReadonlyMap<string, Dataflow>,
+        added: ReadonlyMap<string, Dataflow>,
+        removed: readonly (readonly [string, Dataflow])[],
+        position: LogPosition,
+        isComplete: boolean,
+    ): Promise<Page> {
         // collect the queries over the removed queries' tables
         await this.#collectOver(
             new Set(removed.flatMap(([, { nodes }]) => nodes.map(({ table }) => table))),
@@ -406,35 +425,28 @@ export class Evaluation {
         // select the added queries' rows at the position
         const patches = await this.#select([...added.values()], position);
 
-        // let go of the removed queries' rows and groups, then swap in the new queries
-        const released = new Patch();
+        // replace the removed dataflows
+        const dropped = new Patch();
         for (const [, dataflow] of removed) {
             this.#collected.delete(dataflow);
             for (const [key, table] of dataflow.sink.rows()) {
-                released.rows.set(key, { table, row: Key.parse(table, key), operation: "delete" });
+                dropped.rows.set(key, { table, row: Key.parse(table, key), operation: "delete" });
             }
             for (const { node, group } of dataflow.sink.groups()) {
-                released.result(node, group, undefined);
+                dropped.result(node, group, undefined);
             }
         }
-        this.#queries = queries;
         this.#dataflows.clear();
         for (const [name, dataflow] of [...kept, ...added]) {
             this.#dataflows.set(name, dataflow);
         }
-        this.#advances = [];
-        this.#idle = undefined;
-        this.#key = undefined;
-        this.#isRowwise = undefined;
-        this.#watches = undefined;
-        this.#routes = undefined;
 
         // send what entered and left the union at the position
-        const patch = this.#union([released, ...patches], false);
+        const patch = this.#union([dropped, ...patches], false);
 
         return await patch.page(position, this.#audience, this.#feed, this.#record, {
             reset: false,
-            complete: false,
+            complete: isComplete,
         });
     }
 
@@ -792,6 +804,14 @@ export class Evaluation {
             }
         }
 
+        // invalidate due times on changed tables
+        if (this.#schedules.size > 0 && changes.length > 0) {
+            const changedTables = new Set(changes.map((change) => change.table));
+            for (const schedule of this.#schedules.values()) {
+                schedule.invalidate(changedTables);
+            }
+        }
+
         return this.#union(patches, true);
     }
 
@@ -1032,14 +1052,20 @@ export class Evaluation {
             next = await advancing.next();
         }
 
-        // refresh once the decisions expired
+        // refresh expired decisions and due queries
         const sequence = next.value;
-        let until = await this.#audience.until();
-        if (until !== undefined && until <= this.#feed.clock.now()) {
+        const now = this.#feed.clock.now();
+        let audienceUntil = await this.#audience.until();
+        if (audienceUntil !== undefined && audienceUntil <= now) {
             const at = { ...position, sequence };
             pages.push(await this.redecide(at, at, true, []));
-            until = await this.#audience.until();
+            audienceUntil = await this.#audience.until();
         }
+        const duePage = await this.#rebindDue({ ...position, sequence }, now);
+        if (duePage !== undefined) {
+            pages.push(duePage);
+        }
+        const until = await this.#until(audienceUntil);
 
         // move the last page to the sequence the pages arrive at, past commits outside the queries
         const last = pages.at(-1);
@@ -1056,6 +1082,50 @@ export class Evaluation {
             access: await this.access(),
             until,
         };
+    }
+
+    /** Read the earliest deadline across the audience and any scheduled queries. */
+    async #until(audienceUntil?: number): Promise<number | undefined> {
+        const floor = audienceUntil ?? (await this.#audience.until());
+        if (this.#schedules.size === 0) {
+            return floor;
+        }
+
+        return await QueryTime.earliest(this.#feed.database, this.#schedules.values(), floor);
+    }
+
+    /** Re-bind only the scheduled queries whose due instant has arrived, returning their diff. */
+    async #rebindDue(position: LogPosition, now: number): Promise<Page | undefined> {
+        // find queries whose due time arrived
+        if (this.#schedules.size === 0) {
+            return undefined;
+        }
+        const due = new Set<string>();
+        for (const [name, schedule] of this.#schedules) {
+            const next = await schedule.due(this.#feed.database);
+            if (next !== undefined && next <= now) {
+                due.add(name);
+            }
+        }
+        if (due.size === 0) {
+            return undefined;
+        }
+
+        // recompile due queries at now
+        const kept = new Map<string, Dataflow>();
+        const added = new Map<string, Dataflow>();
+        const removed: [string, Dataflow][] = [];
+        for (const [name, dataflow] of this.#dataflows) {
+            if (due.has(name)) {
+                const schedule = present(this.#schedules.get(name), `schedule for '${name}'`);
+                removed.push([name, dataflow]);
+                added.set(name, this.#compile(name, schedule.query));
+            } else {
+                kept.set(name, dataflow);
+            }
+        }
+
+        return await this.#replace(kept, added, removed, position, true);
     }
 
     /** Start a run of the subscriber's audience as of a position, reading through the feed. */

@@ -1,9 +1,18 @@
 import { expect, test, vi } from "@destack/test";
-import { eq, Expression, type Row, type Table, type Change, type LogPosition } from "@destack/db";
+import {
+    eq,
+    Expression,
+    now,
+    type Row,
+    type Table,
+    type Change,
+    type LogPosition,
+} from "@destack/db";
 import { comment, first, note, open, project, relations, START, task } from "../test/fixture.ts";
 import { type Audience, EVERYONE, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
 import { Feed } from "./feed.ts";
+import { Deadline } from "../query/time.ts";
 import { Replica } from "../replica/replica.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import { ConditionAudience } from "./test/audience.ts";
@@ -822,4 +831,417 @@ test("collect only changed queries", async () => {
         hydrates,
         names: pages.flatMap((page) => page.changes.map(({ row }) => row["name"])),
     }).toEqual({ hydrates: [], names: ["Beta"] });
+});
+
+test("wake a Now stream query when a row comes due and resume without hydrating", async () => {
+    // insert a future task and an unrelated note
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note, task]);
+    const dueAt = START + 60_000;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ ...first, title: "Static" });
+        await transaction.insert(task).values({
+            id: "t1",
+            scope: "inbox",
+            projectId: null,
+            title: "Wake me",
+            state: "open",
+            rank: dueAt,
+            isSecret: false,
+        });
+    });
+
+    // open a stream with an unbound Now query
+    const queries = {
+        notes: { table: note, scopes: ["inbox"] },
+        due: { table: task, scopes: ["inbox"], where: { rank: { lte: now } } },
+    };
+    const controller = new AbortController();
+    const iterator = feed.subscribe(queries, undefined, controller.signal, {
+        audience: EVERYONE,
+    });
+
+    // read the initial snapshot without the future task
+    const initial = await iterator.next();
+    expect(initial.done).toBe(false);
+    if (initial.done === true) {
+        throw new Error("expected initial page");
+    }
+    expect(initial.value.changes.map(({ row }) => row["title"])).toEqual(["Static"]);
+    const afterInitial = initial.value.position;
+
+    // advance the clock to dueAt
+    const waking = iterator.next();
+    await simulation.jump(dueAt);
+    const woke = await waking;
+    expect(woke.done).toBe(false);
+    if (woke.done === true) {
+        throw new Error("expected waking page");
+    }
+    expect(woke.value.changes.map(({ row }) => row["title"])).toEqual(["Wake me"]);
+    const afterWake = woke.value.position;
+    controller.abort();
+
+    // reopen at a later instant without hydrating
+    await simulation.jump(dueAt + 600_000);
+    const logsBefore = simulation.telemetry.logs.length;
+    const spansBefore = simulation.telemetry.spans.length;
+    const resumed = await Array.fromAsync(
+        feed.subscribe(queries, afterWake, new AbortController().signal, {
+            audience: EVERYONE,
+            previous: queries,
+            drain: AbortSignal.abort(),
+        }),
+    );
+
+    const opened = simulation.telemetry.logs
+        .slice(logsBefore)
+        .find((record) => record.attributes["destack.stream.opening"] !== undefined);
+    const hydrates = simulation.telemetry.spans
+        .slice(spansBefore)
+        .filter((span) => span.name === "destack.dataflow.hydrate");
+    expect(resumed.length).toBeGreaterThanOrEqual(1);
+    expect(afterInitial.sequence).toBe(afterWake.sequence);
+    expect(opened?.attributes["destack.stream.opening"]).toBe("resume");
+    expect(opened?.attributes["destack.stream.hydrated"]).toBe(0);
+    expect(hydrates.length).toBe(0);
+});
+
+test("wake a relation include, a limited page, and two due times jumped at once", async () => {
+    // insert a project and tasks with future due times
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [project, task]);
+    const firstDue = START + 60_000;
+    const secondDue = START + 120_000;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Inbox" });
+        await transaction.insert(task).values([
+            {
+                id: "t-beta",
+                scope: "inbox",
+                projectId: "p1",
+                title: "Beta",
+                state: "open",
+                rank: START,
+                isSecret: false,
+            },
+            {
+                id: "t-alpha",
+                scope: "inbox",
+                projectId: "p1",
+                title: "Alpha",
+                state: "open",
+                rank: firstDue,
+                isSecret: false,
+            },
+            {
+                id: "t-gamma",
+                scope: "inbox",
+                projectId: "p1",
+                title: "Gamma",
+                state: "open",
+                rank: secondDue,
+                isSecret: false,
+            },
+        ]);
+    });
+
+    // follow a relation include and limited query
+    const queries = {
+        projects: {
+            table: project,
+            scopes: ["inbox"],
+            relations,
+            with: {
+                tasks: {
+                    where: { rank: { lte: now } },
+                    orderBy: { title: "asc" as const },
+                },
+            },
+        },
+        top: {
+            table: task,
+            scopes: ["inbox"],
+            where: { rank: { lte: now } },
+            orderBy: { title: "asc" as const },
+            limit: 1,
+        },
+    };
+    const controller = new AbortController();
+    const iterator = feed.subscribe(queries, undefined, controller.signal, {
+        audience: EVERYONE,
+    });
+
+    // initially only Beta is due
+    const initial = await iterator.next();
+    expect(initial.done).toBe(false);
+    if (initial.done === true) {
+        throw new Error("expected initial page");
+    }
+    const initialTasks = initial.value.changes
+        .filter(({ row }) => row["title"] !== undefined)
+        .map(({ row }) => row["title"]);
+    expect(initialTasks).toEqual(["Beta"]);
+
+    // jump past both due times at once
+    const waking = iterator.next();
+    await simulation.jump(secondDue + 60_000);
+    const woke = await waking;
+    controller.abort();
+    expect(woke.done).toBe(false);
+    if (woke.done === true) {
+        throw new Error("expected waking page");
+    }
+    const entered = woke.value.changes
+        .filter(({ operation, row }) => operation === "insert" && typeof row["title"] === "string")
+        .map(({ row }) => (typeof row["title"] === "string" ? row["title"] : ""))
+        .toSorted((left, right) => left.localeCompare(right));
+    expect(entered).toEqual(["Alpha", "Gamma"]);
+
+    // verify a limited query swaps Beta for Alpha
+    const limitedController = new AbortController();
+    const limitedSim = testSimulation({ seed: 2, start: START });
+    const limitedDb = await open({ simulation: limitedSim });
+    const limitedFeed = new Feed(limitedDb, [task]);
+    await limitedDb.transaction(async (transaction) => {
+        await transaction.insert(task).values([
+            {
+                id: "t-beta",
+                scope: "inbox",
+                projectId: null,
+                title: "Beta",
+                state: "open",
+                rank: START,
+                isSecret: false,
+            },
+            {
+                id: "t-alpha",
+                scope: "inbox",
+                projectId: null,
+                title: "Alpha",
+                state: "open",
+                rank: firstDue,
+                isSecret: false,
+            },
+        ]);
+    });
+    const limitedIter = limitedFeed.subscribe(
+        {
+            top: {
+                table: task,
+                scopes: ["inbox"],
+                where: { rank: { lte: now } },
+                orderBy: { title: "asc" as const },
+                limit: 1,
+            },
+        },
+        undefined,
+        limitedController.signal,
+        { audience: EVERYONE },
+    );
+    const firstPage = await limitedIter.next();
+    expect(firstPage.done).toBe(false);
+    const nextLimited = limitedIter.next();
+    await limitedSim.jump(firstDue);
+    const wokeLimited = await nextLimited;
+    limitedController.abort();
+    expect(wokeLimited.done).toBe(false);
+    if (wokeLimited.done === true) {
+        throw new Error("expected limited wake page");
+    }
+    expect(wokeLimited.value.changes.map(({ operation, row }) => [operation, row["id"]])).toEqual([
+        ["delete", "t-beta"],
+        ["insert", "t-alpha"],
+    ]);
+});
+
+test("wake after reshaping a Now query under the same name", async () => {
+    // insert a future open task and an earlier closed task
+    const origin = 1_700_000_000_000;
+    const closedDue = origin + 60_000;
+    const openDue = origin + 120_000;
+    const simulation = testSimulation({ seed: 3, start: origin });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [task]);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(task).values([
+            {
+                id: "t-closed",
+                scope: "inbox",
+                projectId: null,
+                title: "Closed",
+                state: "done",
+                rank: closedDue,
+                isSecret: false,
+            },
+            {
+                id: "t-open",
+                scope: "inbox",
+                projectId: null,
+                title: "Open",
+                state: "open",
+                rank: openDue,
+                isSecret: false,
+            },
+        ]);
+    });
+
+    // reshape the same query name with another condition
+    const evaluation = new Evaluation(
+        feed,
+        {
+            due: {
+                table: task,
+                scopes: ["inbox"],
+                where: { rank: { lte: now } },
+            },
+        },
+        EVERYONE,
+    );
+    const position = await database.log.position();
+    await evaluation.collect(position);
+    const reshaped = await evaluation.reshape({
+        due: {
+            table: task,
+            scopes: ["inbox"],
+            where: { state: "open", rank: { lte: now } },
+        },
+    });
+    expect(reshaped.changes).toEqual([]);
+
+    // jump past closedDue then openDue
+    await simulation.jump(closedDue);
+    const before = await evaluation.next(0, position);
+    expect(before?.pages.flatMap((page) => page.changes)).toEqual([]);
+    expect(before?.until).toBe(openDue);
+    await simulation.jump(openDue);
+    const woke = await evaluation.next(before?.index ?? 0, position);
+    expect(
+        woke?.pages
+            .flatMap((page) => page.changes)
+            .map(({ operation, row }) => [operation, row["id"]]),
+    ).toEqual([["insert", "t-open"]]);
+});
+
+test("wake a live query comparing a time rollup to Now", async () => {
+    // insert a project with a future task
+    const simulation = testSimulation({ seed: 4, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [project, task]);
+    const dueAt = START + 60_000;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Inbox" });
+        await transaction.insert(task).values({
+            id: "t1",
+            scope: "inbox",
+            projectId: "p1",
+            title: "Future",
+            state: "open",
+            rank: dueAt,
+            isSecret: false,
+        });
+    });
+
+    // subscribe to projects whose earliest task rank is due
+    const controller = new AbortController();
+    const iterator = feed.subscribe(
+        {
+            due: {
+                table: project,
+                scopes: ["inbox"],
+                relations,
+                extras: { earliest: Expression.rollup("min", "tasks", { column: "rank" }) },
+                where: { earliest: { lte: now } },
+            },
+        },
+        undefined,
+        controller.signal,
+        { audience: EVERYONE },
+    );
+
+    // read the empty initial snapshot
+    const initial = await iterator.next();
+    expect(initial.done).toBe(false);
+    if (initial.done === true) {
+        throw new Error("expected initial page");
+    }
+    expect(initial.value.changes).toEqual([]);
+
+    // jump to dueAt and expect the project to enter
+    const waking = iterator.next();
+    await simulation.jump(dueAt);
+    const woke = await waking;
+    controller.abort();
+    expect(woke.done).toBe(false);
+    if (woke.done === true) {
+        throw new Error("expected waking page");
+    }
+    expect(woke.value.changes.map(({ operation, row }) => [operation, row["id"]])).toEqual([
+        ["insert", "p1"],
+    ]);
+});
+
+test("deliver a row that came due between select and wait without another write", async () => {
+    // insert a task due slightly after start
+    const simulation = testSimulation({ seed: 5, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [task]);
+    const dueAt = START + 500;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(task).values({
+            id: "t-gap",
+            scope: "inbox",
+            projectId: null,
+            title: "Gap",
+            state: "open",
+            rank: dueAt,
+            isSecret: false,
+        });
+    });
+
+    // collect at START so the query binds at START, then move the clock past dueAt before waiting
+    const evaluation = new Evaluation(
+        feed,
+        { due: { table: task, scopes: ["inbox"], where: { rank: { lte: now } } } },
+        EVERYONE,
+    );
+    const position = await database.log.position();
+    const initial = await evaluation.collect(position);
+    expect(initial.rows.size).toBe(0);
+    await simulation.jump(dueAt + 500);
+
+    // wait returns immediately and next delivers the row without another write
+    await evaluation.wait(position.sequence, new AbortController().signal, []);
+    const woke = await evaluation.next(0, position);
+    expect(
+        woke?.pages
+            .flatMap((page) => page.changes)
+            .map(({ operation, row }) => [operation, row["id"]]),
+    ).toEqual([["insert", "t-gap"]]);
+});
+
+test("fire a Deadline after a machine sleeps past its instant", async () => {
+    // sleep eight hours during the third 60s wait slice
+    let time = 0;
+    const sleeps: number[] = [];
+    const clock = {
+        now: () => time,
+        sleep: async (milliseconds: number) => {
+            sleeps.push(milliseconds);
+            time += sleeps.length === 3 ? 8 * 3_600_000 : milliseconds;
+        },
+    };
+    const deadline = new Deadline(clock, 3_600_000);
+    await new Promise<void>((resolve) => {
+        if (deadline.signal.aborted) {
+            resolve();
+        } else {
+            deadline.signal.addEventListener("abort", () => resolve(), { once: true });
+        }
+    });
+
+    expect(sleeps).toEqual([60_000, 60_000, 60_000]);
+    expect(deadline.signal.aborted).toBe(true);
 });
