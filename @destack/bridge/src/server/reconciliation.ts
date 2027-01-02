@@ -1288,6 +1288,11 @@ export class SourceReconciliation {
         const last = this.#failure();
         const since = last?.reason === problem ? last.changedAt : at;
 
+        // take a report of the next sign-in
+        if (problem === "Unauthorized") {
+            await this.#receiver();
+        }
+
         // forget the watch of an account without access
         const isLost = problem === "Unauthorized" || problem === "Forbidden";
 
