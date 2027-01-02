@@ -58,6 +58,8 @@ const styles = style.create({
         transitionTimingFunction: motion.easingStandard,
     },
     hidden: { opacity: 0 },
+    // mirror an icon of a reading direction where text runs right to left
+    mirrored: { scale: { default: null, ":dir(rtl)": "-1 1" } },
 });
 
 /** Draw one layer of an icon's pair at the pair's size, hidden while the other shows. */
@@ -92,6 +94,15 @@ export const Icon = defineComponent({
                 ? undefined
                 : styles.sized(typeof size === "number" ? `${String(size)}px` : size);
         };
+
+        // mirror a named icon of a reading direction
+        const isMirrored = () => {
+            const { icon } = properties;
+
+            return (typeof icon === "string" || "package" in icon) && IconName.isMirrored(icon);
+        };
+
+        // describe the graphic
         const attributes = (): JSX.SvgSVGAttributes<SVGSVGElement> => ({
             ...BODY_FRAME,
             width: "1em",
@@ -100,7 +111,13 @@ export const Icon = defineComponent({
             "aria-label": properties.label,
             "aria-hidden": properties.label === undefined ? "true" : undefined,
             "data-slot": "icon",
-            ...style.attrs(styles.icon, styles.stroked, sized(), properties.xstyle),
+            ...style.attrs(
+                styles.icon,
+                styles.stroked,
+                isMirrored() && styles.mirrored,
+                sized(),
+                properties.xstyle,
+            ),
         });
 
         // pair a named icon with its filled version where a context asks for fills
@@ -139,7 +156,12 @@ export const Icon = defineComponent({
                             role={properties.label === undefined ? undefined : "img"}
                             aria-label={properties.label}
                             data-slot="icon"
-                            {...style.attrs(styles.pair, sized(), properties.xstyle)}
+                            {...style.attrs(
+                                styles.pair,
+                                isMirrored() && styles.mirrored,
+                                sized(),
+                                properties.xstyle,
+                            )}
                         >
                             <svg {...layer(isShown())}>
                                 <use href={symbol()} />

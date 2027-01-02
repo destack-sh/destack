@@ -144,3 +144,20 @@ test("fade a named icon to its fill while its context asks", () => {
         `${pair("#icon-bell", "#icon-fill-bell", true)}${svg(HIDDEN, '<use href="#icon-code"></use>')}`,
     ]);
 });
+
+test("mirror icons of a reading direction", () => {
+    // draw an icon named by its meaning and one named by a side
+    const { container } = render(() => (
+        <>
+            <Icon icon="list-tree" />
+            <Icon icon="chevron-left" />
+        </>
+    ));
+
+    // give only the first the mirroring style
+    const plain = svg(HIDDEN, '<use href="#icon-list-tree"></use>');
+    expect(container.innerHTML).toBe(
+        plain.replace('xypq22m"', 'xypq22m x1sqx2el"') +
+            svg(HIDDEN, '<use href="#icon-chevron-left"></use>'),
+    );
+});
