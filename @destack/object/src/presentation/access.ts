@@ -291,12 +291,16 @@ function describe(
 
     // describe a type's permission with what it covers
     const covered = type.declared.descriptions?.[permission.name];
+    const { title: things, ...icon } = thingsOf(type);
+    const title =
+        covered === undefined
+            ? things
+            : {
+                  ...t.context("label")`${argument("things")}, including ${argument("covered")}`,
+                  values: { things, covered },
+              };
 
-    return {
-        ...thingsOf(type),
-        actions: [permission.name],
-        limits: covered === undefined ? [] : [covered],
-    };
+    return { title, ...icon, actions: [permission.name], limits: [] };
 }
 
 /** Title the objects of a type, with its icon. */

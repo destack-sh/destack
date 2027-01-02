@@ -1912,6 +1912,12 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Bestätigung von {$objects} entfernt"
         },
+        "357uxfl1ndc17": {
+            "source": "{$things}, including {$covered}",
+            "context": "label",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "{$things}, darunter {$covered}"
+        },
         "3581p3hu7yes1": {
             "source": "Check this to continue",
             "locations": ["src/error/detail.ts"],

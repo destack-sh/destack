@@ -270,6 +270,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Impossible de renommer {$objects}"
         },
+        "1xf2w9gnqp16y": {
+            "source": "members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "les membres, les espaces, les apps et la facturation"
+        },
         "1zzq01v5rplqt": {
             "source": "email",
             "context": "label",
@@ -556,12 +562,6 @@
             ],
             "locations": ["src/object/security-event.ts"],
             "translation": ".input {$count :number} .match $count one {{événement de sécurité}} * {{événements de sécurité}}"
-        },
-        "31e0nyvskrusq": {
-            "source": "Members, spaces, apps and billing",
-            "context": "option",
-            "locations": ["src/object/account.ts"],
-            "translation": "Membres, espaces, apps et facturation"
         },
         "31q4bmuuddzy2": {
             "source": "Allow email",
