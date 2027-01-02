@@ -21,12 +21,11 @@ import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { canonicalize, JsonValue, nth, present } from "@destack/schema";
 import { useContext } from "solid-js";
-import { ActionRegistryContext, useEnvironment, useTelemetry } from "../page/context.ts";
+import { ActionRegistryContext, useTelemetry } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { createLimit } from "./limit.ts";
 import { type InfiniteQueryAccessor, QueryStatus } from "./query.ts";
 import { useObjectRelations } from "./replica.ts";
-import { debounce } from "../primitives/scheduled.ts";
 import {
     type Accessor,
     createDeferred,
@@ -37,9 +36,6 @@ import {
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
-
-/** How long typing pauses before a search follows it, under the 100 ms a reply feels instant in. */
-const SEARCH_PAUSE = 100;
 
 /**
  * The objects a search finds now, and what it found them by.
@@ -87,15 +83,11 @@ export function useSearch(
         readonly scope?: Accessor<string> | undefined;
     },
 ): SearchAccessor {
-    // search the first text at once, and each later one once typing pauses
-    //  the last choices narrow by the newer text meanwhile, so typing still answers at once
+    // search each text at once on a microtask, narrowing the last choices meanwhile
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
     const telemetry = useTelemetry();
-    const { clock } = useEnvironment();
     const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const paused = debounce(setActive, SEARCH_PAUSE, clock);
-    let isLeading = true;
     let isDisposed = false;
     let generation = 0;
     onCleanup(() => {
@@ -104,28 +96,11 @@ export function useSearch(
     createEffect(text, (typed) => {
         // settle on a microtask, after mount effects
         const current = ++generation;
-        const settle = (value: string | undefined) =>
-            queueMicrotask(() => {
-                if (!isDisposed && generation === current) {
-                    setActive(value);
-                }
-            });
-
-        // settle a blank text at once
-        if (typed === undefined || typed.trim() === "") {
-            paused.clear();
-            isLeading = true;
-            settle(typed);
-        }
-        // settle the leading text at once
-        else if (isLeading) {
-            isLeading = false;
-            settle(typed);
-        }
-        // search a later text once typing pauses
-        else {
-            paused(typed);
-        }
+        queueMicrotask(() => {
+            if (!isDisposed && generation === current) {
+                setActive(typed);
+            }
+        });
     });
     // search again only on a new settled text
     const settled = createMemo(() => (text() === undefined ? undefined : active()));
@@ -143,14 +118,21 @@ export function useSearch(
 
         // search the given scope, and the universe for universe objects
         const isGlobal = types?.some((type) => type.isGlobal) === true;
-        const replicas = actions
-            .clients()
-            .filter(
-                (replica) =>
-                    scope === undefined ||
-                    replica.$scope === scope() ||
-                    (isGlobal && replica.$scope === Scope.universe.id),
-            );
+        const replicas = actions.clients().filter((replica) => {
+            const isScoped =
+                scope === undefined ||
+                replica.$scope === scope() ||
+                (isGlobal && replica.$scope === Scope.universe.id);
+            if (!isScoped) {
+                return false;
+            }
+
+            // skip a replica without any requested type, or a universe with no searchable type
+            return types !== undefined
+                ? types.some((type) => replica.$objects.value.some((each) => each.same(type)))
+                : replica.$scope !== Scope.universe.id ||
+                      replica.$objects.value.some((type) => type.isSearchableIn(replica.$scope));
+        });
 
         // tell this question from others with the same text
         const condition = where?.();

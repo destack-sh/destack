@@ -4654,6 +4654,71 @@ test("narrow search results at once as a person types", async () => {
     expect(container.textContent).toBe("Zebra stripes");
 });
 
+test("never replace a newer search answer with an older one", async () => {
+    // serve two cards with distinct titles
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    await first.card.create({ title: "Alpha" }).predicted;
+    await first.card.create({ title: "Beta" }).predicted;
+    const input = present(
+        follow.inputs.find(({ name }) => name === "after"),
+        "the picked input",
+    );
+
+    // delay the first search answer while letting the second answer immediately
+    const original = first.$search.bind(first);
+    const release = Promise.withResolvers<void>();
+    let isDelayed = true;
+    first.$search = (typed, options) => {
+        const live = original(typed, options);
+        if (!isDelayed) {
+            return live;
+        }
+        isDelayed = false;
+
+        return Subscription.defer(async () => {
+            await release.promise;
+
+            return live;
+        });
+    };
+
+    // start the slow search, then replace it with a newer text
+    const [text, setText] = createSignal<string | undefined>("Alpha");
+    const { container } = render(
+        () => {
+            const client = actions.clientOf(follow, input, null);
+            const found = useSearch(text, {
+                types: [card],
+                limit: 5,
+                ...(client === undefined ? {} : { scope: () => client.$scope }),
+            });
+
+            return <output>{titlesOf(found())}</output>;
+        },
+        { actions },
+    );
+    flush();
+    await Promise.resolve();
+    setText("Beta");
+    flush();
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("Beta");
+
+    // release the older search and verify it never overwrites the newer answer
+    release.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    flush();
+
+    expect(container.textContent).toBe("Beta");
+});
+
 test("drop the search results of another condition or type at once", async () => {
     // search all cards by a word
     const { actions, clients } = await openPage();
