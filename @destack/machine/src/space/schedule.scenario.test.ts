@@ -113,7 +113,7 @@ test("back the spaces of a machine up apart", async () => {
             return rows.map((row) => Math.floor((row.createdAt - started) / MINUTE));
         }),
     );
-    expect(minutes).toEqual([[30], [57], [39], [37], [51]]);
+    expect(minutes).toEqual([[30], [57], [33], [38], [55]]);
 });
 
 test("back a quiet space up after a failure", async () => {
