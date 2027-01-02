@@ -337,10 +337,10 @@ A lost report is found by the next listing, and a provider without watches is li
 
 These answers of `watch` are for a provider that opens none.
 
-| Answer                                | When the server requests a watch again        |
-| ------------------------------------- | --------------------------------------------- |
-| `{ kind: "unsupported" }`             | after an update of the app or the bridge      |
-| `{ kind: "refused", status, reason }` | after a day too, and the log has the `reason` |
+| Answer                                | When the server requests a watch again    |
+| ------------------------------------- | ----------------------------------------- |
+| `{ kind: "unsupported" }`             | after a day                               |
+| `{ kind: "refused", status, reason }` | after a day, and the log has the `reason` |
 
 ### Sources
 

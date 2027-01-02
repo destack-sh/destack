@@ -173,15 +173,15 @@ export const SourceWatch = Object.assign(
     schema.object({
         /** What ends the watch, null where the provider refused one. */
         state: Watch.shape.state.nullable(),
-        /** The end of the watch or the refusal in UTC epoch milliseconds, null until an update. */
-        endsAt: schema.number().int().nullable(),
+        /** The end of the watch or of the refusal, in UTC epoch milliseconds. */
+        endsAt: schema.number().int(),
         /** The loan whose account watches, null for a public address. */
         loanId: schema.string().nullable(),
     }),
     {
         /** Report whether the provider reports changes at a time. */
         isLive(watch: SourceWatch | null, now: number): boolean {
-            return watch !== null && watch.state !== null && (watch.endsAt ?? 0) > now;
+            return watch !== null && watch.state !== null && watch.endsAt > now;
         },
     },
 );

@@ -1664,13 +1664,8 @@ async function open() {
     await access.replicateRelationship(LOAN, "borrower", borrower);
 
     // run the controllers
-    let tasks = new TaskGroup();
+    const tasks = new TaskGroup();
     tasks.run((signal) => objects.store.run(signal));
-    const restart = async () => {
-        await tasks.close().catch(() => {});
-        tasks = new TaskGroup();
-        tasks.run((signal) => objects.store.run(signal));
-    };
     const running = new AsyncDisposableStack();
     running.use(objects);
     running.defer(async () => {
@@ -1781,7 +1776,6 @@ async function open() {
 
     return {
         running,
-        restart,
         settle,
         update,
         simulation,
@@ -4490,36 +4484,30 @@ test("wait for the calls of a watched provider", async () => {
 });
 
 test("list an address without reports", async () => {
-    // answer once, then list for days and after a restart
-    const { running, connect, settle, simulation, lost, read, restart, update } = await open();
+    // refuse the watch on two days, then accept one
+    const { running, connect, settle, simulation, lost, read } = await open();
     await using _ = running;
-    Object.assign(lost, { isReached: true, refusals: 1, refusal: "unsupported" });
+    Object.assign(lost, { isReached: true, refusals: 2, refusal: "unsupported" });
     await connect();
-    const first = { ...(await read()), asked: lost.asked };
-    await simulation.jump(simulation.clock.now() + 24 * HOUR);
-    await settle();
-    await restart();
-    const { pages } = lost;
-    await simulation.jump(simulation.clock.now() + 24 * HOUR);
-    await settle();
-    const later = { ...(await read()), asked: lost.asked };
-    const isListed = lost.pages > pages;
+    const days = [{ ...(await read()), asked: lost.asked, made: lost.made }];
+    for (let day = 1; day <= 2; day += 1) {
+        await simulation.jump(simulation.clock.now() + 24 * HOUR);
+        await settle();
+        days.push({ ...(await read()), asked: lost.asked, made: lost.made });
+    }
 
-    // watch again after an update
-    await update(agenda.package);
-    await simulation.jump(simulation.clock.now() + MINUTE);
-    await settle();
-    const same = { entries: [], guests: [], ...UP_TO_DATE, asked: 1 };
+    // list each day, without a warning
     const logged = simulation.telemetry.logs.filter(({ eventName }) =>
         ["destack.source.unwatched", "destack.source.failed"].includes(eventName ?? ""),
     );
-    expect({ first, later, isListed, logged, asked: lost.asked, made: lost.made }).toEqual({
-        first: same,
-        later: same,
-        isListed: true,
+    const listed = { entries: [], guests: [], ...UP_TO_DATE };
+    expect({ days, logged }).toEqual({
+        days: [
+            { ...listed, asked: 1, made: 0 },
+            { ...listed, asked: 2, made: 0 },
+            { ...listed, asked: 3, made: 1, wait: 360 },
+        ],
         logged: [],
-        asked: 2,
-        made: 1,
     });
 });
 
