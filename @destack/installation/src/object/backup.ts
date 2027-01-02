@@ -616,7 +616,7 @@ export const backup = defineObject(
             ]),
             numbered({ identifier: "live" }),
             presentable({
-                title: "title",
+                title: ["title", "createdAt"],
                 time: "createdAt",
                 icon: "database-backup",
                 layouts: [
