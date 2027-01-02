@@ -37,7 +37,8 @@ const styles = style.create({
     },
     // show the address beside the name
     address: {
-        marginInlineStart: space[2],
+        // leave the gap in the order of the text, as a margin is in that of the page
+        "::before": { content: "''", display: "inline-block", width: space[2] },
         fontWeight: weight.regular,
         color: color.mutedForeground,
     },
