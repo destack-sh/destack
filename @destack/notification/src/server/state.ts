@@ -9,7 +9,7 @@ import {
     TABLE,
 } from "@destack/db";
 import type { Controller } from "@destack/db/database";
-import { argument, type Localization, type Message, plural, t } from "@destack/locale";
+import { argument, type Localization, Message, plural, t } from "@destack/locale";
 import {
     AccessChanges,
     AccessPresentation,
@@ -157,7 +157,8 @@ export async function tell(
             }
         }
         const last = [...first.values()].at(-1);
-        const creator = NotificationState.isTimed(state) ? undefined : creatorOf(type, row);
+        const isActed = Message.arguments(declared.description.content.title).includes("actor");
+        const creator = isActed ? creatorOf(type, row) : undefined;
         const actor = state.rows === undefined ? creator : last?.by;
         const named =
             actor === undefined
