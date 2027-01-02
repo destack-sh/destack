@@ -1164,6 +1164,11 @@
             ],
             "locations": ["src/object/database.ts"],
             "translation": ".input {$count :number} .match $count one {{base de datos}} * {{bases de datos}}"
+        },
+        "2dreyttysf1fh": {
+            "source": "An app in the file did not start. Import the file again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Una app del archivo no se ha iniciado. Importa el archivo de nuevo."
         }
     }
 }
