@@ -83,7 +83,7 @@ const WIDTH = {
     dialog: 512,
     sheet: 384,
     tooltip: 320,
-    palette: 720,
+    palette: 900,
 };
 
 /** The text sizes and letter spacings at the largest text size. */
@@ -736,7 +736,7 @@ test("emit custom properties", () => {
         "--destack-width-dialog": "512px",
         "--destack-width-sheet": "384px",
         "--destack-width-tooltip": "320px",
-        "--destack-width-palette": "720px",
+        "--destack-width-palette": "900px",
         "--destack-width-hover-card": "256px",
         "--destack-width-inspector": "384px",
         "--destack-width-label": "96px",
