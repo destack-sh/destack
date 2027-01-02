@@ -18,9 +18,12 @@ export const checkpoint = defineObject(
             /** The log position the checkpoint marks. */
             position: field.position(),
             /** The checkpoint's name. */
-            title: field.string(schema.string().min(1).max(200)),
+            title: field.string(schema.string().min(1).max(200)).labeled(t.context("label")`title`),
             /** What the checkpoint marks. */
-            description: field.string(schema.string().max(2000)).optional(),
+            description: field
+                .string(schema.string().max(2000))
+                .optional()
+                .labeled(t.context("label")`description`),
         },
         access: {
             permissions: {

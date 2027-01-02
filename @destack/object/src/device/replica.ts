@@ -2985,7 +2985,7 @@ export class DeviceReplica<
         return { ...refusal, title, text: texts.filter((each) => each.trim() !== "").join("\n\n") };
     }
 
-    /** Read the text a person wrote in a call, by its field, for them to copy. */
+    /** Read the text a person wrote in a call, by its labeled fields, for them to copy. */
     #text({ input, ...call }: sync.Call): string[] {
         // read what an editor inserted as one text
         const edits = schema.array(TextEdit).safeParse(input["edits"]);
@@ -3013,14 +3013,20 @@ export class DeviceReplica<
             type.inputEdition(call.method) === call.edition;
 
         return Object.entries(values).flatMap(([name, value]) => {
-            const field = type?.fields[name]?.valueType;
-            if (field?.kind !== "text" || value === null || value === undefined) {
+            // leave out identifiers and what no person reads
+            const field = type?.fields[name];
+            const valueType = field?.valueType;
+            const isWritten =
+                field?.label !== undefined &&
+                valueType?.kind === "text" &&
+                valueType.form !== "identifier";
+            if (!isWritten || value === null || value === undefined) {
                 return [];
             } else if (!isCurrent) {
                 return typeof value === "string" ? [value] : [];
             }
 
-            return [ValueType.text(field, value, SOURCE_LOCALIZATION)];
+            return [ValueType.text(valueType, value, SOURCE_LOCALIZATION)];
         });
     }
 

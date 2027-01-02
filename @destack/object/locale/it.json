@@ -1290,7 +1290,7 @@
         "2fmc41jtfo5pn": {
             "source": "description",
             "context": "label",
-            "locations": ["src/access/role.ts", "src/file/object.ts"],
+            "locations": ["src/access/role.ts", "src/file/object.ts", "src/history/checkpoint.ts"],
             "translation": "descrizione"
         },
         "2gnve0g4q29pu": {
@@ -1335,6 +1335,7 @@
             "source": "title",
             "context": "label",
             "locations": [
+                "src/history/checkpoint.ts",
                 "src/presentation/object/layout.ts",
                 "src/presentation/object/screen.ts",
                 "src/template/template.ts",
@@ -1606,7 +1607,7 @@
         "2tcjor6rmmgio": {
             "source": "comment",
             "context": "label",
-            "locations": ["src/comment/comment.ts"],
+            "locations": ["src/approval/approval.ts", "src/comment/comment.ts"],
             "translation": "commento"
         },
         "2tg7yy1rl74pw": {

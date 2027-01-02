@@ -108,7 +108,10 @@ export const approval = defineObject(
                 },
             }),
             /** What the approver wrote with the decision. */
-            comment: field.string(schema.string().max(COMMENT_LENGTH)).optional(),
+            comment: field
+                .string(schema.string().max(COMMENT_LENGTH))
+                .optional()
+                .labeled(t.context("label")`comment`),
             /** The sign-in the approver needs to decide. */
             stepUp: field.json(StepUp.schema).immutable().optional(),
             /** How strongly and how recently the approver authenticated when deciding. */

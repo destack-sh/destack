@@ -148,7 +148,7 @@ export const estimatedLane = defineObject(
         title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
         scope: space,
         fields: {
-            title: field.string(),
+            title: field.string().labeled(t.context("label")`title`),
             estimate: field.integer(),
             note: field.string().optional(),
         },
@@ -167,7 +167,7 @@ export const effortLane = defineObject(
         scope: space,
         convert: { 2: { effort: Expression.column("estimate") } },
         fields: {
-            title: field.string(),
+            title: field.string().labeled(t.context("label")`title`),
             effort: field.integer(),
             requester: field.string().optional(),
         },

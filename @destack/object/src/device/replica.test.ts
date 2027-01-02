@@ -4659,7 +4659,10 @@ function letteredLane(release: PackageVersion, letter: schema.Schema<string>) {
             plural: "lanes",
             title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
             scope: space,
-            fields: { title: field.string(), sign: field.json(schema.object({ letter })) },
+            fields: {
+                title: field.string().labeled(t.context("label")`title`),
+                sign: field.json(schema.object({ letter })),
+            },
             traits: [shareable({})],
         },
         (method) => ({ create: method.create(), update: method.update() }),
@@ -7148,7 +7151,7 @@ test("refuse calls of removed methods", async () => {
     const one = await simulation.wait(lanes.create({ spaceId, title: "One", estimate: 1 }));
     link.disconnect();
     await opened.release();
-    const copied = lanes.copy({ spaceId, id: one.id, title: "One again" });
+    const copied = lanes.copy({ spaceId, id: one.id, title: "One again", note: "unlabeled" });
     const written = [
         lanes.create({ spaceId, title: "Two", estimate: 2 }),
         lanes.update({ spaceId, id: one.id, estimate: 6 }),
@@ -7329,7 +7332,10 @@ function sizedBox(release: PackageVersion, isLater: boolean) {
             title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
             scope: space,
             ...(isLater ? { convert: { 2: { size: Expression.literal("small") } } } : {}),
-            fields: { title: field.string(), size: isLater ? field.string() : field.integer() },
+            fields: {
+                title: field.string().labeled(t.context("label")`title`),
+                size: isLater ? field.string() : field.integer(),
+            },
             traits: [shareable({})],
         },
         (method) => ({
