@@ -267,6 +267,19 @@ export class BrowserMount {
         const opened = [...roles].map(([scope, plays]) => ({ scope, ...openScope(scope, plays) }));
         const scopes = new Map(opened.map(({ scope, replica }) => [scope, replica] as const));
 
+        // read the store description on open
+        const primary = opened[0]?.replica;
+        if (primary !== undefined) {
+            void device
+                .describe(context.space, primary)
+                .then((store) => Promise.all(store.packages.map((each) => store.layouts(each))))
+                .catch((error: unknown) => {
+                    if (!(error instanceof DOMException && error.name === "AbortError")) {
+                        globalThis.reportError(error);
+                    }
+                });
+        }
+
         // open another scope once while any component asks, closing it when the last stops
         const dynamic = new Map<
             string,
