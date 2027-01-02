@@ -58,7 +58,7 @@ export const avatarBot = defineScenario({
 /** An agent's picture on the face of a robot's head. */
 export const avatarBotPicture = defineScenario({
     of: Avatar,
-    name: "bot-picture",
+    name: "botPicture",
     render: renderAda,
     when: [{ set: { shape: "bot", color: "purple", size: "xl" } }],
 });
