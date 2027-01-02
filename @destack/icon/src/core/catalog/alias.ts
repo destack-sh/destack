@@ -456,7 +456,6 @@ export const ALIASES = {
     dictionary: "book-a",
     "diffuse-glow": "glow",
     "digital-signature": "file-badge",
-    "dimension-radial": "radius",
     diminuendo: "decrescendo",
     dining: "utensils",
     "direct-selection": "mouse-pointer-2",
