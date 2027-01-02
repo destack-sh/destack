@@ -211,3 +211,9 @@ To let people connect Google as well, give it our Google client too:
 export GOOGLE_BRIDGE_CLIENT_ID=… GOOGLE_BRIDGE_CLIENT_SECRET=…
 bun run src/main.ts platform seed production
 ```
+
+For email within seconds, set where Gmail reports changes before seeding as well:
+
+```sh
+export GOOGLE_BRIDGE_TOPIC=… GOOGLE_BRIDGE_AUDIENCE=… GOOGLE_BRIDGE_SENDER=…
+```

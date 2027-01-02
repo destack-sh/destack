@@ -13,6 +13,7 @@ import type { Session, SessionHost, UserIdentity } from "@destack/account/client
 import accountPackage from "@destack/account/package";
 import { Claim, type MethodInput } from "@destack/object";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { IntegrationWebhook } from "@destack/connection/object";
 import connectionPackage from "@destack/connection/package";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
@@ -95,6 +96,13 @@ const BRIDGE_HANDLE = "bridge";
 const BRIDGE_CLIENT = {
     id: "GOOGLE_BRIDGE_CLIENT_ID",
     secret: "GOOGLE_BRIDGE_CLIENT_SECRET",
+} as const;
+
+/** The variables of the reports about changes at Gmail. */
+const BRIDGE_REPORTS = {
+    topic: "GOOGLE_BRIDGE_TOPIC",
+    audience: "GOOGLE_BRIDGE_AUDIENCE",
+    sender: "GOOGLE_BRIDGE_SENDER",
 } as const;
 
 /** The endpoints of Google, with a consent prompt for a refresh token. */
@@ -318,7 +326,7 @@ export class Deployment {
             return;
         }
 
-        // create the client, or set the title and the APIs of an existing one
+        // create the client, or set the title, the APIs and the webhook of an existing one
         const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
         const scope = Account.home(owner.id);
         const host = await this.#host(session, owner.id, scope);
@@ -329,10 +337,11 @@ export class Deployment {
             await integration.create({ scope, ...client });
         } else if (
             existing.title !== client.title ||
-            canonicalize(existing.resources) !== canonicalize(client.resources)
+            canonicalize(existing.resources) !== canonicalize(client.resources) ||
+            canonicalize(existing.webhook) !== canonicalize(client.webhook)
         ) {
-            const { title, resources } = client;
-            await integration.update({ scope, id: existing.id, title, resources });
+            const { title, resources, webhook } = client;
+            await integration.update({ scope, id: existing.id, title, resources, webhook });
         }
     }
 
@@ -358,7 +367,46 @@ export class Deployment {
             secret,
             redirectUris: [this.returnPage.href],
             resources: GOOGLE_RESOURCES,
+            webhook: Deployment.#googleWebhook(variables),
             isPublic: true,
+        };
+    }
+
+    /** Read how Gmail reports changes, null without the variables. */
+    static #googleWebhook(
+        variables: Readonly<Record<string, string | undefined>>,
+    ): IntegrationWebhook | null {
+        // require every variable or none
+        const names = Object.values(BRIDGE_REPORTS);
+        const { topic, audience, sender } = BRIDGE_REPORTS;
+        const target = variables[topic];
+        const receiver = variables[audience];
+        const email = variables[sender];
+        if (names.every((name) => variables[name] === undefined)) {
+            return null;
+        } else if (target === undefined || receiver === undefined || email === undefined) {
+            throw new Error(
+                `webhook of the bridges is invalid: set all of '${names.join("', '")}'`,
+            );
+        }
+
+        return {
+            signature: {
+                name: "jwt",
+                options: {
+                    issuer: "https://accounts.google.com",
+                    keys: "https://www.googleapis.com/oauth2/v3/certs",
+                    algorithms: ["RS256"],
+                    audience: receiver,
+                    claims: { email, email_verified: true },
+                },
+            },
+            account: { pointer: "/message/data", inside: "/emailAddress" },
+            identity: {
+                url: "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+                pointer: "/emailAddress",
+            },
+            target,
         };
     }
 
