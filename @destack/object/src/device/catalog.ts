@@ -155,7 +155,7 @@ export class DeviceCatalog {
         return await DeviceCatalog.open(database, known, instruments);
     }
 
-    /** Read the members of stored types that have schemas of their own, returning why one is invalid. */
+    /** Read what stored types parse on first use, returning why one is invalid. */
     static #refuse(types: readonly ObjectType[]): Error | undefined {
         for (const type of types) {
             // parse what a type otherwise parses on first use
