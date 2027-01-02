@@ -375,8 +375,6 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
     readonly query: LayoutQuery<Row>;
     /** What scrolls the objects: their own viewport by default, or the page around them. */
     readonly scroll?: Scroll;
-    /** Handle the person moving to an object in a list or a tree, such as to peek at it. */
-    readonly onActiveChange?: (row: Row) => void;
     /** Render an object's row in a list and a narrow display, the type's default where absent. */
     readonly row?: (item: ObjectListItemProperties<Row>) => JSX.Element;
     /** The parts that draw a display their own way, each other one by the default part. */
@@ -404,7 +402,7 @@ function useLayoutNavigation(query: ObjectLayoutDisplayProperties<ObjectRow>["qu
         return null;
     }
     const isPeek = (reference: ObjectReference) =>
-        query.layout().opening === "peek" && query.catalog.type.is(reference);
+        query.layout().placement === "peek" && query.catalog.type.is(reference);
 
     return {
         ...navigation,
@@ -451,9 +449,6 @@ function ObjectLayoutDisplayRoot<Row extends ObjectRow>(
                 ? query.totals().groupCount(group)
                 : undefined,
         onLayoutChange: (layout) => void query.catalog.arrange(layout),
-        ...(properties.onActiveChange === undefined
-            ? {}
-            : { onActiveChange: properties.onActiveChange }),
     });
     const scroll = properties.scroll ?? "self";
     const groups = createMemo(() => query.groups().flatMap((group) => group.leaves()));

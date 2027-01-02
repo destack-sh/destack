@@ -380,8 +380,6 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly count?: (group: ObjectGroup<Row>) => number | undefined;
     /** Change the layout, such as folding a group. */
     readonly onLayoutChange: (layout: Layout) => void;
-    /** Handle another object taking the focus. */
-    readonly onActiveChange?: (row: Row) => void;
 }
 
 /** A list of objects: its groups, how deep each object nests, what is folded and selected. */
@@ -634,13 +632,12 @@ export class ObjectListState<Row extends ObjectRow> {
             ...(navigation === null
                 ? {}
                 : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
-            onActiveChange: (row) => {
-                // show the object the person moves to in place of the one beside the list
+            onStep: (row) => {
+                // show the object a key press moves to in place of the one beside the list
                 const shown = untrack(peeked);
                 if (shown !== null && options.object.is(shown) && shown.id !== row.id) {
                     navigation?.open(options.object.page(row), "peek");
                 }
-                options.onActiveChange?.(row);
             },
             onMove: this.move,
             // require a group that accepts the object

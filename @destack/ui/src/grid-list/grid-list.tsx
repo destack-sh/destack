@@ -344,13 +344,6 @@ export class GridListState<Item> {
             mode: options.autocomplete === undefined ? "roving" : "virtual",
             reveal: (key) => this.#reveal(key),
             onReset: () => this.#virtualizer.scrollToOffset(0),
-            onChange: (key) => {
-                // tell the owner of the item that takes the focus, as it takes it
-                const item = this.collection.item(key);
-                if (item !== undefined) {
-                    options.onActiveChange?.(item);
-                }
-            },
         });
         options.autocomplete?.connect({
             id: this.id,
@@ -566,7 +559,7 @@ export class GridListState<Item> {
         }
         // move the focus through the rows, extending the selection with shift, or open with Enter
         else {
-            const target = this.focus.move(event, direction);
+            const target = this.#step(this.focus.move(event, direction));
             const isExtending = event.shiftKey && selection?.isMultiple() === true;
             if (target !== undefined && focused !== undefined && isExtending) {
                 selection.extendFrom(focused, target, this.collection);
@@ -1162,7 +1155,18 @@ export class GridListState<Item> {
         if (target !== undefined) {
             this.focus.enter(target);
             this.focus.reveal(target);
+            this.#step(target);
         }
+    }
+
+    /** Tell the owner of the item a key press moves the focus to, returning its key. */
+    #step(key: string | undefined): string | undefined {
+        const item = key === undefined ? undefined : this.collection.item(key);
+        if (item !== undefined) {
+            this.#options.onStep?.(item);
+        }
+
+        return key;
     }
 
     /** Report whether each item has a row of its own. */
@@ -1296,8 +1300,8 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     readonly selection?: SelectionProperties | undefined;
     /** Read the object an item stands for, which actions on its type take, absent for none. */
     readonly reference?: ((key: string) => ObjectReference | undefined) | undefined;
-    /** Handle another item taking the focus. */
-    readonly onActiveChange?: ((item: Item) => void) | undefined;
+    /** Handle a key press moving the focus to another item. */
+    readonly onStep?: ((item: Item) => void) | undefined;
     /** Handle an item being opened with a press or Enter. */
     readonly onAction?: ((item: Item) => void) | undefined;
     /** Handle the items a drag or keys move together, absent to leave the items in place. */
