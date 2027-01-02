@@ -303,6 +303,7 @@ export function controlState(
                           table: object.table,
                           fields: ObjectController.fields(object.table),
                           on: { id: "id" },
+                          isObserving: true,
                       },
                   ]),
             ...(parent === undefined
