@@ -249,6 +249,7 @@ test("refuse invalid values", () => {
             parent: null,
             values: { name: "Work" },
             version: null,
+            createdAt: null,
             updatedAt: null,
             fields: null,
             isDeletable: true,
