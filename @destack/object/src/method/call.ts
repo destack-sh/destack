@@ -1,6 +1,7 @@
 import type { Environment } from "@destack/environment";
 import { type ObjectPhase, PHASE_REASONS } from "../object/lifecycle.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
+import { Failure } from "@destack/error";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import {
     AccessContext,
@@ -100,6 +101,9 @@ import { template } from "../template/template.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
 import { Controlled, controlled } from "../trait/controlled.ts";
 import { customizable } from "../trait/customizable.ts";
+
+/** The errors a fault in code throws, as the language throws them. */
+const FAULTS = [TypeError, RangeError, ReferenceError] as const;
 
 /** The values of a draw: the integers a double represents exactly, 2^53. */
 const RANDOM_RANGE = 2 ** 53;
@@ -649,6 +653,34 @@ export class MethodCall<
         }
 
         return this.#location;
+    }
+
+    /** Run the code of the call's method, failing as a broken method on a fault in the code. */
+    async attempt<Result>(run: () => Promise<Result>): Promise<Result> {
+        try {
+            return await run();
+        } catch (error) {
+            // leave a query to its caller, who writes the conditions of a list
+            const isQuery =
+                this.method.kind === "custom" && DatabaseError.is(error, "QUERY_INVALID");
+
+            // leave a failure with a code, as a lost connection has
+            const isFault =
+                FAULTS.some((fault) => error instanceof fault) &&
+                !Failure.isDeclared(error) &&
+                !Failure.causes(error).some((cause) => "code" in cause);
+            if (!isQuery && !isFault) {
+                throw error;
+            }
+
+            // fail with the fault's own message
+            const message = Failure.message(error);
+            throw ObjectError.of(
+                "METHOD_BROKEN",
+                `method '${this.object.name}.${this.name}' is broken: ${message}`,
+                { cause: error },
+            );
+        }
     }
 
     /** Whether the store predicts the call, recording its writes in its outbox for its home. */
