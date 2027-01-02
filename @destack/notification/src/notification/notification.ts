@@ -244,11 +244,6 @@ export const NotificationState = Object.assign(
             return placeholder.success ? Now.parse(placeholder.data.placeholder) : undefined;
         },
 
-        /** Report whether time alone puts an object in a state, such as an overdue task. */
-        isTimed(state: { readonly where?: unknown; readonly rows?: unknown }): boolean {
-            return state.rows === undefined && timesIn(state.where) > 0;
-        },
-
         /** Describe a state for manifests, following only the given packages' types. */
         describe(
             name: string,
