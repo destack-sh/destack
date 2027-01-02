@@ -777,3 +777,35 @@ test("ignore the key order of a nested value", async () => {
     });
     expect(await Array.fromAsync(difference.rows(photo))).toEqual([]);
 });
+
+test("leave the values of columns that a snapshot lacks", async () => {
+    // write a snapshot without notes and with another key
+    const { environment, database, store, handle, digest, before, read } = await openWorkspace();
+    const snapshot = await DatabaseSnapshot.read(store, digest);
+    const lacking = await DatabaseSnapshot.map(
+        store,
+        snapshot,
+        [project],
+        async function* (_table, pages) {
+            for await (const rows of pages) {
+                yield rows.map(({ note: _note, ...row }) =>
+                    row["id"] === "p1" ? { ...row, key: "FIRST" } : row,
+                );
+            }
+        },
+        environment,
+    );
+
+    // restore it, changing the key alone
+    const changed = await DatabaseSnapshot.write(store, lacking);
+    expect(await DatabaseHandle.compare(handle, changed, store)).toEqual({
+        added: 0,
+        changed: 1,
+        deleted: 0,
+    });
+    await DatabaseHandle.restore({ database, tables: OBJECTS }, changed, store);
+    expect(await read()).toEqual({
+        ...before,
+        project: before.project.map((row) => (row.id === "p1" ? { ...row, key: "FIRST" } : row)),
+    });
+});

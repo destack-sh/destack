@@ -224,6 +224,9 @@ export class Table<
                     ...(keyed.has(column.name) ? { primaryKey: true } : {}),
                     ...(blob === undefined ? {} : { blob }),
                     ...(isUnlogged ? { classification: "sensitive" as const } : {}),
+                    ...(state.sensitive?.[column.name] === undefined
+                        ? {}
+                        : { restore: state.sensitive[column.name] }),
                     ...(column.default === undefined ? {} : { default: sql.raw(column.default) }),
                     ...(column.generated === undefined
                         ? {}
@@ -1536,6 +1539,14 @@ export const Parent = {
  */
 export type TableRestore = "all" | "missing" | "owned" | "history" | "none";
 
+/**
+ * Which sensitive values of a column a space's file has.
+ *
+ * "all": a file has them, and an import reads them.
+ * "none": a file lacks them, and an import leaves the present ones as they are.
+ */
+export type ColumnRestore = Extract<TableRestore, "all" | "none">;
+
 /** Where a table's rows live. */
 export type TableStorage = "table" | "log";
 
@@ -1954,8 +1965,13 @@ function ciphertextOf(table: Table): Table {
     // take the text of each encrypted column, and the others as declared
     const { sqlName, columns, ...declared } = table[TABLE];
     const read = mapValues<ColumnMap, ColumnMap>(columns, (column) => {
-        const { name, nullable } = column.definition;
-        const opaque = { ...text(name).definition, nullable, classification: "sensitive" as const };
+        const { name, nullable, restore } = column.definition;
+        const opaque = {
+            ...text(name).definition,
+            nullable,
+            classification: "sensitive" as const,
+            ...(restore === undefined ? {} : { restore }),
+        };
 
         return Column.isEncrypted(column) ? new Column(sqlName, column.property, opaque) : column;
     });
