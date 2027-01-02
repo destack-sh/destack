@@ -36,6 +36,9 @@ const UNIVERSE_ROW: RowImage<typeof scopeTable> = {
     movedTo: null,
 };
 
+/** The most scopes a read lists in one condition, half of the 1,000 terms that a condition may have. */
+const BATCH_SCOPES = 500;
+
 /** The SQL name of the scope table. */
 const SCOPE_TABLE = scopeTable[TABLE].sqlName;
 
@@ -77,10 +80,11 @@ export const Scope = {
         let level = [scope];
         while (level.length > 0) {
             // read the scopes whose parent is on the last level
-            const rows = await reader
-                .read(scopeTable)
-                .findMany({ where: { parent: { in: level } }, orderBy: { scope: "asc" } });
-            level = rows.map((row) => row.scope).filter((child) => !subtree.has(child));
+            const rows = await readStored(reader, "parent", level);
+            level = rows
+                .map((row) => row.scope)
+                .filter((child) => !subtree.has(child))
+                .toSorted((left, right) => (left < right ? -1 : 1));
             for (const child of level) {
                 subtree.add(child);
             }
@@ -244,6 +248,27 @@ export interface ScopeLink {
     readonly movedTo: string | undefined;
 }
 
+/** Read the stored scope rows with any of several values in a column, in batches. */
+async function readStored(
+    reader: Pick<Snapshot, "read">,
+    column: "scope" | "parent",
+    values: readonly string[],
+): Promise<RowImage<typeof scopeTable>[]> {
+    const starts = Array.from(
+        { length: Math.ceil(values.length / BATCH_SCOPES) },
+        (_, index) => index * BATCH_SCOPES,
+    );
+    const batches = await Promise.all(
+        starts.map((start) =>
+            reader.read(scopeTable).findMany({
+                where: { [column]: { in: values.slice(start, start + BATCH_SCOPES) } },
+            }),
+        ),
+    );
+
+    return batches.flat();
+}
+
 /** Read stored scope rows by identifier, reusing committed rows on live snapshots. */
 async function readStoredScopes(
     reader: Pick<Snapshot, "read">,
@@ -252,7 +277,7 @@ async function readStoredScopes(
     // read directly outside live snapshots or when the scope table is not commit-versioned
     const version = scopeVersion(reader);
     if (version === undefined || !(reader instanceof Snapshot)) {
-        return await reader.read(scopeTable).findMany({ where: { scope: { in: [...ids] } } });
+        return await readStored(reader, "scope", ids);
     }
 
     // reuse cached rows at the same commit version and fetch only missing identifiers
@@ -264,16 +289,14 @@ async function readStoredScopes(
     }
     const missing = [...new Set(ids)].filter((id) => !cached.rows.has(id));
     if (missing.length > 0) {
-        const fetched = await reader
-            .read(scopeTable)
-            .findMany({ where: { scope: { in: missing } } });
+        const fetched = await readStored(reader, "scope", missing);
         if (scopeVersion(reader) === version) {
             const byId = new Map(fetched.map((row) => [row.scope, row] as const));
             for (const id of missing) {
                 cached.rows.set(id, byId.get(id));
             }
         } else {
-            return await reader.read(scopeTable).findMany({ where: { scope: { in: [...ids] } } });
+            return await readStored(reader, "scope", ids);
         }
     }
 
