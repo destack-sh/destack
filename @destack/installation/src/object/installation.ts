@@ -664,7 +664,7 @@ export const installation = defineObject(
         /** Uninstall the installation and delete its data. */
         purge: method.mutation({
             title: t.context("action")`Remove and delete data`,
-            icon: "trash",
+            icon: "trash-x",
             permission: "purge",
             question: t`Remove ${argument("objects")} from ${argument("space")} and delete its data?`,
             description: t`You cannot undo this.`,
