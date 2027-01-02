@@ -64,7 +64,7 @@ import accountPackage from "../package.ts";
 import type { Region } from "../object/region.ts";
 import type { SignUp } from "../authentication/sign-up.ts";
 import { AccountError } from "../error/error.ts";
-import { UniverseOrigin } from "../address/address.ts";
+import { RETURN_PARAMETER, UniverseOrigin } from "../address/address.ts";
 
 /** The longest wait for an answer, in milliseconds: the server's limit and 5 s for the way back. */
 const ANSWER_TIMEOUT_MILLISECONDS = REQUEST_TIMEOUT_MILLISECONDS + 5000;
@@ -703,7 +703,7 @@ export class Issuer {
         return (await this.#call(SIGN_IN_PROVIDERS_PATH, SignInProviders)).providers;
     }
 
-    /** Write where a sign-in continues: the stored request, the page that sent it, else Home. */
+    /** Write where a sign-in continues: a stored request, the sending page or link, else Home. */
     continuation(query: URLSearchParams): string {
         // continue a stored authorization request at the authorization endpoint
         const clientId = query.get("client_id");
@@ -714,10 +714,16 @@ export class Issuer {
             return `${this.url}${AUTHORIZATION_PATH}?${request}`;
         }
 
-        // return to the page that sent the person, else to their Home, where the issuer sends them
+        // return to the page that sent the person
         const callback = query.get("callbackURL");
+        if (callback !== null) {
+            return Issuer.#samePath(callback);
+        }
 
-        return callback === null ? `${this.url}${HOME_LOCATION_PATH}` : Issuer.#samePath(callback);
+        // open the object or app they came for, else their Home, where the issuer sends them
+        const linked = UniverseOrigin.linked(query.get(RETURN_PARAMETER) ?? "", this.url);
+
+        return linked ?? `${this.url}${HOME_LOCATION_PATH}`;
     }
 
     /** Call a session endpoint with JSON, refusing as the issuer refused. */
