@@ -157,6 +157,27 @@ test("start a worker again after it served", async () => {
     ]);
 });
 
+test("print a failed publish", async () => {
+    // run a publish that succeeds and one that fails
+    const { process, simulation, supervising, universe } = await supervise();
+    const published = [
+        await universe.attempt("notes", async () => {}),
+        await universe.attempt("the platform", () => Promise.reject(new Error("disk is full"))),
+    ];
+    process.raise("SIGINT");
+    await simulation.wait(supervising);
+
+    // expect the failure alone among the printed lines
+    const printed = (await new Blob(process.stdout.chunks).text()).split("\n");
+    expect({
+        published,
+        failed: printed.filter((line) => line.startsWith("failed")),
+    }).toEqual({
+        published: [true, false],
+        failed: ["failed         | cannot publish the platform: disk is full"],
+    });
+});
+
 test("fail the desktop app with its own universe, past an earlier failure", async () => {
     // fail the first worker after an earlier supervisor left its failure
     const left = JSON.stringify({ message: "its worker exited with code '1'" });

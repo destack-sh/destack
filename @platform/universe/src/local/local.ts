@@ -479,7 +479,9 @@ export class LocalUniverse {
                 const built = build;
                 if (!isFresh) {
                     await this.#phase("platform publish", () =>
-                        latest.size === 0 ? this.publish(signal) : this.#release(built, signal),
+                        this.attempt("the platform", () =>
+                            latest.size === 0 ? this.publish(signal) : this.#release(built, signal),
+                        ),
                     );
                 }
 
@@ -487,7 +489,11 @@ export class LocalUniverse {
                 await building.disposeAsync();
 
                 // publish the checkouts against the serving platform
-                unpublished = await this.#phase("checkout publish", () => this.#publishCheckouts());
+                if (!signal.aborted) {
+                    unpublished = await this.#phase("checkout publish", () =>
+                        this.#publishCheckouts(),
+                    );
+                }
                 shipped = await this.manifest();
             }
 
@@ -562,6 +568,20 @@ export class LocalUniverse {
         return true;
     }
 
+    /** Run a publish, printing its failure while the universe serves on. */
+    async attempt(name: string, publish: () => Promise<unknown>): Promise<boolean> {
+        try {
+            await publish();
+
+            return true;
+        } catch (error) {
+            this.scope.captureException(error);
+            this.print("failed", `cannot publish ${name}: ${Failure.message(error)}`);
+
+            return false;
+        }
+    }
+
     /** Publish each checkout's HEAD, returning the names of those that failed. */
     async #publishCheckouts(): Promise<readonly string[]> {
         // read the main universe's checkouts
@@ -585,19 +605,14 @@ export class LocalUniverse {
                     return [];
                 }
 
-                // publish the commit from a clone, reporting a failure while the others go on
-                try {
+                // publish the commit from a clone
+                const isPublished = await this.attempt(name, async () => {
                     const head = await this.#clone(name, main.checkout(`/${name}.git`));
                     await this.cli(["publish", head, "--yes"], device);
                     this.print("checkouts", `published ${name}`);
+                });
 
-                    return [];
-                } catch (error) {
-                    this.scope.captureException(error);
-                    this.print("failed", `cannot publish ${name}: ${Failure.message(error)}`);
-
-                    return [name];
-                }
+                return isPublished ? [] : [name];
             }),
         );
 
