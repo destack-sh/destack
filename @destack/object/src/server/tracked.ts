@@ -218,9 +218,7 @@ export const TrackedHistory = {
 
         // find the caller's latest revision (a brand-new object created here has no prior revision)
         const table = revision.table;
-        const caller = Subject.object(
-            present(context.caller.subject, "the author of a tracked change"),
-        );
+        const caller = Subject.object(present(context.author, "the author of a tracked change"));
         const actors = [...context.caller.actors];
         const isRevised =
             change.before !== undefined ||
@@ -403,7 +401,7 @@ export const TrackedHistory = {
 
         // write the deletion of an object that no call marked before, beside the missing parent
         if (deletion === undefined) {
-            const caller = present(context.caller.subject, "the author of a tracked change");
+            const caller = present(context.author, "the author of a tracked change");
             await context.transaction.write({
                 table,
                 before: null,
@@ -447,9 +445,7 @@ export const TrackedHistory = {
                 id: Identifier.create("revision", context.execution.store.environment),
                 scope: context.scope,
                 parent,
-                caller: Subject.object(
-                    present(context.caller.subject, "the author of a tracked change"),
-                ),
+                caller: Subject.object(present(context.author, "the author of a tracked change")),
                 actors: [...context.caller.actors],
                 kind: share.after === null ? "revoke" : "grant",
                 requestId: context.requireRequestId(),
