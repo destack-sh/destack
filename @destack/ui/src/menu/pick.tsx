@@ -257,7 +257,7 @@ function MenuChoiceOffer(properties: {
     const typed = () => search?.value().trim() ?? "";
     const isOffered = () => {
         const lowered = typed().toLocaleLowerCase();
-        const choices = properties.input.choices();
+        const choices = properties.input.choices().filter((each) => each.value !== null);
 
         return lowered === ""
             ? create?.title !== undefined && choices.length === 0
