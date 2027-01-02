@@ -8640,3 +8640,30 @@ test("leave access follower intact when one of two open clients closes", async (
         })),
     ).toEqual([{ follower: "access", expiresAt: null }]);
 });
+
+test("seed single-row get synchronously from an active sibling list query", async () => {
+    // create a notebook and wait for a list query in the same party to hold it
+    const { party, query } = await openParty();
+    await party.mutate(spaceId, notebook, "create", { name: "Instant title" }, undefined);
+    const listed = query.notebook.findMany().subscribe();
+    onTestFinished(() => listed.close());
+    await listed.ready;
+    const { id } = nth(await listed.read(), 0);
+
+    // open a single-row get and expect latest() synchronously before any channel round-trip
+    const single = query.notebook.get({ scope: spaceId, id }).subscribe();
+    onTestFinished(() => single.close());
+    const seeded = single.latest();
+    expect(seeded?.value.name).toBe("Instant title");
+    expect(seeded?.isComplete).toBe(false);
+
+    // expect the real worker subscription to settle complete behind it
+    await single.ready;
+    expect(single.latest()?.isComplete).toBe(true);
+    expect(single.latest()?.value.name).toBe("Instant title");
+
+    // expect a deleted-only read not to seed from a live row
+    const deletedOnly = query.notebook.findFirst({ where: { id }, deleted: "only" }).subscribe();
+    onTestFinished(() => deletedOnly.close());
+    expect(deletedOnly.latest()).toBeUndefined();
+});
