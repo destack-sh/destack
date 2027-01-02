@@ -103,6 +103,10 @@ const styles = style.create({
         },
         textUnderlineOffset: "0.2em",
     },
+    // an object without a page
+    unlinked: {
+        textDecorationLine: "none",
+    },
     icon: {
         alignSelf: "center",
         display: "inline-flex",
@@ -227,15 +231,21 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     const rest = omit(properties, "variant", "xstyle");
     const swatch = () => swatches[chip.appearance().color ?? "accent"];
     const look = () => (properties.variant === "plain" ? styles.plain : styles.tint(swatch().tint));
+    const link = () => navigation?.link(chip.reference);
 
     return (
         <HoverCardTrigger
             data-variant={properties.variant ?? "tint"}
-            {...navigation?.link(chip.reference)}
+            {...link()}
             {...{ [ObjectPath.attribute]: ObjectPath.of(chip.reference) }}
             {...useObjectDraggable()}
             {...rest}
-            xstyle={[styles.trigger, look(), properties.xstyle]}
+            xstyle={[
+                styles.trigger,
+                look(),
+                link() === undefined && styles.unlinked,
+                properties.xstyle,
+            ]}
         />
     );
 }
