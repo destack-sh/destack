@@ -133,8 +133,15 @@ export class Outbox {
     readonly refusals = new Observable<readonly sync.Refusal[]>([]);
     /** The mutation whose pushes keep failing, null while none does. */
     readonly failing = new Observable<sync.Refusal | null>(null);
-    /** The failed pushes of each home since it last answered, by scope: how long, and the waits. */
-    readonly #outages = new Map<string, { readonly outage: Outage; readonly backoff: Backoff }>();
+    /** The failed pushes of each home since it last answered: how long, the waits, the last reason. */
+    readonly #outages = new Map<
+        string,
+        {
+            readonly outage: Outage;
+            readonly backoff: Backoff;
+            readonly reason: string | undefined;
+        }
+    >();
     /** The mutations whose homes do not know their calls yet, with the identifiers they write. */
     readonly #unknown = new Map<string, readonly string[]>();
     /** What the failing mutation waits for: its home, or itself where its home does not know it. */
@@ -631,7 +638,7 @@ export class Outbox {
             const isDiscarded = discarded !== undefined && failing?.id === discarded.id;
             if (isDiscarded && leading.id === discarded.id) {
                 await this.#refuse([leading.id], failing.error, origins);
-                this.#recover([home, leading.id]);
+                this.#forget([home, leading.id]);
                 this.#discarding = undefined;
                 discarded.done.resolve();
                 continue;
@@ -684,7 +691,6 @@ export class Outbox {
             } catch (error) {
                 // read the failure and whether a retry passes it
                 const failure = CallError.of(error);
-                const isConflict = failure?.code === "CONFLICT";
                 const refusal = failure === undefined ? undefined : Failure.of(failure);
                 const isRefused =
                     isRouted && refusal !== undefined && FINAL_REFUSALS.has(refusal.reason);
@@ -708,22 +714,19 @@ export class Outbox {
                     this.#recover([home, ...pushed]);
                     continue;
                 }
-                // warn of retries other than a concurrent writer's conflict
-                else if (!isConflict) {
-                    this.#instruments.captureException(error, { level: "warn" });
-                }
 
                 // refuse calls that no page shows once their home keeps failing on them
                 const isFault = refusal?.code === "INTERNAL_SERVER_ERROR";
                 const failures = this.#outages.get(home)?.outage.failures ?? 0;
                 if (isFault && failures + 1 >= LASTING_FAILURES && !this.#isShown(leading)) {
                     await this.#refuse([leading.id], refusal, origins);
-                    this.#recover([home, leading.id]);
+                    this.#forget([home, leading.id]);
                     continue;
                 }
 
                 // let a mutation wait alone where its home does not know its calls
                 const isUnknown = mutations.length === 1 && failure?.code === "BAD_REQUEST";
+                const key = isUnknown ? leading.id : home;
                 if (isUnknown) {
                     this.#recover([home]);
                     this.#unknown.set(leading.id, Outbox.#written(leading));
@@ -731,7 +734,7 @@ export class Outbox {
 
                 // release claimed mutations, and let them or their home wait apart from the others
                 this.prediction.release(mutations.map((each) => each.id));
-                this.#suspend(isUnknown ? leading.id : home, leading, Failure.of(error), signal);
+                this.#suspend(key, leading, error, signal);
             } finally {
                 for (const entry of mutations) {
                     this.#pushing.delete(entry.id);
@@ -770,16 +773,24 @@ export class Outbox {
     }
 
     /** Let a home or a mutation whose push failed wait, telling of a lasting failure. */
-    #suspend(key: string, leading: sync.Mutation, failure: Failure, signal: AbortSignal): void {
+    #suspend(key: string, leading: sync.Mutation, error: unknown, signal: AbortSignal): void {
+        // warn of each new reason, except a conflict
+        const failure = Failure.of(error);
+        const earlier = this.#outages.get(key);
+        const reason = failure.code === "CONFLICT" ? earlier?.reason : failure.reason;
+        if (reason !== earlier?.reason) {
+            this.#instruments.captureException(error, { level: "warn" });
+        }
+
         // count the failure, drawing the waits from the request that failed first
         const { clock, environment } = this.#store;
-        const { outage, backoff } = this.#outages.get(key) ?? {
+        const { outage, backoff } = earlier ?? {
             outage: new Outage(clock, BLOCKED_MILLISECONDS),
             backoff: new Backoff(this.#retry, clock, environment.network, (failures) =>
                 RetryPolicy.draw(`${leading.id} ${failures}`),
             ),
         };
-        this.#outages.set(key, { outage, backoff });
+        this.#outages.set(key, { outage, backoff, reason });
         backoff.fail();
         const isBlocked = outage.fail();
 
@@ -810,16 +821,32 @@ export class Outbox {
         // push again after the wait, which ends with the outbox
         backoff.wait(signal).then(
             () => this.prediction.wake(),
-            (error: unknown) => {
+            (failed: unknown) => {
                 if (!signal.aborted) {
-                    globalThis.reportError(error);
+                    globalThis.reportError(failed);
                 }
             },
         );
     }
 
-    /** Forget the failures of a home that answered, and of the mutations it answered. */
+    /** Log that homes and mutations answer again, and forget their failures. */
     #recover(keys: readonly string[]): void {
+        // log the recovery from a logged failure
+        for (const key of keys) {
+            const earlier = this.#outages.get(key);
+            if (earlier?.reason !== undefined) {
+                this.#instruments.log.info("destack.outbox.recovered", {
+                    "destack.outbox.key": key,
+                    "destack.outbox.failures": earlier.outage.failures,
+                });
+            }
+        }
+
+        this.#forget(keys);
+    }
+
+    /** Forget the failures of homes and mutations. */
+    #forget(keys: readonly string[]): void {
         for (const key of keys) {
             this.#outages.delete(key);
             this.#unknown.delete(key);

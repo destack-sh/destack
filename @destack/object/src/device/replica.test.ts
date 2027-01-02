@@ -6548,8 +6548,10 @@ test("refuse a fault in a method and retry a lost connection", async () => {
 
 test("refuse a call only its home runs once it keeps failing", async () => {
     // open a device whose home fails on every stamp
+    let tries = 0;
     const { client, original, simulation, world } = await openChores(async (mutations) => {
         if (mutations.some(({ calls }) => calls.some(({ method }) => method === "stamp"))) {
+            tries += 1;
             throw Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "the home is broken"));
         }
     });
@@ -6563,18 +6565,19 @@ test("refuse a call only its home runs once it keeps failing", async () => {
     await simulation.wait(created);
 
     // answer the page, and let the next change pass
-    expect({ refused, push: client.$sync.value.push.failing }).toEqual({
+    expect({ refused, tries, push: client.$sync.value.push.failing }).toEqual({
         refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
+        tries: 3,
         push: null,
     });
 
-    // log each failed push
-    const messages = worldTelemetry(world).take();
-    expect(messages.map(({ message }) => message)).toEqual([
-        "the home is broken",
-        "the home is broken",
-        "the home is broken",
-    ]);
+    // log the first failed push, and no recovery
+    const telemetry = worldTelemetry(world);
+    const recovered = telemetry
+        .records()
+        .filter(({ event }) => event === "destack.outbox.recovered");
+    const messages = telemetry.take().map(({ message }) => message);
+    expect({ messages, recovered }).toEqual({ messages: ["the home is broken"], recovered: [] });
 });
 
 /** The namespace of the chimes' derived identifiers. */
