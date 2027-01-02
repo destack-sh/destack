@@ -307,7 +307,12 @@ export const FileItem = defineComponent({
                 run: () => opens(element)?.click(),
             }),
             handle(removeItems, {
-                isEnabled: (place) => isGrouped && place === element && file.isRemovable,
+                // leave an object to the deletion of its type
+                isEnabled: (place) =>
+                    isGrouped &&
+                    place === element &&
+                    file.isRemovable &&
+                    properties.reference === undefined,
                 run: () => file.remove(),
             }),
             handle(retryItem, { isEnabled: () => file.isRetryable, run: () => file.retry() }),

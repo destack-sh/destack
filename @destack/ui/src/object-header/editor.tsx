@@ -47,8 +47,11 @@ export class ObjectItemEditor {
             }
         }, {});
 
-        // follow the item the person is on, and the object that titles it
-        const [current, setCurrent] = createSignal<ObjectRowProperties | undefined>();
+        // follow the item the person is on, which an unmounting dialog moves too,
+        //  and the object that titles it
+        const [current, setCurrent] = createSignal<ObjectRowProperties | undefined>(undefined, {
+            ownedWrite: true,
+        });
         const reference = useTitleReference(current);
         const other = useObject(reference);
         const titled = (): ObjectRowProperties | undefined => {

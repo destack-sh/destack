@@ -5,7 +5,7 @@ import { defineScenario } from "@destack/scenario";
 import { type JSX, Show, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
-import { ActionMenu } from "../action/index.ts";
+import { ActionDialog, ActionMenu } from "../action/index.ts";
 import { InspectorProperties } from "./inspector.tsx";
 
 /** A trip with the files a person collects for it. */
@@ -91,19 +91,69 @@ export const inspectorRenameFile = defineScenario({
     ],
 });
 
-/** Render the first trip's properties, beside the page's menu. */
+/** List the actions on a file, then delete the file by its key. */
+export const inspectorDeleteFile = defineScenario({
+    of: trips,
+    interaction: viewInteraction,
+    name: "deleteFile",
+    parameters: {},
+    render: () => <FirstTrip />,
+    when: [
+        { call: "trip.create", as: "owner", input: { title: "Offsite" } },
+        {
+            drop: { css: "[data-slot=dropzone]" },
+            files: [{ name: "plan.txt", type: "text/plain", base64: "U2hpcCBpdA==" }],
+        },
+        { wait: 500, then: [{ text: TITLE, is: "plan.txt" }] },
+        {
+            click: ROW,
+            button: "secondary",
+            then: [{ texts: { role: "menuitem" }, is: ["Open↵", "RenameF2", "Delete file⌫"] }],
+        },
+        { press: "Escape", then: [{ count: { role: "menu" }, is: 0 }] },
+
+        // open the same menu by its key on the row
+        { focus: ROW },
+        {
+            press: "Shift+F10",
+            then: [{ texts: { role: "menuitem" }, is: ["Open↵", "RenameF2", "Delete file⌫"] }],
+        },
+        { press: "Escape", then: [{ count: { role: "menu" }, is: 0 }] },
+
+        // press the key while typing a name, which changes the text alone
+        { focus: ROW },
+        { press: "F2", then: [{ count: { role: "textbox", within: ROW }, is: 1 }] },
+        { press: "End" },
+        { press: "ArrowLeft" },
+        {
+            press: "Delete",
+            then: [
+                { text: { role: "textbox", within: ROW }, is: "plan.tx" },
+                { count: { role: "alertdialog" }, is: 0 },
+            ],
+        },
+        { press: "Escape", then: [{ text: TITLE, is: "plan.txt" }] },
+
+        // delete the file by its key
+        { focus: ROW },
+        { press: "Delete", then: [{ count: { role: "alertdialog" }, is: 1 }] },
+        { click: { role: "button", name: "Delete file" } },
+        { wait: 800, then: [{ count: ROW, is: 0 }] },
+    ],
+});
+
+/** Render the first trip's properties, beside the page's menu and dialog. */
 function FirstTrip(): JSX.Element {
     const client = useClient({ trip });
     const rows = useQuery(() => client.trip.findMany({}));
 
     return (
-        <Show when={rows()[0]}>
-            {(row) => (
-                <>
-                    <InspectorProperties objects={[trip.reference(row().scope, row().id)]} />
-                    <ActionMenu />
-                </>
-            )}
-        </Show>
+        <>
+            <Show when={rows()[0]}>
+                {(row) => <InspectorProperties objects={[trip.reference(row().scope, row().id)]} />}
+            </Show>
+            <ActionMenu />
+            <ActionDialog />
+        </>
     );
 }
