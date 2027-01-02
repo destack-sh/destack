@@ -90,6 +90,7 @@ import {
     REQUEST_TIMEOUT_MILLISECONDS,
     RetryPolicy,
     TaskGroup,
+    Throttle,
     waitAborted,
     type Clock,
     type CompressionPair,
@@ -176,6 +177,9 @@ const DIGIT = /\p{Nd}/u;
 
 /** Milliseconds per second: the monotonic clock reads milliseconds, durations record seconds. */
 const MILLISECONDS = 1000;
+
+/** Gap between remote searches: 100 ms, under 60–120 ms typing cadence, cuts ~2–3 RPCs per word. */
+const REMOTE_SEARCH_PAUSE = 100;
 
 /** The parent an ephemeral call goes under, in the call's own scope. */
 const ParentReference = sync.ObjectTypeReference.extend({ id: schema.string().min(1) });
@@ -352,6 +356,8 @@ export class DeviceReplica<
     readonly #instruments: TelemetryScope;
     /** The seconds each live query read of the replica takes. */
     readonly #reads;
+    /** Paces rapid typed remote searches so superseded keystrokes cancel. */
+    readonly #searchThrottle: Throttle;
 
     /** Replicate one scope's objects in a local database, over a base client's store when given. */
     private constructor(
@@ -381,6 +387,7 @@ export class DeviceReplica<
             unit: "s",
             attributes: {},
         });
+        this.#searchThrottle = new Throttle(options.environment.clock, REMOTE_SEARCH_PAUSE);
         this.$party = Outbox.origin(options.caller);
         this.$undoStack = new UndoStack(this);
         this.#undoStacks = base === undefined ? new Set<UndoStack>() : base.#undoStacks;
@@ -2572,7 +2579,15 @@ export class DeviceReplica<
 
             // log how the scope searches
             const status = this.#connections.connection.value.status;
-            const isLocal = options.types?.length === 0 || status !== "online";
+            const hasDeviceOnly = resolved.types.some(
+                (type) => type.storage === "local" || !type.isSearchable,
+            );
+            const isLocal =
+                options.types?.length === 0 ||
+                status !== "online" ||
+                (options.types !== undefined &&
+                    resolved.types.length > 0 &&
+                    resolved.types.every((type) => type.storage === "local"));
             this.#instruments.log.debug("destack.client.search", {
                 "destack.scope.id": this.$scope,
                 "destack.search.types": types.length,
@@ -2580,13 +2595,17 @@ export class DeviceReplica<
                 "destack.search.server": !isLocal,
             });
 
-            // search locally only for an empty type list or without the server
+            // search locally only for an empty type list, device-only types, or without the server
             if (isLocal) {
                 return this.#localSearch(text, resolved);
             }
 
-            // merge the server's hits across the space, corrected there, with those on the device
-            const local = this.#localSearch(text, { ...resolved, typos: "keep" });
+            // merge the server's hits and facets across the space with those on the device
+            const local = this.#localSearch(text, {
+                ...resolved,
+                typos: "keep",
+                ...(hasDeviceOnly ? {} : { facets: false }),
+            });
 
             return this.#hybridSearch(local, text, options);
         });
@@ -2669,39 +2688,52 @@ export class DeviceReplica<
         const aborting = new AbortController();
         const request = SearchRequest.of(this.$scope, text, options);
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#instruments
-            .span(
-                "destack.client.search.remote",
-                { "destack.scope.id": this.$scope },
-                async (span) => {
-                    // ask the server for its hits
-                    const result = await this.#remote.search(request, aborting.signal);
-                    span.setAttribute("destack.search.hits", result.hits.length);
+        let remoteStarted: Promise<void> | undefined;
+        const startRemote = (isThrottled: boolean): Promise<void> => {
+            if (remoteStarted !== undefined) {
+                return remoteStarted;
+            }
+            remoteStarted = this.#instruments
+                .span(
+                    "destack.client.search.remote",
+                    { "destack.scope.id": this.$scope },
+                    async (span) => {
+                        // throttle rapid typing so intermediate keystrokes cancel before hitting the server
+                        if (isThrottled && text.trim() !== "") {
+                            await this.#searchThrottle.pace(text, aborting.signal);
+                        }
 
-                    // declare the hit types the device lacks, as a view declares another app's types
-                    await this.$declare(
-                        result.hits.map(({ reference: { packageId, type } }) => ({
-                            packageId,
-                            type,
-                        })),
-                    );
+                        // ask the server for its hits
+                        const result = await this.#remote.search(request, aborting.signal);
+                        span.setAttribute("destack.search.hits", result.hits.length);
 
-                    return result;
-                },
-            )
-            .then(
-                (result) => {
-                    remoteResult = result;
-                },
-                // end quietly only once closed, failing the search otherwise
-                (error: unknown) => {
-                    if (!aborting.signal.aborted) {
-                        throw error;
-                    }
-                },
-            );
-        // let reads and watches take a failure, leaving none unhandled without them
-        remoteReady.catch(() => undefined);
+                        // declare the hit types the device lacks, as a view declares another app's types
+                        await this.$declare(
+                            result.hits.map(({ reference: { packageId, type } }) => ({
+                                packageId,
+                                type,
+                            })),
+                        );
+
+                        return result;
+                    },
+                )
+                .then(
+                    (result) => {
+                        remoteResult = result;
+                    },
+                    // end quietly only once closed, failing the search otherwise
+                    (error: unknown) => {
+                        if (!aborting.signal.aborted) {
+                            throw error;
+                        }
+                    },
+                );
+            // let reads and watches take a failure, leaving none unhandled without them
+            remoteStarted.catch(() => undefined);
+
+            return remoteStarted;
+        };
 
         return Subscription.from({
             ready: local.ready,
@@ -2711,7 +2743,7 @@ export class DeviceReplica<
                     { "destack.scope.id": this.$scope },
                     async (span) => {
                         // merge the local hits with the server's
-                        const [localValue] = await Promise.all([local.read(), remoteReady]);
+                        const [localValue] = await Promise.all([local.read(), startRemote(false)]);
                         const merged = mergeSearchResults(localValue, remoteResult, options);
                         span.setAttribute("destack.search.local", localValue.hits.length);
                         span.setAttribute("destack.search.hits", merged.hits.length);
@@ -2732,6 +2764,7 @@ export class DeviceReplica<
             },
             async *watch(signal) {
                 // stream local updates as they arrive and merge the remote result once it settles
+                const remoteReady = startRemote(true);
                 const iterator = Subscription.watch(local, signal)[Symbol.asyncIterator]();
                 const aborted = waitAborted(signal);
                 let latest: QuerySnapshot<SearchResult> | undefined;
