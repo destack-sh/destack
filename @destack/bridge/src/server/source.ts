@@ -241,6 +241,54 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
         },
         controllers: [
             {
+                // list again with each new release of an app or a bridge
+                name: "renew",
+                by: ["id"],
+                for: { table: installation.table, column: "id" },
+                reads: [
+                    {
+                        table: installation.table,
+                        fields: ["currentId"],
+                        on: { id: "id" },
+                        isObserving: true,
+                    },
+                ],
+                keys: "changed",
+                reconcile: async ({ key, now: dueAt, database, mutate }) => {
+                    // find the installation, skipping the key of a source
+                    if (!installation.identifies(key)) {
+                        return;
+                    }
+                    const view = database.snapshot();
+                    const updated = await view
+                        .read(installation.table)
+                        .findFirst({ where: { id: installation.identifier(key) } });
+                    if (updated === undefined) {
+                        return;
+                    }
+
+                    // find the active sources that read with its package
+                    const { packageId } = updated;
+                    const scope = schema.identifier("space").parse(updated.scope);
+                    const sources = await view.read(source.table).findMany({
+                        where: { scope, endedAt: { isNull: true } },
+                    });
+                    const outdated = sources.filter(({ definition, collection }) =>
+                        [definition, collection].some((each) => each.packageId === packageId),
+                    );
+
+                    // list them now
+                    const calls = outdated
+                        .filter((row) => row.dueAt === null || row.dueAt > dueAt)
+                        .map((row) =>
+                            Report.call(source, row, { fields: { dueAt } }, SYNCED_CONDITION),
+                        );
+                    if (calls.length > 0) {
+                        await mutate(calls);
+                    }
+                },
+            },
+            {
                 name: "synchronize",
                 when: {
                     dueAt: { lte: now },
