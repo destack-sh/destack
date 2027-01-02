@@ -64,7 +64,10 @@ export const note = defineObject(
         title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: {
-            title: field.string(schema.string().max(500)).default(""),
+            title: field
+                .string(schema.string().max(500))
+                .default("")
+                .labeled(t.context("label")`title`),
             text: field.string(schema.string().max(100_000)).default(""),
             starred: field.boolean().default(false),
             words: field.integer().default(0),
