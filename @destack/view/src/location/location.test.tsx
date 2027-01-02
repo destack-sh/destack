@@ -832,19 +832,26 @@ test("describe a view's start by its app once the shell tells it", async () => {
         routes: [start],
         component: async () => ({ default: () => <p /> }),
     });
-    show(main, "/", () => (
+    const tab = testBrowser();
+    const outlet = () => (
         <ShellContext value={shell}>
             <Outlet view={main} />
         </ShellContext>
-    ));
+    );
+    show(main, "/", outlet, refuse, tab);
     await vi.waitFor(() => expect(documents).toHaveLength(1));
 
     // tell the app it shows Pages
     channel.notify("installation.set", { title: "Pages", icon: { icon: "files" } });
 
-    // describe the start by its route, then by its app
     await vi.waitFor(() => expect(documents).toHaveLength(2));
-    expect(documents.map((described) => described.title)).toEqual(["Home", "Pages"]);
+
+    // open the trash at the start
+    tab.navigation.navigate(new URL("/?phase=trashed", tab.navigation.currentEntry.url).href);
+
+    // describe the start by its route, by its app, then by its route for a phase
+    await vi.waitFor(() => expect(documents).toHaveLength(3));
+    expect(documents.map((described) => described.title)).toEqual(["Home", "Pages", "Home"]);
 });
 
 test("place the objects the location opens as current in a panel", async () => {
