@@ -21,6 +21,9 @@ import { contentMarker, endMarker } from "./marker.stylex.ts";
 /** The words of a value, which hide before the value does. */
 const LABEL = "[data-slot=object-list-item-label]";
 
+/** A value without an icon. */
+const WORDS = `:not(:has(${LABEL}))`;
+
 /** A row with a byline before its title. */
 const BYLINE = ":has(> [data-slot=object-list-item-byline])";
 
@@ -178,10 +181,10 @@ const styles = style.create({
             [FOURTH]: { default: null, [FOURTH_ICON]: "none" },
             [FIFTH]: { default: null, [FIFTH_ICON]: "none" },
             // hide a value of words alone where its words would
-            [`${SECOND}:not(:has(${LABEL}))`]: { default: null, [SECOND_WORDS]: "none" },
-            [`${THIRD}:not(:has(${LABEL}))`]: { default: null, [THIRD_WORDS]: "none" },
-            [`${FOURTH}:not(:has(${LABEL}))`]: { default: null, [FOURTH_WORDS]: "none" },
-            [`${FIFTH}:not(:has(${LABEL}))`]: { default: null, [FIFTH_WORDS]: "none" },
+            [`${SECOND}${WORDS}`]: { default: null, [SECOND_WORDS]: "none" },
+            [`${THIRD}${WORDS}`]: { default: null, [THIRD_WORDS]: "none" },
+            [`${FOURTH}${WORDS}`]: { default: null, [FOURTH_WORDS]: "none" },
+            [`${FIFTH}${WORDS}`]: { default: null, [FIFTH_WORDS]: "none" },
         },
         // ignore taps on the second line
         pointerEvents: {
@@ -206,8 +209,10 @@ const styles = style.create({
             ":has(button)": { default: `calc(-1 * ${space.controlSm})`, [STACKED]: null },
         },
         position: "relative",
-        flexShrink: 1,
+        // cut values with an icon first
+        flexShrink: { default: 1, [WORDS]: 0 },
         minWidth: 0,
+        maxWidth: { default: null, [WORDS]: "10rem" },
         // leave the height of the byline's line to its words
         height: {
             default: null,
@@ -221,6 +226,14 @@ const styles = style.create({
             },
         },
         color: color.mutedForeground,
+    },
+    // keep words on one line
+    words: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        unicodeBidi: "plaintext",
+        whiteSpace: "nowrap",
     },
     // stack a value over its column's widest
     column: {
@@ -501,7 +514,9 @@ function ObjectListColumnRoom(properties: {
 export function ObjectListItemText(properties: ObjectListItemValueProperties): JSX.Element {
     return (
         <Show when={isPresent(properties)}>
-            <ObjectFieldValue {...properties} time="timestamp" />
+            <span {...style.attrs(styles.words)}>
+                <ObjectFieldValue {...properties} time="timestamp" />
+            </span>
         </Show>
     );
 }
