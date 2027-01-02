@@ -244,13 +244,14 @@ function PanelMenuLayoutBadge(properties: {
             ...(where === undefined ? {} : { where }),
         });
     });
-    const badge = () => {
-        const count = totals().count();
 
-        return count > 0 ? { count, isUrgent: properties.badge.isUrgent === true } : undefined;
-    };
+    // show a badge or a plain count
+    const count = () => totals().count();
+    const isUrgent = () => properties.badge.isUrgent === true;
+    const badge = () =>
+        isUrgent() && count() > 0 ? { count: count(), isUrgent: true } : undefined;
 
-    return <PanelMenuEnd presences={[]} badge={badge()} />;
+    return <PanelMenuEnd presences={[]} badge={badge()} count={isUrgent() ? undefined : count()} />;
 }
 
 /** Render the listing's heading: the link to it, its caret, and the button creating an object. */

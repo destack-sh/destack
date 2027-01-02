@@ -183,7 +183,7 @@ export const panelMenuEnd = defineScenario({
     ],
 });
 
-/** Count the drafts of each layout in its badge. */
+/** Count the drafts of each layout, and mark the urgent one. */
 export const panelMenuLayouts = defineScenario({
     of: drafts,
     interaction: viewInteraction,
@@ -206,7 +206,7 @@ export const panelMenuLayouts = defineScenario({
             then: [
                 { count: { role: "link", name: "All drafts 2" }, is: 1 },
                 { count: { role: "link", name: "Untitled 1" }, is: 1 },
-                { count: BADGES, is: 2 },
+                { count: BADGES, is: 1 },
             ],
         },
     ],

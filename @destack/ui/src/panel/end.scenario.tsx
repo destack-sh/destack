@@ -35,7 +35,7 @@ export const panelMenuEndBadges = defineScenario({
                     <PanelMenuButton>
                         <Icon icon="file-text" />
                         Ideas
-                        <PanelMenuEnd presences={[]} badge={undefined} />
+                        <PanelMenuEnd presences={[]} badge={undefined} count={12} />
                     </PanelMenuButton>
                 </PanelMenuItem>
             </PanelMenu>
