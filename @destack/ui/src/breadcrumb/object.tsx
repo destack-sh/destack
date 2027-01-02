@@ -9,6 +9,7 @@ import {
     type Accessor,
     createMemo,
     type JSX,
+    LayoutCatalog,
     PeekNavigation,
     place,
     placeAt,
@@ -17,7 +18,10 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    useLocation,
     useObject,
+    untrack,
+    type ViewLocation,
 } from "@destack/view";
 import { useInstallation } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
@@ -34,6 +38,7 @@ import {
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
+import { ObjectLayoutTitle } from "../object-layout/phase.tsx";
 import { icons } from "../icon/icons.stylex.ts";
 import { mergeProperties } from "../render/index.ts";
 import {
@@ -66,6 +71,8 @@ const styles = style.create({
     },
     title: {
         minWidth: 0,
+        overflow: { default: "hidden", ":focus-within": "clip" },
+        textOverflow: { default: "ellipsis", ":focus-within": "clip" },
     },
     // let a press drag the step until the person edits the title
     editable: {
@@ -132,6 +139,7 @@ function ObjectTrailSteps<State extends schema.Object>(
 
     // read the identifier of a numbered type, such as TSK-12
     const found = useObject(() => properties.reference);
+    const list = useTrailList(properties.view, () => found()?.type);
     const identifier = () => {
         const object = found();
 
@@ -149,11 +157,34 @@ function ObjectTrailSteps<State extends schema.Object>(
                     <ObjectTrailBack view={properties.view} reference={properties.reference} />
                 }
             >
-                <ObjectTrailParents
-                    view={properties.view}
-                    reference={properties.reference}
-                    layout={properties.layout}
-                />
+                <Show
+                    when={list()}
+                    fallback={
+                        <ObjectTrailParents
+                            view={properties.view}
+                            reference={properties.reference}
+                            layout={properties.layout}
+                        />
+                    }
+                >
+                    {(opened) => (
+                        <Show
+                            when={opened().location.route === properties.view.start()}
+                            fallback={
+                                <>
+                                    <ObjectTrailStart>
+                                        <ObjectTrailInstallation view={properties.view} />
+                                    </ObjectTrailStart>
+                                    <ObjectTrailList view={properties.view} list={opened()} />
+                                </>
+                            }
+                        >
+                            <ObjectTrailStart>
+                                <ObjectTrailList view={properties.view} list={opened()} />
+                            </ObjectTrailStart>
+                        </Show>
+                    )}
+                </Show>
             </Show>
 
             {/* The object, whose title a click edits */}
@@ -243,11 +274,9 @@ function ObjectTrailParents<State extends schema.Object>(
                     when={parent()}
                     fallback={
                         <Show when={!isPeeked}>
-                            <ObjectTrailInstallation view={properties.view} />
-                            <BreadcrumbItem>
-                                <BreadcrumbEllipsis />
-                            </BreadcrumbItem>
-                            <BreadcrumbSeparator />
+                            <ObjectTrailStart>
+                                <ObjectTrailInstallation view={properties.view} />
+                            </ObjectTrailStart>
                             <ObjectTrailListing
                                 view={properties.view}
                                 type={object().type}
@@ -265,6 +294,58 @@ function ObjectTrailParents<State extends schema.Object>(
                 </Show>
             )}
         </Show>
+    );
+}
+
+/** The list that the person opened an object from. */
+interface TrailList<State extends schema.Object> {
+    /** The type of its objects. */
+    readonly type: ObjectType;
+    /** Where the view shows the list. */
+    readonly location: ViewLocation<State>;
+}
+
+/** Render a link to the list that the person opened an object from. */
+function ObjectTrailList<State extends schema.Object>(properties: {
+    /** The view whose list the step links to. */
+    readonly view: View<State>;
+    /** The list. */
+    readonly list: TrailList<State>;
+}): JSX.Element {
+    // title the list as its page does
+    const link = useLink(properties.view);
+    const catalog = new LayoutCatalog(untrack(() => properties.list.type));
+    const query = {
+        catalog,
+        name: () => catalog.shown(properties.list.location.query.layout).name,
+        phase: () => properties.list.location.query.phase,
+    };
+
+    return (
+        <>
+            <BreadcrumbItem>
+                <BreadcrumbLink {...link.up(destinationOf(properties.list))}>
+                    <ObjectLayoutTitle query={query} />
+                </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+        </>
+    );
+}
+
+/** Render the first step of a trail, then the steps that do not fit. */
+function ObjectTrailStart(properties: {
+    /** The first step. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <>
+            {properties.children}
+            <BreadcrumbItem>
+                <BreadcrumbEllipsis />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+        </>
     );
 }
 
@@ -396,11 +477,12 @@ function ObjectTrailLink<State extends schema.Object>(
 function ObjectTrailBack<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
-    // find the parent's route, then the list's
+    // find the list the person comes from, then the parent's route, then the list's
     const locale = useLocale();
     const link = useLink(properties.view);
     const { found, parent } = useTrailParent(() => properties.reference);
     const to = useTrailDestination(properties.view, () => parent() ?? undefined);
+    const list = useTrailList(properties.view, () => found()?.type);
     const listing = () => {
         const object = found();
 
@@ -409,14 +491,17 @@ function ObjectTrailBack<State extends schema.Object>(
             : (properties.view.listing(object.type) ?? properties.view.start());
     };
     const back = () => {
+        const opened = list();
         const above = to();
         const route = listing();
 
-        return above !== undefined
-            ? link.up(above)
-            : route !== undefined
-              ? link.up({ route, parameters: {} })
-              : undefined;
+        return opened !== undefined
+            ? link.up(destinationOf(opened))
+            : above !== undefined
+              ? link.up(above)
+              : route !== undefined
+                ? link.up({ route, parameters: {} })
+                : undefined;
     };
 
     return (
@@ -431,6 +516,32 @@ function ObjectTrailBack<State extends schema.Object>(
             )}
         </Show>
     );
+}
+
+/** Follow the list of a type that the person opened the page from, absent for another way. */
+function useTrailList<State extends schema.Object>(
+    view: View<State>,
+    type: Accessor<ObjectType | undefined>,
+): Accessor<TrailList<State> | undefined> {
+    const [, navigate] = useLocation(view);
+
+    return createMemo(() => {
+        const shown = type();
+        const location = navigate.previous();
+
+        return shown === undefined ||
+            location === undefined ||
+            location.route !== view.listing(shown)
+            ? undefined
+            : { type: shown, location };
+    });
+}
+
+/** Read where a list shows, with the layout and the filter the person left. */
+function destinationOf<State extends schema.Object>({ location }: TrailList<State>) {
+    const { peek: _, ...query } = location.query;
+
+    return { route: location.route, parameters: {}, query };
 }
 
 /** Follow an object and its readable parent. */
