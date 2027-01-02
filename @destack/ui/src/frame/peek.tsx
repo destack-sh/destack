@@ -6,6 +6,7 @@ import {
     createContext,
     createMemo,
     EnvironmentContext,
+    For,
     type JSX,
     Outlet,
     PageEntry,
@@ -35,7 +36,7 @@ import { HeaderEnd } from "../header/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { Icon } from "../icon/index.ts";
 import { PageTitleContext, PageTitleState } from "../page/index.ts";
-import { Peek, PeekContent, PeekPanel, PeekTitle } from "../peek/index.ts";
+import { Peek, PeekContent, PeekPanel, PeekTitle, usePeekState } from "../peek/index.ts";
 
 /** The object beside the page around a part, null on the page itself. */
 const FramePeekContext = createContext<PeekNavigation | null>(null);
@@ -152,42 +153,64 @@ export function useFramePeek(): PeekNavigation | null {
     return useContext(FramePeekContext);
 }
 
-/** Render the buttons that open the object beside the page as a page, and close it. */
+/** Render the buttons of the object beside the page, none on the page itself. */
 export function FramePeekControls(): JSX.Element {
-    // read the object's history
-    const locale = useLocale();
     const navigation = useFramePeek();
 
-    // list the buttons in order
-    const controls = [
+    return (
+        <Show when={navigation}>
+            {(shown) => (
+                <HeaderEnd>
+                    <FramePeekButtons navigation={shown()} />
+                </HeaderEnd>
+            )}
+        </Show>
+    );
+}
+
+/** Render the buttons that open the object beside the page as a page, and close it. */
+function FramePeekButtons(properties: {
+    /** The history of the object. */
+    readonly navigation: PeekNavigation;
+}): JSX.Element {
+    // offer the page only where the object does not cover the list
+    const locale = useLocale();
+    const { isNarrow } = usePeekState();
+    const controls = () => [
+        ...(isNarrow()
+            ? []
+            : [
+                  {
+                      icon: "maximize-2",
+                      title: t.context("action")`Open as page`,
+                      run: () => properties.navigation.expand(),
+                  } as const,
+              ]),
         {
-            icon: "maximize-2",
-            title: t.context("action")`Open as page`,
-            run: () => navigation?.expand(),
-        },
-        { icon: "x", title: t.context("action")`Close`, run: () => navigation?.close() },
-    ] as const;
+            icon: "x",
+            title: t.context("action")`Close`,
+            run: () => properties.navigation.close(),
+        } as const,
+    ];
 
     return (
-        <Show when={navigation !== null}>
-            <HeaderEnd>
-                {controls.map(({ icon, title, run }) => (
-                    <Hint text={locale().render(title)}>
-                        {(hint) => (
-                            <Button
-                                {...hint}
-                                isIconOnly
-                                variant="ghost"
-                                size="sm"
-                                aria-label={locale().render(title)}
-                                onClick={run}
-                            >
-                                <Icon icon={icon} />
-                            </Button>
-                        )}
-                    </Hint>
-                ))}
-            </HeaderEnd>
-        </Show>
+        <For each={controls()} keyed={({ icon }) => icon}>
+            {(control) => (
+                <Hint text={locale().render(control().title)}>
+                    {(hint) => (
+                        <Button
+                            {...hint}
+                            isIconOnly
+                            variant="ghost"
+                            size="sm"
+                            aria-label={locale().render(control().title)}
+                            onClick={() => control().run()}
+                        >
+                            <Icon icon={control().icon} />
+                        </Button>
+                    )}
+                </Hint>
+            )}
+        </For>
     );
 }

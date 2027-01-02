@@ -221,6 +221,7 @@ export const peekPhone = defineScenario({
             then: [
                 { count: heading("Bread"), is: 1 },
                 { count: row("Pancakes"), is: 0 },
+                { count: { role: "button", name: "Open as page" }, is: 0 },
             ],
         },
     ],
@@ -241,6 +242,7 @@ export const peekNarrow = defineScenario({
             then: [
                 { count: heading("Bread"), is: 1 },
                 { count: row("Pancakes"), is: 0 },
+                { count: { role: "button", name: "Open as page" }, is: 0 },
             ],
         },
     ],

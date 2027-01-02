@@ -43,7 +43,7 @@ const PANEL_MAXIMUM = 75;
 const PeekContext = createContext<PeekState | null>(null);
 
 /** Read the nearest peek, refusing a part outside one. */
-function usePeek(): PeekState {
+export function usePeekState(): PeekState {
     const peek = useContext(PeekContext);
     if (peek === null) {
         throw new TypeError("a peek's part needs a peek around it");
@@ -53,7 +53,7 @@ function usePeek(): PeekState {
 }
 
 /** The open state of a peek, which its panel and close button read. */
-interface PeekState {
+export interface PeekState {
     /** Whether the panel shows. */
     readonly isOpen: Accessor<boolean>;
     /** Whether the panel covers the content. */
@@ -160,7 +160,7 @@ export function PeekContent(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // hide the covered content, and leave content beside the panel its least width
-    const peek = usePeek();
+    const peek = usePeekState();
     const isCovered = () => peek.isOpen() && peek.isNarrow();
     const isBeside = () => peek.isOpen() && !peek.isNarrow();
 
@@ -185,7 +185,7 @@ export function PeekPanel(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
     // read the peek
-    const peek = usePeek();
+    const peek = usePeekState();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -241,7 +241,7 @@ export function PeekHeader(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // close it with the button beside the title
-    const peek = usePeek();
+    const peek = usePeekState();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -268,7 +268,7 @@ export function PeekHeader(
 export function PeekTitle(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLHeadingElement>>,
 ): JSX.Element {
-    const peek = usePeek();
+    const peek = usePeekState();
 
     return renderElement("h2", "peek-title", properties, styles.title, { id: peek.titleId });
 }
