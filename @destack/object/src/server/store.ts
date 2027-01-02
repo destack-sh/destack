@@ -6608,11 +6608,10 @@ export class ObjectStore {
         // build the call on the served type, a creation identified, hiding a refused target the caller cannot see
         const { prepared, writerId, requestId } = options;
         const writes = transaction.changes.writes("every");
+        const changeMark = transaction.changes.mark();
         const textWrites =
             object.text.length === 0 ? 0 : transaction.changes.writes([textChunkTable]);
-        const earlierText = textWrites === 0 ? undefined : new Set(transaction.changes.changes);
         const shareWrites = transaction.changes.writes([accessRelationship]);
-        const earlierShares = shareWrites === 0 ? undefined : new Set(transaction.changes.changes);
         const { context, method, scope, targetId } = await this.#context(
             transaction,
             authorization,
@@ -6725,11 +6724,9 @@ export class ObjectStore {
         if (method.mutates && id !== undefined) {
             const hasTextWrites =
                 object.text.length > 0 && transaction.changes.writes([textChunkTable]) > textWrites;
-            const textChanges = !hasTextWrites
-                ? []
-                : earlierText === undefined
-                  ? transaction.changes.changes
-                  : transaction.changes.changes.filter((change) => !earlierText.has(change));
+            const textChanges = hasTextWrites
+                ? transaction.changes.sinceMark(changeMark, textChunkTable)
+                : [];
             await ObjectStore.#change(object, context.with({ id }), transaction.base, textChanges);
             await ObjectStore.#recordRelations(object, context.with({ id }), transaction.base);
         }
@@ -6737,10 +6734,7 @@ export class ObjectStore {
         // record the relationships the outermost call wrote on the objects they share
         const isOutermost = options.parentId === undefined;
         if (isOutermost && transaction.changes.writes([accessRelationship]) > shareWrites) {
-            const shareChanges = transaction.changes.changes.filter(
-                (change) =>
-                    change.table === accessRelationship && earlierShares?.has(change) !== true,
-            );
+            const shareChanges = transaction.changes.sinceMark(changeMark, accessRelationship);
             await ObjectStore.#shares(context, transaction.base, shareChanges);
         }
         this.#record(
