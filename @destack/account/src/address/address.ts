@@ -97,6 +97,7 @@ export const UNIVERSE_PAGES = {
     grants: "grants",
     stop: "stop",
     security: "security",
+    notificationSettings: "notification-settings",
 } as const;
 
 /** A slash or a backslash that a path encodes, which no link of the universe has. */
