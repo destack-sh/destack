@@ -39,6 +39,7 @@ import {
 import {
     BlobStore,
     type DatabaseConnection,
+    type MigrateOptions,
     type RowChange,
     Transaction,
 } from "@destack/db/database";
@@ -230,6 +231,8 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly storage?: { readonly rows: number };
     /** How long the local log retains changes, a minute by default. */
     readonly log?: { readonly retention: Duration };
+    /** Run before opening the client changes the database's tables. */
+    readonly beforeApply?: MigrateOptions["beforeApply"];
     /** How transient failures retry, over the defaults. */
     readonly retry?: Partial<RetryPolicy>;
     /** The most mutations one push sends, the server's most by default. */
@@ -739,7 +742,13 @@ export class DeviceReplica<
         );
         const { types: stored, live } = await catalog.list(own);
         const scope = (await options.database.log.scopeMaybe()) ?? options.scope;
-        await DeviceReplica.#create(options.database, [...own, ...stored], scope, options.tables);
+        await DeviceReplica.#create(
+            options.database,
+            [...own, ...stored],
+            scope,
+            options.tables,
+            options.beforeApply,
+        );
 
         // open the store with them, and declare the scope's live types
         const client = new DeviceReplica(options, catalog, stored, live);
@@ -1251,6 +1260,7 @@ export class DeviceReplica<
         scope: string,
         objects: Readonly<Record<string, ObjectType>>,
         tables: readonly Table[] = [],
+        beforeApply?: MigrateOptions["beforeApply"],
     ): Promise<void> {
         // split replicated and local tables, deduplicating plain tables by SQL name
         const { replicated, reloaded, local } = DeviceReplica.#divide(objects);
@@ -1266,6 +1276,7 @@ export class DeviceReplica<
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             reloaded: new Set(reloaded.map((table) => table[TABLE].sqlName)),
             local: [...localTables.values()],
+            ...(beforeApply === undefined ? {} : { beforeApply }),
         });
     }
 
@@ -1275,6 +1286,7 @@ export class DeviceReplica<
         types: readonly ObjectType[],
         scope?: string,
         tables: readonly Table[] = [],
+        beforeApply?: MigrateOptions["beforeApply"],
     ): Promise<void> {
         const objects = Object.fromEntries(
             types.map(
@@ -1286,6 +1298,7 @@ export class DeviceReplica<
             scope ?? (await database.log.scope()),
             objects,
             tables,
+            beforeApply,
         );
     }
 

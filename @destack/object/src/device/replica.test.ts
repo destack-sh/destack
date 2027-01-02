@@ -5102,6 +5102,68 @@ test("upgrade a device offline", async () => {
     });
 });
 
+test("run a step before opening changes the tables", async () => {
+    // store a lane of the earlier release
+    const environment = testSimulation().environment("device");
+    const storage = await TestDatabase.create([], { environment });
+    const plans: boolean[] = [];
+    let stop: Error | undefined;
+    const openLanes = async (lane: ObjectType) => {
+        const opened = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { lane },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote: ObjectRemote.unanswered(),
+            beforeApply: async ({ isAdding }) => {
+                plans.push(isAdding);
+                if (stop !== undefined) {
+                    throw stop;
+                }
+            },
+        });
+        await opened.$close();
+    };
+    await openLanes(titledLane);
+
+    // fail before the later release's change, open the earlier release again, then change it
+    stop = new Error("stopped");
+    await expect(openLanes(labelledLane)).rejects.toBe(stop);
+    stop = undefined;
+    await openLanes(titledLane);
+    await openLanes(labelledLane);
+
+    // expect the new tables, no step for the same tables, and the change twice
+    expect(plans).toEqual([true, false, false]);
+});
+
+test("open an earlier page offline over later types", async () => {
+    // store a lane of the later release on a device without the type, then close it
+    const { openPage, disconnect, declared, telemetry } = await openLanePages(draft, labelledLane);
+    const first = openPage("first", labelledLane);
+    await first.lane.create({ spaceId, name: "Cached" });
+    await first.lane.findMany();
+    await first.$close();
+    disconnect();
+
+    // write from an earlier page, which starts the device again
+    const earlier = openPage("second", titledLane);
+    await earlier.lane.create({ spaceId, title: "Offline" }).predicted;
+
+    // expect both lanes in the later release, which the device still has, and one report of the lost home
+    const later = openPage("third", labelledLane);
+    const names = laneNames(await later.lane.findMany());
+    const reports = telemetry.take().map(({ message }) => message);
+    expect({ names, declared: await declared(), reports }).toEqual({
+        names: ["Cached", "Offline"],
+        declared: ["2026.9.1"],
+        reports: [
+            `connection is unavailable: the credential for '${TEST_CONNECTION_URL}' did not arrive: server is unavailable: it is off`,
+        ],
+    });
+});
+
 /** Define a later release of lanes with names, each converted from an expression. */
 function namedLane(version: string, name: Expression) {
     return defineObject(
