@@ -1,4 +1,4 @@
-import { Expression } from "@destack/db";
+import { DatabaseError, Expression } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
@@ -1224,6 +1224,24 @@ test("recover queries of a failed follow", async () => {
         names: ["Research"],
         notes: [],
         reported: ["table 'note' not found"],
+    });
+});
+
+test("report an invalid query of a view", async () => {
+    // refuse the notes' query as the home does
+    const { client, environment, simulation, fail } = await openFailing();
+    worldTelemetry(environment).take();
+    fail(DatabaseError.of("QUERY_INVALID", "condition is invalid: missing field 'signer'"));
+    const watched = client.note.findMany().watch(new AbortController().signal);
+    const refused = await simulation.wait(refusal(Array.fromAsync(watched)));
+
+    // expect the refusal as an exception
+    const reported = worldTelemetry(environment)
+        .take()
+        .map((each) => each.message);
+    expect({ refused, reported }).toEqual({
+        refused: ["BAD_REQUEST", "QUERY_INVALID", "condition is invalid: missing field 'signer'"],
+        reported: ["condition is invalid: missing field 'signer'"],
     });
 });
 
