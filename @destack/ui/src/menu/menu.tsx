@@ -260,6 +260,7 @@ const styles = style.create({
     fieldLabel: {
         gap: space.rowGap,
         flexGrow: 1,
+        color: "inherit",
         fontWeight: weight.regular,
     },
     // set the search one row high, its text on the rows' text
@@ -297,7 +298,8 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         flexShrink: 0,
-        width: MEDIA_WIDTH,
+        // give an avatar larger than an icon its own room
+        minWidth: MEDIA_WIDTH,
         marginInlineStart: `calc(-1 * ${gutter.width})`,
     },
     // draw a line only between items, as an item may not list
