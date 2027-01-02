@@ -15,6 +15,7 @@ import {
 } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import {
+    Undoable,
     archivable,
     templated,
     type Action,
@@ -3468,6 +3469,177 @@ test("offer the next states", async () => {
         moved: await statesOf(chore.setter("state")),
         created: await statesOf(chore.action("create")),
     }).toEqual({ moved: ["todo", "started"], created: ["todo", "started"] });
+});
+
+test("move a state by its method", async () => {
+    // make a trip that a method ends, which takes a reason
+    const trip = defineObject(
+        {
+            name: "trip",
+            plural: "trips",
+            title: t`${plural(argument("count"), { one: "trip", other: "trips" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                state: field
+                    .state({
+                        initial: "planned",
+                        final: ["ended"],
+                        moves: "any",
+                        states: {
+                            planned: { title: t`Planned` },
+                            running: { title: t`Running` },
+                            paused: { title: t`Paused` },
+                            ended: { title: t`Ended` },
+                        },
+                        transitions: {
+                            finish: {
+                                from: ["running"],
+                                to: "ended",
+                                permission: "write",
+                                method: "end",
+                                visibility: "package",
+                            },
+                            cancel: {
+                                from: ["paused"],
+                                to: "ended",
+                                permission: "write",
+                                method: "drop",
+                                visibility: "package",
+                            },
+                        },
+                    })
+                    .labeled(t`state`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            list: method.list(),
+            create: method.create({ permission: "read", title: t`New trip` }),
+            update: method.update({ fields: ["state"] }),
+            end: method.mutation({
+                title: t`End`,
+                permission: "write",
+                input: {
+                    reason: field
+                        .string()
+                        .optional()
+                        .labeled(t`reason`),
+                },
+                inverse: Undoable.nested,
+                isPredicted: true,
+            }),
+            drop: method.mutation({
+                title: t`Drop`,
+                permission: "write",
+                input: {
+                    reason: field
+                        .string()
+                        .optional()
+                        .labeled(t`reason`),
+                },
+                inverse: Undoable.nested,
+                isPredicted: true,
+            }),
+        }),
+    ).implement({
+        methods: {
+            end: async (call) => {
+                const { id, scope } = call;
+                await call.mutate(call.caller, [trip.record("finish", { id }, scope)]);
+
+                return call.target;
+            },
+            drop: async (call) => {
+                const { id, scope } = call;
+                await call.mutate(call.caller, [trip.record("cancel", { id }, scope)]);
+
+                return call.target;
+            },
+        },
+    });
+    const [client] = await openBoards({ trip });
+    const trips = [
+        await client.trip.create({}).predicted,
+        await client.trip.create({}).predicted,
+    ].map(({ id }) => trip.policy.reference(client.$scope, id));
+    const [started, other] = trips;
+
+    // answer the questions of a page, cancelling the first and the last
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const asked: string[][] = [];
+    const answers = [undefined, { reason: "Rain" }, { reason: "Snow" }, undefined];
+    actions.prompt(async ({ action, asked: inputs }: ActionQuestion) => {
+        asked.push([action.name, ...inputs.map(({ name }) => name)]);
+        const values = answers.shift();
+
+        return values === undefined ? undefined : { values, again: null };
+    });
+    const states = () =>
+        Promise.all(
+            trips.map(async ({ id }) => {
+                const row = await client.trip.findFirst({ where: { id } });
+
+                return row?.state;
+            }),
+        );
+
+    // start one trip, then end both, whose planned one no method ends
+    const setter = trip.setter("state");
+    await actions.run(setter, null, {
+        ...setter.on([present(started, "a trip")]),
+        state: "running",
+    });
+    await actions.run(setter, null, { ...setter.on(trips), state: "ended" });
+    const cancelled = await states();
+    await actions.run(setter, null, { ...setter.on(trips), state: "ended" });
+
+    const ended = await states();
+
+    // run the first again, then undo it, back into the state the method moves to
+    await actions.run(setter, null, {
+        ...setter.on([present(started, "a trip")]),
+        state: "running",
+    });
+    await client.$undoStack.undo();
+    const undone = await states();
+
+    // end one trip and cancel the question of the other, whose state another method moves
+    for (const [reference, state] of [
+        [started, "running"],
+        [other, "paused"],
+    ] as const) {
+        await actions.run(setter, null, { ...setter.on([present(reference, "a trip")]), state });
+    }
+    await actions.run(setter, null, { ...setter.on(trips), state: "ended" });
+
+    expect({ asked, cancelled, ended, undone, apart: await states() }).toEqual({
+        asked: [
+            ["trip.end", "reason"],
+            ["trip.end", "reason"],
+            ["trip.end", "reason"],
+            ["trip.drop", "reason"],
+        ],
+        cancelled: ["running", "planned"],
+        ended: ["ended", "ended"],
+        undone: ["ended", "ended"],
+        apart: ["ended", "paused"],
+    });
 });
 
 test("ask for missing values", async () => {
