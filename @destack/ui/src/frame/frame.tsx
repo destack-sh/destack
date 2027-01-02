@@ -163,7 +163,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
         link: (reference) =>
             host === null && properties.view.destination(reference) === undefined
                 ? undefined
-                : link(reference),
+                : link.object(reference),
         open: (reference, placement) => link.open(reference, placement),
         enter: (reference) => link.enter(reference),
         show: (location, placement) => link.show(location, placement),
@@ -452,7 +452,18 @@ function FramePanels(properties: {
                         "destack.frame.panel": panel.name,
                         "destack.object.id": object.id,
                     });
-                    navigation.navigate(link(object).href);
+                    const address = link.object(object);
+                    if (address === undefined) {
+                        reportError(
+                            ViewError.of(
+                                "ROUTE_NOT_FOUND",
+                                `route of ${object.type} '${object.id}' not found`,
+                            ),
+                        );
+
+                        return;
+                    }
+                    navigation.navigate(address.href);
 
                     // release the panel's focus to the page
                     if (document.activeElement instanceof HTMLIFrameElement) {
