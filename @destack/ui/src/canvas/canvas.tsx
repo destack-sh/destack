@@ -1,3 +1,5 @@
+import type { Shell } from "@destack/view/frame";
+import { useShell } from "@destack/view/frame";
 import { t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
 import * as style from "@destack/style";
@@ -810,6 +812,7 @@ export interface CanvasViewportProperties extends CanvasElementProperties {
 /** Render the plane a person pans, zooms and draws on, the shapes and selection inside. */
 export function CanvasViewport(properties: CanvasViewportProperties): JSX.Element {
     // follow the size of the view
+    const shell = useShell();
     const canvas = useCanvas();
     const locale = useLocale();
     const environment = useEnvironment();
@@ -978,7 +981,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             isEnabled: () => canvas.isEditable(),
             run: async () => {
                 const { transfer, files } = await transferOf(await readClipboard());
-                pasteInto(canvas, transfer, files, properties.onFiles);
+                pasteInto(canvas, transfer, shell, files, properties.onFiles);
             },
         });
 
@@ -1146,7 +1149,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
         // prevent the browser's paste once the canvas pasted
         const { files } = event.clipboardData;
-        if (pasteInto(canvas, event.clipboardData, [...files], properties.onFiles)) {
+        if (pasteInto(canvas, event.clipboardData, shell, [...files], properties.onFiles)) {
             event.preventDefault();
         }
     };
@@ -1180,7 +1183,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
         // draw objects and text
         if (isText) {
-            canvas.paste(event.dataTransfer, at);
+            canvas.paste(event.dataTransfer, shell, at);
         }
         // embed files
         else {
@@ -4197,6 +4200,7 @@ function isJson(file: File): boolean {
 function pasteInto(
     canvas: CanvasState,
     transfer: Pick<DataTransfer, "getData">,
+    shell: Pick<Shell, "object"> | null,
     files: readonly File[],
     onFiles: CanvasViewportProperties["onFiles"],
 ): boolean {
@@ -4207,7 +4211,7 @@ function pasteInto(
         return true;
     }
 
-    return canvas.paste(transfer);
+    return canvas.paste(transfer, shell);
 }
 
 /** Embed files in the middle of the view. */
