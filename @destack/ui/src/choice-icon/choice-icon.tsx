@@ -8,12 +8,15 @@ import { ObjectReference, Subject } from "@destack/sync";
 import {
     createMemo,
     type JSX,
+    Match,
     ObjectLookupContext,
     Show,
+    Switch,
     useContext,
     useObject,
 } from "@destack/view";
 import { ObjectAvatar } from "../avatar/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { Glyph, GlyphValue } from "../glyph/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
@@ -37,6 +40,11 @@ const styles = style.create({
         width: "1em",
         height: "1em",
         fontSize: icons.size,
+    },
+    // cut an app's emblem to its tile
+    emblem: {
+        overflow: "hidden",
+        borderRadius: radius[1],
     },
     dot: (fill: string) => ({
         width: icon.dot,
@@ -102,9 +110,16 @@ export function ObjectIcon(properties: {
     /** How the object appears, nothing while unread. */
     readonly appearance: ObjectAppearance | undefined;
 }): JSX.Element {
+    // read the drawing of an app
+    const emblem = () => {
+        const drawing = properties.appearance?.icon;
+        const isApp = principal.installation.is(properties.reference);
+
+        return isApp && drawing !== undefined && "icon" in drawing ? drawing.icon : undefined;
+    };
+
     return (
-        <Show
-            when={properties.appearance?.isPortrait === true}
+        <Switch
             fallback={
                 <Mark
                     icon={properties.appearance?.icon}
@@ -113,8 +128,20 @@ export function ObjectIcon(properties: {
                 />
             }
         >
-            <ObjectAvatar reference={properties.reference} size="xs" />
-        </Show>
+            {/* Portrait */}
+            <Match when={properties.appearance?.isPortrait === true}>
+                <ObjectAvatar reference={properties.reference} size="xs" />
+            </Match>
+
+            {/* Emblem of an app */}
+            <Match when={emblem()}>
+                {(shown) => (
+                    <span {...style.attrs(styles.slot, styles.emblem)}>
+                        <Emblem icon={shown()} color={properties.appearance?.color} />
+                    </span>
+                )}
+            </Match>
+        </Switch>
     );
 }
 
