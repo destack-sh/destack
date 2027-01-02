@@ -6,7 +6,6 @@ import { DeclarationReference } from "@destack/package/declare";
 import { isSameList, present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
@@ -67,7 +66,6 @@ import { Accessory } from "../accessory/index.ts";
 import { ObjectItemFields } from "../object-item/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
-import { KbdShortcut } from "../kbd/index.ts";
 import { Loader } from "../loader/index.ts";
 import { LoadMore } from "../load-more/index.ts";
 import { useListBox } from "../list-box/index.ts";
@@ -131,10 +129,6 @@ const styles = style.create({
         borderBlockEndWidth: stroke.border,
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
-    },
-    // leave the key out under a finger
-    tabKey: {
-        display: { default: null, [media.pointerCoarse]: "none" },
     },
     tabEnd: {
         marginInlineStart: "auto",
@@ -458,7 +452,6 @@ export function PaletteTabs(properties: {
                         )}
                     </For>
                 </ToggleGroup>
-                <KbdShortcut keys="tab" xstyle={styles.tabKey} />
                 <div {...style.attrs(styles.tabEnd)}>{properties.children}</div>
             </div>
         </Show>
