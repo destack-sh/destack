@@ -1,7 +1,7 @@
 import type { Frame } from "../frame/frame.ts";
 import type { FrameQuestion, FrameRect } from "../frame/method.ts";
 import type { ActionEntry } from "../palette/entry.ts";
-import { AccessError, principal } from "@destack/access";
+import { AccessError, Contact, principal } from "@destack/access";
 import { OAuthError } from "@destack/account/authentication";
 import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -4534,34 +4534,26 @@ export class ActionRegistry {
             return null;
         }
 
-        // read its title field
-        const found = await this.#object(reference);
-        const { title } = object.presentation;
-
-        return found === undefined || title === undefined
-            ? null
-            : await this.#titled(found.type, title, found.row[title]);
+        return await this.#titled(reference);
     }
 
-    /** Read a title field's value as a title, through the object a reference field titles by. */
-    async #titled(
-        type: ObjectType,
-        field: string,
-        value: JsonValue | undefined,
-    ): Promise<string | Message | null> {
-        // read the titling object's own title
-        if (type.titledBy === field) {
-            const titling = ObjectReference.safeParse(value).success
-                ? await this.#object(value)
-                : undefined;
-            const by = titling?.type.presentation.title;
+    /** Read the title of an object, or of the one that titles it, null for none. */
+    async #titled(reference: ObjectReference): Promise<string | Message | null> {
+        // read an email contact by its address
+        if (principal.contact.is(reference)) {
+            return Contact.read(reference.id).address;
+        }
 
-            return titling === undefined || by === undefined
-                ? null
-                : await this.#titled(titling.type, by, titling.row[by]);
+        // read the titling object's own title
+        const found = await this.#object(reference);
+        const titling = found?.type.titleReference(found.row);
+        if (titling !== undefined) {
+            return await this.#titled(titling);
         }
 
         // read a text or a message
+        const title = found?.type.presentation.title;
+        const value = title === undefined ? undefined : found?.row[title];
         const message = Message.safeParse(value);
         if (message.success) {
             return message.data;
