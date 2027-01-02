@@ -6,6 +6,7 @@
         { "address": "https://destack.app/sign-out", "route": "page" },
         { "address": "https://home--ada.destack.space/sign-in", "route": "page" },
         { "address": "https://destack.app/sign-in?next=x", "route": "signIn" },
+        { "address": "https://destack.app/mobile/callback?code=x&state=1", "route": "callback" },
         { "address": "https://destack.space.example.com/sign-in", "route": "outside" },
         { "address": "https://notdestack.space/", "route": "outside" },
         { "address": "http://destack.app/", "route": "outside" },

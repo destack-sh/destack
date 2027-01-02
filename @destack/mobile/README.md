@@ -19,8 +19,8 @@ Open Destack on a phone.
 
 ### Sign-in
 
-1. A private sheet of the system signs the person in at the issuer, which returns to `https://destack.app/mobile/callback`.
-   iOS opens only the app that `destack.app` lists, so the issuer does not require consent.
+1. The app shows the sign-in page of the issuer, which returns to `https://destack.app/mobile/callback`.
+   A provider such as Google opens in a sheet of the system, and returns to the page.
 2. The app stores the refresh token in the Keychain.
 3. The app opens a session for its web view at `/oauth/sign-in/client`, and again when a page requires a sign-in.
    Each time the app sends the name, model, system and version, which Home shows in the list of devices.
@@ -47,6 +47,7 @@ All other windows of the universe open in place of the page, and other sites ope
 `apple/Config/Destack.xcconfig` declares the universe and its domains.
 A build for a local universe overrides `DESTACK_UNIVERSE`, `DESTACK_HOME` and `DESTACK_SPACE`, and removes `WKAppBoundDomains` from the built property list.
 The sign-in then returns to `app.destack.mobile:/callback`.
+WebKit reads each `.localhost` name as a site of its own, so add `NSCrossWebsiteTrackingUsageDescription` to the built property list and allow cross-website tracking in the app's settings, as `SimulatorTests` does.
 Offline use requires `WKAppBoundDomains`, and with the domains WebKit drops the cookies that the app stores for `.localhost` names.
 To test offline locally, sign in with a build without the domains, then install a build with the domains over it.
 

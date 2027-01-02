@@ -71,6 +71,7 @@ final class ClientTests: XCTestCase {
             switch universe.route(of: each.address) {
             case .page: RouteCase(address: each.address, route: "page", redirect: nil)
             case .signIn: RouteCase(address: each.address, route: "signIn", redirect: nil)
+            case .callback: RouteCase(address: each.address, route: "callback", redirect: nil)
             case .outside: RouteCase(address: each.address, route: "outside", redirect: nil)
             case .provider(let redirect):
                 RouteCase(address: each.address, route: "provider", redirect: redirect.address)

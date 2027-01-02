@@ -21,6 +21,9 @@ final class Page: UIViewController {
     /// The downloads in progress.
     private lazy var downloads = Downloads(page: self)
 
+    /// What continues a sign-in with the issuer's callback.
+    private var continuation: CheckedContinuation<URL, any Error>?
+
     /// The observation of the page's theme color.
     private var theme: NSKeyValueObservation?
 
@@ -99,6 +102,25 @@ final class Page: UIViewController {
         web.load(URLRequest(url: url))
     }
 
+    /// Whether the page shows a sign-in.
+    var isSigningIn: Bool { continuation != nil }
+
+    /// Show the issuer's sign-in in place of an earlier one, until the issuer's callback.
+    func visit(_ url: URL) async throws -> URL {
+        end(.failure(CancellationError()))
+
+        return try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            load(url)
+        }
+    }
+
+    /// End a sign-in that waits.
+    private func end(_ result: Result<URL, any Error>) {
+        continuation?.resume(with: result)
+        continuation = nil
+    }
+
     /// Stop loading.
     func stop() {
         web.stopLoading()
@@ -127,8 +149,8 @@ final class Page: UIViewController {
             return
         }
 
-        // share Safari's sessions, and stay on the page once canceled
-        let sheet = Sheet(window: window, redirect: redirect, isPrivate: false)
+        // stay on the page once canceled
+        let sheet = Sheet(window: window, redirect: redirect)
         do {
             web.load(URLRequest(url: try await sheet.visit(url)))
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
@@ -182,8 +204,13 @@ extension Page: WKNavigationDelegate {
         switch universe.route(of: url) {
         case .page:
             return .allow
+        // show the sign-in of the app alone, and read the callback
+        case .signIn where isSigningIn:
+            return .allow
         case .signIn:
             Task { await screen?.renew() }
+        case .callback:
+            end(.success(url))
         case .provider(let redirect):
             Task { await connect(url, redirect: redirect) }
         case .outside:

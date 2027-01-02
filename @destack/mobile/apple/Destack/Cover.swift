@@ -5,9 +5,6 @@ enum Cover: View {
     /// A page that loads.
     case loading
 
-    /// The sign-in, with what starts the sign-in.
-    case signIn(() -> Void)
-
     /// A failure in the system's words, with what tries again.
     case failure(any Error, () -> Void)
 
@@ -20,8 +17,6 @@ enum Cover: View {
             switch self {
             case .loading:
                 EmptyView()
-            case .signIn(let perform):
-                Offer(title: nil, action: "Sign in", perform: perform)
             case .failure(let error, let perform):
                 Offer(title: error.localizedDescription, action: "Try again", perform: perform)
             }

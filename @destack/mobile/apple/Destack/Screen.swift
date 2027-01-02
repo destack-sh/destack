@@ -1,4 +1,3 @@
-import AuthenticationServices
 import UIKit
 import WebKit
 import os
@@ -78,12 +77,14 @@ final class Screen: UIViewController {
     /// Style the status bar by the page.
     override var childForStatusBarStyle: UIViewController? { page }
 
-    /// Open a link from outside the app, unless another app shows the link.
+    /// Open a link from outside the app, after a sign-in, unless another app shows the link.
     func open(_ url: URL) {
         if universe.route(of: url) == .page {
             link = url
             dismiss(animated: false)
-            page.load(url)
+            if !page.isSigningIn {
+                page.load(url)
+            }
         }
     }
 
@@ -156,32 +157,29 @@ final class Screen: UIViewController {
         }
     }
 
-    /// Sign the person in through the system's sheet.
+    /// Sign the person in on the issuer's page, then open the link or Home.
     private func signIn() async {
-        guard let window = view.window else {
-            return
-        }
-
-        // open the link or Home once signed in, and offer the sign-in again once canceled
-        let sheet = Sheet(window: window, redirect: universe.redirect, isPrivate: true)
         do {
-            try await client.signIn { url in try await sheet.visit(url) }
+            // remove the cookies of an earlier sign-in, so the page always asks the person
+            await removeData([WKWebsiteDataTypeCookies])
+            try await client.signIn { [page] url in try await page.visit(url) }
 
-            // remove the cookies of an earlier sign-in
+            // replace the cookies of the sign-in with a session of this device
+            page.cover = .loading
             await removeData([WKWebsiteDataTypeCookies])
             renewedAt = nil
             link = link ?? universe.home
             await renew()
-        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-            offerSignIn()
+        } catch is CancellationError {
+            log.info("replaced a sign-in")
         } catch {
             page.cover = .failure(error) { [weak self] in self?.offerSignIn() }
         }
     }
 
-    /// Show the sign-in's button over the page.
+    /// Show the sign-in, in place of an earlier one.
     private func offerSignIn() {
-        page.cover = .signIn { [weak self] in Task { await self?.signIn() } }
+        Task { await signIn() }
     }
 
     /// Remove all stored pages and changes, then the login, and offer the sign-in.
@@ -211,7 +209,7 @@ final class Screen: UIViewController {
 
     /// Remember the Home that a page loaded at, a space's origin.
     func finish(_ url: URL, on page: Page) {
-        if page === self.page {
+        if page === self.page, !page.isSigningIn {
             link = nil
             settings.home = universe.space(of: url) ?? settings.home
         }

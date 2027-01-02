@@ -64,7 +64,9 @@ struct Universe {
 
     /// Read where an address opens.
     func route(of url: URL) -> Route {
-        if contains(url) {
+        if url.absoluteString.hasPrefix("\(redirect.address)?") {
+            return .callback
+        } else if contains(url) {
             return url.host() == domains.first && url.path() == "/sign-in" ? .signIn : .page
         } else {
             return redirect(of: url).map(Route.provider) ?? .outside
@@ -95,6 +97,9 @@ enum Route: Equatable {
 
     /// In the app's own sign-in.
     case signIn
+
+    /// At the end of the app's own sign-in.
+    case callback
 
     /// In the system's sheet, until the provider returns to an address.
     case provider(Redirect)

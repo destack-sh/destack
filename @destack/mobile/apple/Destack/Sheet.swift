@@ -1,6 +1,6 @@
 import AuthenticationServices
 
-/// The system's sign-in sheet over a window.
+/// The system's sheet with a provider's sign-in over a window.
 @MainActor
 final class Sheet: NSObject, ASWebAuthenticationPresentationContextProviding {
     /// The window below the sheet.
@@ -9,14 +9,10 @@ final class Sheet: NSObject, ASWebAuthenticationPresentationContextProviding {
     /// The address the sheet returns to.
     private let redirect: Redirect
 
-    /// Whether the sheet leaves out Safari's sessions, so the person picks the account.
-    private let isPrivate: Bool
-
-    /// Show sheets over a window until the issuer returns to an address.
-    init(window: UIWindow, redirect: Redirect, isPrivate: Bool) {
+    /// Show sheets over a window until the provider returns to an address.
+    init(window: UIWindow, redirect: Redirect) {
         self.window = window
         self.redirect = redirect
-        self.isPrivate = isPrivate
     }
 
     /// The redirect in the sheet's form.
@@ -27,7 +23,7 @@ final class Sheet: NSObject, ASWebAuthenticationPresentationContextProviding {
         }
     }
 
-    /// Show an issuer's page until the issuer returns to the app.
+    /// Show a provider's page, with Safari's sessions, until the provider returns to the app.
     func visit(_ url: URL) async throws -> URL {
         var shown: ASWebAuthenticationSession?
         defer { shown?.cancel() }
@@ -44,7 +40,6 @@ final class Sheet: NSObject, ASWebAuthenticationPresentationContextProviding {
             }
 
             // show the page
-            session.prefersEphemeralWebBrowserSession = isPrivate
             session.presentationContextProvider = self
             shown = session
             session.start()

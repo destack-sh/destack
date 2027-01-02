@@ -13,12 +13,11 @@ final class SignInTests: XCTestCase {
     /// Sign in and out, each of which a restart keeps.
     @MainActor
     func testSignIn() throws {
-        // sign in through the sheet
+        // sign in on the first screen
         app.launch()
-        let start = app.buttons["Sign in"].firstMatch.wait()
+        let next = app.webViews.buttons["Continue with email"].firstMatch.wait()
         keep("sign-in")
-        start.tap()
-        try enterCode(app.webViews.buttons["Continue with email"].firstMatch.wait())
+        try enterCode(next)
 
         // open Home twice, the second time without a sign-in
         requireHome("home")
@@ -27,17 +26,19 @@ final class SignInTests: XCTestCase {
         requireHome("restarted")
 
         // sign out in the person's menu, then on the page that asks
-        for name in ["Apps", "Account", "Sign out"] {
+        app.webViews.buttons["Apps"].firstMatch.wait().tap()
+        _ = app.webViews.buttons["Calendar"].firstMatch.wait()
+        for name in ["Account", "Sign out"] {
             app.webViews.buttons[name].firstMatch.wait().tap()
         }
         _ = app.webViews.staticTexts["Sign out of Destack?"].firstMatch.wait()
         app.webViews.buttons["Sign out"].firstMatch.wait().tap()
 
         // expect the sign-in, also once opened again
-        _ = app.buttons["Sign in"].firstMatch.wait()
+        _ = app.webViews.buttons["Continue with email"].firstMatch.wait()
         app.terminate()
         app.launch()
-        _ = app.buttons["Sign in"].firstMatch.wait()
+        _ = app.webViews.buttons["Continue with email"].firstMatch.wait()
         keep("signed-out")
     }
 
@@ -66,7 +67,7 @@ final class SignInTests: XCTestCase {
         let isShown = search.waitForExistence(timeout: 30)
         keep(name)
         XCTAssertTrue(isShown, "Home does not show")
-        XCTAssertFalse(app.buttons["Sign in"].exists)
+        XCTAssertFalse(app.webViews.buttons["Continue with email"].exists)
     }
 
     /// Attach a picture of the screen.
@@ -81,13 +82,14 @@ final class SignInTests: XCTestCase {
 
 /// The settings of a new simulator.
 final class SimulatorTests: XCTestCase {
-    /// Let the local universe's pages use cookies, as Safari reads each .localhost name as a site.
+    /// Let the local universe's pages use cookies, as WebKit reads each .localhost name as a site.
     @MainActor
     func testAllowLocalCookies() {
-        // open Safari's settings
+        // open the app's settings, which iOS lists once the app has started
+        XCUIApplication().launch()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launch()
-        for name in ["Apps", "Safari"] {
+        for name in ["Apps", "Destack"] {
             let row = settings.staticTexts[name].firstMatch
             for _ in 0..<8 where !row.isHittable {
                 settings.swipeUp()
@@ -96,14 +98,11 @@ final class SimulatorTests: XCTestCase {
         }
 
         // turn tracking prevention off
-        let prevention = settings.switches["Prevent Cross-Site Tracking"].firstMatch
-        for _ in 0..<8 where !prevention.isHittable {
-            settings.swipeUp()
+        let tracking = settings.switches["Allow Cross-Website Tracking"].firstMatch.wait()
+        if tracking.value as? String == "0" {
+            tracking.switches.firstMatch.tap()
         }
-        if prevention.wait().value as? String == "1" {
-            prevention.switches.firstMatch.tap()
-        }
-        XCTAssertEqual(prevention.value as? String, "0")
+        XCTAssertEqual(tracking.value as? String, "1")
     }
 }
 
