@@ -18,6 +18,7 @@ export {
     type NextOf,
     type HandleFunction,
     type MethodHandler,
+    type RecordTimes,
     type ResultOf,
     type ResultsOf,
 } from "./call.ts";
