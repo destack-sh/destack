@@ -9,7 +9,7 @@ import {
 import { type MaybeOptionalOptions, resolveMaybeOptionalOptions } from "@orpc/shared";
 
 import { JsonValue, present, schema } from "@destack/schema";
-import { type Environment, HttpServer } from "@destack/environment";
+import { type Environment, HttpServer, type Level } from "@destack/environment";
 import { recordSpanException, TelemetryScope, trace } from "@destack/telemetry";
 import { ValidationError } from "@orpc/contract";
 import {
@@ -198,6 +198,16 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
             Failure.isRefusal(known);
 
         return isRefused ? known : undefined;
+    }
+
+    /** Report whether a failure is an ended session, which the next sign-in resolves. */
+    static isSessionEnd({ reason }: Pick<Failure, "reason">): boolean {
+        return reason === "SESSION_UNAUTHENTICATED";
+    }
+
+    /** Read the log level of a lasting failure: a warning for an ended session. */
+    static level(failure: Pick<Failure, "reason">): Level {
+        return CallError.isSessionEnd(failure) ? "warn" : "error";
     }
 
     /** Await a lookup's object, none when the call finds none. */

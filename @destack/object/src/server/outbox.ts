@@ -796,6 +796,7 @@ export class Outbox {
             this.#instruments.captureException(
                 new Error(`the changes for '${home}' are blocked: ${failure.message}`),
                 {
+                    level: CallError.level(failure),
                     attributes: {
                         "destack.outbox.home": home,
                         "destack.outbox.waiting": this.waiting.value,
