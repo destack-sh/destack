@@ -27,7 +27,7 @@ export const record = defineObject(
         name: "record",
         plural: "records",
         title: t`${plural(argument("count"), { one: "record", other: "records" })}`,
-        icon: "globe",
+        icon: "database",
         restore: "owned",
         scope: space,
         fields: {
@@ -172,7 +172,7 @@ export const record = defineObject(
         restart: method.mutation({
             title: t.context("action")`Send again`,
             failure: t`Could not send again`,
-            icon: "refresh-cw",
+            icon: "rotate-cw",
             permission: "write",
             isPredicted: false,
         }),

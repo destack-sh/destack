@@ -193,7 +193,7 @@ export const source = defineObject(
         name: "source",
         plural: "sources",
         title: t`${plural(argument("count"), { one: "source", other: "sources" })}`,
-        icon: "globe",
+        icon: "database",
         restore: "owned",
         scope: space,
         fields: {
@@ -382,7 +382,7 @@ export const source = defineObject(
             title: t.context("action")`Stop syncing`,
             success: t`${argument("objects")} no longer synced`,
             failure: t`Could not stop syncing ${argument("objects")}`,
-            icon: "link-off",
+            icon: "refresh-cw-off",
             permission: "write",
         }),
         /** List the providers for an app, with the caller's loans. */
