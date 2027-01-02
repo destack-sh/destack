@@ -60,10 +60,11 @@ async function generate(files: FileSystem, apps: readonly string[]): Promise<voi
         await files.writeTextFile(path, IconTier.sheet(drawings));
     }
 
-    // write their imports and the names without a fill
+    // write their imports and the names without a fill and those that mirror
     const modules = {
         files: IconTier.imports([...sheets.keys()]),
         unfilled: IconTier.unfilled(core),
+        mirrored: IconTier.mirrored(core),
     };
     for (const [module, source] of Object.entries(modules)) {
         const path = join(SOURCE, "sheet", `${module}.ts`);

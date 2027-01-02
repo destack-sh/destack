@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { IconDrawing, IconSheetName } from "./icon.ts";
 import { ALIASES } from "../core/catalog/alias.ts";
+import { MIRRORED } from "../core/catalog/mirror.ts";
 import { FLAG_ALIASES } from "../flag/catalog/alias.ts";
 import { FLAGS } from "../flag/rule/flag.ts";
 import type { IconSheetFile } from "../sheet/files.ts";
@@ -18,6 +19,9 @@ const SYMBOL_ID = /<symbol id="([^"]+)"/gu;
 
 /** The prefix of our own drawing of a brand, which has no filled version. */
 const BRAND_PREFIX = "brand-";
+
+/** A name that states a side, whose icon points there in every text direction. */
+const SIDED = /(?:^|-)(?:left|right)(?:-|$)/u;
 
 /** The icon tiers: the core icons, drawn from source files, and the flags, drawn from rules. */
 export type IconTierName = "core" | "flag";
@@ -251,6 +255,28 @@ export class IconTier {
             "UNFILLED",
             "Every icon's name without a filled version, apart from the brands",
             outlined.toSorted(),
+        );
+    }
+
+    /** Write the module listing the names that mirror where text runs right to left. */
+    static mirrored(core: IconTier): string {
+        // collect the marked drawings
+        const marked = new Map<string, IconDrawing>();
+        for (const name of MIRRORED) {
+            const drawing = core.outlines.get(name);
+            if (drawing === undefined) {
+                throw new TypeError(`mirrored icon '${name}' is not drawn`);
+            }
+            marked.set(name, drawing);
+        }
+
+        // list them with their other names, apart from those that state a side
+        const names = [...core.#named(marked).keys()].filter((name) => !SIDED.test(name));
+
+        return nameList(
+            "MIRRORED_NAMES",
+            "Every icon's name that mirrors where text runs right to left",
+            names.toSorted(),
         );
     }
 

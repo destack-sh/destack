@@ -3,6 +3,7 @@ import { schema } from "@destack/schema";
 import type { ALIASES } from "../core/catalog/alias.ts";
 import { FLAG_NAMES } from "../flag/catalog/name.ts";
 import type { FILL_ICON_NAMES, ICON_NAMES, LOGO_NAMES } from "../core/catalog/name.ts";
+import { MIRRORED_NAMES } from "../sheet/mirrored.ts";
 import { UNFILLED } from "../sheet/unfilled.ts";
 
 /**
@@ -154,6 +155,9 @@ const SHAPE = schema
 /** The catalog icons without a filled version. */
 const OUTLINED: ReadonlySet<string> = new Set(UNFILLED);
 
+/** The catalog icons that mirror where text runs right to left. */
+const DIRECTIONAL: ReadonlySet<string> = new Set(MIRRORED_NAMES);
+
 /** An icon, checked by its name's shape so its schema stays small as the catalog grows. */
 export const IconName = Object.assign(
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- authors name catalog icons, data may name a newer catalog's
@@ -175,6 +179,16 @@ export const IconName = Object.assign(
 
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the generator lists every icon without a fill
             return `${FILL_PREFIX}${name}` as CatalogIconName;
+        },
+
+        /** Report whether a catalog icon, filled or not, mirrors where text runs right to left. */
+        isMirrored(name: IconName): boolean {
+            return (
+                typeof name === "string" &&
+                DIRECTIONAL.has(
+                    name.startsWith(FILL_PREFIX) ? name.slice(FILL_PREFIX.length) : name,
+                )
+            );
         },
     },
 );

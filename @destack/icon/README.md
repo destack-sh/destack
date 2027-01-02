@@ -53,6 +53,15 @@ export const result = IconName.safeParse("Bell");
 export const filled = IconName.filled("bell");
 ```
 
+`IconName.isMirrored` reports whether an icon mirrors where text runs right to left, which `Icon` from `@destack/ui` does by itself.
+Icons named by a meaning mirror, and icons named by a side stay.
+
+```ts
+// mirror a reply, and point a chevron to its side in every language
+export const isReplyMirrored = IconName.isMirrored("reply");
+export const isChevronMirrored = IconName.isMirrored("chevron-left");
+```
+
 #### IconDrawing
 
 `IconDrawing` is an icon's SVG body on the 24 grid, and `IconDrawing.locate` reads a name's sheet and its id there.

@@ -119,6 +119,29 @@ test("find the filled version of catalog icons", () => {
     ]);
 });
 
+test("mirror icons named by meaning", () => {
+    // a meaning, its fill, another name, a name of a side, a check, and a package's own
+    const names: readonly IconName[] = [
+        "reply",
+        "fill/send",
+        "outdent",
+        "align-left",
+        "chevron-left",
+        "list-checks",
+        { package: TASKS, name: "reply" },
+    ];
+
+    expect(names.map((name) => IconName.isMirrored(name))).toEqual([
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+    ]);
+});
+
 test("write catalog names as words", () => {
     // a core icon, a filled one, a logo, a flag, and a nation's
     const names = [
