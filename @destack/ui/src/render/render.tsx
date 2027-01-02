@@ -127,10 +127,13 @@ export function mergeProperties<Part extends object, Caller extends object>(
     caller: Caller,
 ) {
     // chain the handlers and references both sides set
-    const chained = {};
     const keys = untrack(() =>
         Object.keys(part).filter((name) => isChained(name) && name in caller),
     );
+    if (keys.length === 0) {
+        return merge(part, caller);
+    }
+    const chained = {};
     for (const key of keys) {
         // keep the last chain, as an element calls each new reference again
         let last: { first: unknown; second: unknown; chained: unknown } | undefined;
@@ -237,21 +240,19 @@ export function renderElement<Tag extends keyof JSX.IntrinsicElements>(
     );
 
     // read each by itself, as reading any other attribute then leaves them alone
-    const part = merge(
-        {
-            "data-slot": slot,
-            get class() {
-                return styled().class;
-            },
-            get style() {
-                return styled().style;
-            },
-            get [RENDER_STYLES]() {
-                return composed();
-            },
+    const base = {
+        "data-slot": slot,
+        get class() {
+            return styled().class;
         },
-        attributes ?? {},
-    );
+        get style() {
+            return styled().style;
+        },
+        get [RENDER_STYLES]() {
+            return composed();
+        },
+    };
+    const part = attributes === undefined ? base : merge(base, attributes);
 
     // read the caller's element once
     const render = untrack(() => properties.render);
