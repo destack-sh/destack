@@ -17,6 +17,7 @@ export const SYMBOLS = `
 <symbol id="capacitor-polarized" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.25 12H9.5M9.5 4.5V19.5M17 4.5C13.5 9 13.5 15 17 19.5M14.4 12H21.75M3 6H7M5 4V8"/></symbol>
 <symbol id="carets-to-axis-dashed-horizontal" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h2M6.75 12h2M11 12h2M15.25 12h2M19.5 12h2"/><path vector-effect="non-scaling-stroke" d="M12 8.5 16 3.5H8ZM12 15.5l4 5H8Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="chart-gantt" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 3.5v17h17M7.5 7.5h5M10 12h7M13 16.5h6"/></symbol>
+<symbol id="chart-title" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6.5 3.75H17.5M4 8V20.5H20.5M8.5 17V13M12.75 17V9.5M17 17V11.5"/></symbol>
 <symbol id="check-line" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M4.5 9.5l4 4L17 5M3.5 19.5h17"/></symbol>
 <symbol id="chevrons-to-axis-horizontal" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h19M8.5 4.5 12 8l3.5-3.5M8.5 19.5 12 16l3.5 3.5"/></symbol>
 <symbol id="circle-arrow-up-left-exit" viewBox="0 0 24 24"><g transform="matrix(1 0 0 -1 0 24)"><path vector-effect="non-scaling-stroke" d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5M3 21l8.5-8.5M3 15.5V21h5.5"/></g></symbol>
