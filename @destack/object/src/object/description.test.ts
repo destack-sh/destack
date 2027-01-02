@@ -148,6 +148,7 @@ const sample = defineObject(
             rank: field.integer().default(3),
             exact: field.bigint(),
             ratio: field.number().sensitive(),
+            code: field.string().sensitive("randomized", { restore: "all" }).optional(),
             bytes: field.binary(),
             done: field.boolean().guard({ read: "audit", write: "publish" }),
             due: field.time().personal(),
