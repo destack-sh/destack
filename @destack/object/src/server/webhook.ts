@@ -1,5 +1,6 @@
 import { SecretReading } from "@destack/resource";
 import { CallError } from "../error/index.ts";
+import type { WebhookVerifier } from "../webhook/signature.ts";
 import type { Webhook, WebhookReceive } from "../webhook/webhook.ts";
 import type { ServerContext } from "../workload/workload.ts";
 import type { MountFetch } from "./implementation.ts";
@@ -21,6 +22,8 @@ export class WebhookServer {
     readonly #receive: WebhookReceive;
     /** The installation's resources and keys. */
     readonly #server: Pick<ServerContext, "resources" | "keys">;
+    /** The verifier of the deliveries, which has the public keys of a sender. */
+    #verify: WebhookVerifier | undefined;
 
     /** Answer a webhook's deliveries for an installation. */
     constructor(
@@ -46,7 +49,8 @@ export class WebhookServer {
             const receivedAt = store.clock.now();
             const { pathname } = new URL(request.url);
             const parameters = template.match(pathname);
-            const delivery = await signature.verifier(store.environment)(
+            this.#verify ??= signature.verifier(store.environment);
+            const delivery = await this.#verify(
                 request,
                 await this.#secrets(pathname),
                 parameters,

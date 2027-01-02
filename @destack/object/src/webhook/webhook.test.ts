@@ -1,6 +1,7 @@
 import { expect, refusal, test } from "@destack/test";
 import { Failure } from "@destack/error";
-import { schema } from "@destack/schema";
+import { Jwk, Jwt, type JwtClaims } from "@destack/identity";
+import { Digest, schema } from "@destack/schema";
 import { ResourceHandle, type Secret } from "@destack/resource";
 import { describeWebhook } from "../inspect/index.ts";
 import { testSimulation } from "../test/index.ts";
@@ -151,6 +152,90 @@ test("verify tokens by a scheme from a manifest", async () => {
         "SIGNATURE_UNAUTHENTICATED",
         "authentication required: webhook header 'x-number' is missing",
     ]);
+});
+
+test("verify a sender's token", async () => {
+    // serve the public key of the issuer
+    const simulation = testSimulation();
+    const world = simulation.environment("hooks");
+    const { crypto } = world;
+    const keyOf = async () =>
+        await crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+            "sign",
+            "verify",
+        ]);
+    const pair = await keyOf();
+    const other = await keyOf();
+    const published = { ...(await Jwk.export(pair.publicKey, crypto)), kid: "key-1" };
+    let reads = 0;
+    simulation.network.server("issuer").http({
+        hostname: "issuer.test",
+        port: 443,
+        fetch: () => {
+            reads += 1;
+
+            return Response.json({ keys: [published] });
+        },
+    });
+
+    // verify deliveries with tokens of the issuer
+    const options = {
+        issuer: "https://issuer.test",
+        keys: "https://issuer.test/keys",
+        algorithms: ["ES256"],
+        audience: "reports",
+        claims: { email: "push@issuer.test", email_verified: true },
+    };
+    const signature = WebhookSignature.of({ name: "jwt", options });
+    const verify = signature.verifier(world);
+    const now = world.clock.now();
+    const valid = {
+        iss: "https://issuer.test",
+        aud: "reports",
+        exp: now / 1000 + 60,
+        email: "push@issuer.test",
+        email_verified: true,
+    };
+    const body = '{"message":{"data":"eyJhIjoxfQ=="}}';
+    const send = async (claims: JwtClaims, key = pair.privateKey) => {
+        const token = await Jwt.sign(claims, { alg: "ES256", kid: "key-1" }, key, crypto);
+        const headers = new Headers({ authorization: `Bearer ${token}` });
+
+        return await verify(post(headers, body), ["unused"], {}, now);
+    };
+    expect(await send(valid)).toEqual({
+        id: await Digest.of(body, crypto),
+        event: null,
+        payload: { message: { data: "eyJhIjoxfQ==" } },
+        parameters: {},
+        receivedAt: now,
+    });
+
+    // refuse another sender, audience, key, an old token and none
+    const { email: _email, ...anonymous } = valid;
+    const refused = [
+        await refusal(send({ ...valid, email: "ada@issuer.test" })),
+        await refusal(send({ ...valid, email_verified: false })),
+        await refusal(send(anonymous)),
+        await refusal(send({ ...valid, aud: "other" })),
+        await refusal(send({ ...valid, iss: "https://other.test" })),
+        await refusal(send({ ...valid, exp: now / 1000 - 61 })),
+        await refusal(send(valid, other.privateKey)),
+        await refusal(verify(post(new Headers(), body), ["unused"], {}, now)),
+    ];
+    expect(refused.map((each) => each.slice(0, 2))).toEqual([
+        ["UNAUTHORIZED", "CLAIM_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "CLAIM_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "CLAIM_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "AUDIENCE_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "ISSUER_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "EXPIRED_TOKEN_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "SIGNATURE_UNAUTHENTICATED"],
+        ["UNAUTHORIZED", "SIGNATURE_UNAUTHENTICATED"],
+    ]);
+
+    // read the keys once
+    expect(reads).toBe(1);
 });
 
 test("match path parameters", async () => {
