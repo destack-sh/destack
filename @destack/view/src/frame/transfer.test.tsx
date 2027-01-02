@@ -144,7 +144,14 @@ test("open a new object whose link is refused", async () => {
     actions.offer(plan.action("create"));
     const opened: ObjectReference[] = [];
     const Page = () => {
-        connectTransfer({ open: (object) => void opened.push(object) }, closing.signal);
+        connectTransfer(
+            {
+                open: (object) => void opened.push(object),
+                address: ({ id }) => `/plans/${id}`,
+                title: async () => "Launch party",
+            },
+            closing.signal,
+        );
 
         return null;
     };
@@ -162,10 +169,10 @@ test("open a new object whose link is refused", async () => {
         { environment: tab, actions },
     );
 
-    // create a plan from another one
+    // create a plan from another one, whose link has the address alone
     const target = plan.reference(scope, "plan-01996ab0-0000-7000-8000-000000000001");
     const transfer: Transfer = {
-        objects: [{ object: target, title: "Launch party" }],
+        objects: [{ object: target, title: `/plans/${target.id}` }],
         content: {},
         name: null,
     };
