@@ -302,7 +302,8 @@ async function requestRollout(
 
     // record a plan it newly asked
     if (asked !== undefined) {
-        await call.update({ rollout: asked });
+        const changes = await rollout.describe(call, options.space);
+        await call.update({ rollout: asked, changes });
     }
 
     return rollout;

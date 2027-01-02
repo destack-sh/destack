@@ -1,6 +1,7 @@
 import { installation } from "@destack/installation/object";
 import { SpaceProjector } from "../space/placement.ts";
-import { approval, grant, grantRequest, field } from "@destack/object";
+import { ApprovalChange, approval, grant, grantRequest, field } from "@destack/object";
+import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { eq, Expression, sql, Table } from "@destack/db";
 import { PackageVersion, PackageId, type Sandbox } from "@destack/package";
 import { job } from "@destack/workflow";
@@ -211,23 +212,53 @@ test("wait for approval on a lossy type change", async () => {
     });
 });
 
+/** Read the plan notes waits for, with the sentence its approver reads. */
+async function waitingChanges(fixture: TestSpace) {
+    const [row] = await fixture.database
+        .select({ rollout: installation.table.rollout, changes: installation.table.changes })
+        .from(installation.table)
+        .where(eq(installation.table.id, ids.notes));
+    const { rollout, changes } = present(row, "the installation");
+
+    return {
+        rollout,
+        line: ApprovalChange.write(
+            present(changes, "the changes"),
+            Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC", bidiIsolation: "none" }),
+        ),
+    };
+}
+
 test("withdraw a replaced plan's request", async () => {
-    // run notes whose size is text, then wait on changing it to a number
+    // run notes whose size and rank are texts, then wait on changing the size to a number
     const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
-    let declared: readonly Declaration[] = [noteType({ size: field.string().optional() })];
+    let declared: readonly Declaration[] = [
+        noteType({ size: field.string().optional(), rank: field.string().optional() }),
+    ];
     await installNotes(fixture, ids.notes, await notesBuild(declared, fixture.environment.crypto));
     await fixture.simulation.idle();
-    declared = [noteType({ size: field.integer().optional() }, { version: "2026.10.0" })];
+    declared = [
+        noteType(
+            { size: field.integer().optional(), rank: field.string().optional() },
+            { version: "2026.10.0" },
+        ),
+    ];
     await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
     await fixture.simulation.idle();
     const first = await database
         .select({ state: grantRequest.table.state, permissions: grantRequest.table.permissions })
         .from(grantRequest.table);
     const asked = present(nth(nth(first, 0).permissions, 0).where, "the first rollout")["rollout"];
+    const before = await waitingChanges(fixture);
 
-    // replace the waiting plan with another lossy change
-    declared = [noteType({ size: field.boolean().optional() }, { version: "2026.11.0" })];
+    // replace the waiting plan with one that changes the rank
+    declared = [
+        noteType(
+            { size: field.string().optional(), rank: field.integer().optional() },
+            { version: "2026.11.0" },
+        ),
+    ];
     await recordBuild(fixture, await notesBuild(declared, fixture.environment.crypto));
     await fixture.simulation.idle();
     const second = await database
@@ -241,8 +272,18 @@ test("withdraw a replaced plan's request", async () => {
             isFirst: nth(permissions, 0).where?.["rollout"] === asked,
         }))
         .toSorted((left, right) => left.state.localeCompare(right.state));
-    expect({ first: first.map(({ state }) => state), requests }).toEqual({
+    const latest = nth(
+        present(
+            second.find(({ state }) => state === "open"),
+            "the request",
+        ).permissions,
+        0,
+    ).where?.["rollout"];
+    const after = await waitingChanges(fixture);
+    expect({ first: first.map(({ state }) => state), requests, before, after }).toEqual({
         first: ["open"],
+        before: { rollout: asked, line: "Deletes some values of size in notes" },
+        after: { rollout: latest, line: "Deletes some values of rank in notes" },
         requests: [
             { state: "open", isFirst: false },
             { state: "withdrawn", isFirst: true },
