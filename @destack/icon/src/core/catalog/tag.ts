@@ -7475,4 +7475,10 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "stamp-check": ["check"],
     "stamp-x": ["x"],
     "paperclip-plus": ["plus"],
+    "mail-off": ["disabled"],
+    "clock-off": ["disabled"],
+    "reply-off": ["disabled"],
+    "paperclip-off": ["disabled"],
+    "inbox-off": ["disabled"],
+    "tag-off": ["disabled"],
 };

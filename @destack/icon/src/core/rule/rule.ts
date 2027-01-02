@@ -234,6 +234,9 @@ const TURNS: readonly (readonly [name: string, readonly [base: string, transform
 
 /** The icons crossed out by a rising slash, since a falling slash runs along their own diagonal. */
 const OFF_RISING: readonly string[] = [
+    "clock",
+    "reply",
+    "tag",
     "phone",
     "refresh-cw",
     "sticky-note",
@@ -244,6 +247,9 @@ const OFF_RISING: readonly string[] = [
 
 /** The icons crossed out by a falling slash, as `<base>-off`. */
 const OFF: readonly string[] = [
+    "inbox",
+    "mail",
+    "paperclip",
     "gamepad",
     "vr-headset",
     "film",
