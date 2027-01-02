@@ -584,8 +584,11 @@ test("restrict a restore by snapshot content", async () => {
     // list what a restore writes beside present history, and without any
     const base = await copy();
     const difference = await DatabaseDifference.of(database, tables, { base, snapshot, store });
-    const written = async (isHistoryAbsent: boolean) => {
-        const restricted = await difference.restrict({ isHistoryAbsent });
+    const written = async (isHistoryAbsent: boolean, added?: Table) => {
+        const restricted = await difference.restrict({
+            isHistoryAbsent,
+            isAdded: (table) => table[TABLE].sqlName === added?.[TABLE].sqlName,
+        });
         const listed = tables.map(async (table): Promise<[string, string[]]> => [
             table[TABLE].name,
             (await Array.fromAsync(restricted.rows(table))).map(
@@ -608,6 +611,13 @@ test("restrict a restore by snapshot content", async () => {
     };
     expect(await written(false)).toEqual({ ...expected, visit: [] });
     expect(await written(true)).toEqual({ ...expected, visit: ["added before"] });
+
+    // add the lost edition of a present paper too
+    expect(await written(false, edition)).toEqual({
+        ...expected,
+        edition: ["added a1", "added b1", "deleted c1"],
+        visit: [],
+    });
 });
 
 test("leave a row without one of its owners", async () => {
