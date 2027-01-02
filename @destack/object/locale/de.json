@@ -1697,6 +1697,12 @@
             "locations": ["src/error/detail.ts"],
             "translation": "Gib ein Datum und eine Uhrzeit ein"
         },
+        "2wnoxz4rderjy": {
+            "source": "None",
+            "context": "option",
+            "locations": ["src/declare/input.ts"],
+            "translation": "Keine"
+        },
         "2wyud24ryytlz": {
             "source": "Could not add the changes to {$objects}",
             "locations": ["src/branch/object.ts"],

@@ -1,4 +1,4 @@
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, t } from "@destack/locale";
 import { schema, JsonValue, PlainTime, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, definePlaceKey, field, nested, TextList } from "../index.ts";
@@ -341,4 +341,22 @@ test("ask for a nullable value until null is given", () => {
         [null, "md"],
         ["a", "a"],
     ]);
+});
+
+test("read the choice of no value", () => {
+    // declare an own title, none, and a required value
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const due = field.date().optional();
+    const inputs = [
+        ActionInput.of("due", due.labeledNone(t`No due date`)),
+        ActionInput.of("due", due),
+        ActionInput.of("due", field.date()),
+    ];
+    const back = inputs.map((input) => ActionInput.from(input.describe()));
+
+    expect(
+        [inputs, back].map((each) =>
+            each.map((input) => input.noneChoice(localization)?.title ?? null),
+        ),
+    ).toEqual(Array.from({ length: 2 }, () => ["No due date", "None", null]));
 });

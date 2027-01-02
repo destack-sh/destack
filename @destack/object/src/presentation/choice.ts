@@ -12,7 +12,6 @@ import { TextSpan } from "../sequence/mark.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
-import { ValueType } from "./value.ts";
 import { type ObjectGroup, type Layout, Period } from "./layout.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
@@ -103,16 +102,10 @@ export const Choice = {
     },
 
     /** The choice of the objects without a listed value, titled as their field labels it. */
-    none(localization: Localization, field: Field | undefined): Choice {
-        // show nobody for a missing person, else the field's own icon
+    none(localization: Localization, field: Pick<Field, "none" | "valueType"> | undefined): Choice {
+        // show nobody for a missing person
         const title = localization.render(field?.none ?? t.context("option")`No value`);
-        if (field === undefined) {
-            return { value: null, title };
-        }
-        const icon =
-            field.valueType.kind === "person"
-                ? "circle-user-dashed"
-                : (field.icon ?? ValueType.icon(field.valueType));
+        const icon = field?.valueType.kind === "person" ? "circle-user-dashed" : "circle-slash";
 
         return { value: null, title, icon: { icon } };
     },

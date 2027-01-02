@@ -1,7 +1,7 @@
 import { IconName } from "@destack/icon";
 import { NumberInput } from "./number.ts";
 import { Condition, type JsonCondition } from "@destack/db";
-import { LocaleTag, type Localization, Message } from "@destack/locale";
+import { LocaleTag, type Localization, Message, t } from "@destack/locale";
 import {
     Email,
     fromJsonSchema,
@@ -36,6 +36,9 @@ import {
     ObjectInput,
 } from "./variable.ts";
 import { Transfer, TransferInput } from "./transfer.ts";
+
+/** The title of no value, for an input without its own. */
+const NONE = t.context("option")`None`;
 
 /** The kinds of input a person picks from a list, however short. */
 const PICKED_KINDS: ReadonlySet<ActionType["kind"]> = new Set(["object", "choice", "person"]);
@@ -213,12 +216,17 @@ export class ActionInput {
     readonly isHidden: boolean;
     /** Whether it takes null to clear a value. */
     readonly isNullable: boolean;
+    /** What no value reads as, such as No project, absent for None. */
+    readonly none: Message | undefined;
 
     /** Create an input. */
     constructor(
         definition: Pick<ActionInput, "name" | "label" | "presence" | "type"> &
             Partial<
-                Pick<ActionInput, "icon" | "description" | "default" | "isHidden" | "isNullable">
+                Pick<
+                    ActionInput,
+                    "icon" | "description" | "default" | "isHidden" | "isNullable" | "none"
+                >
             > &
             Partial<Pick<ActionInput, "placeKey" | "accept">>,
     ) {
@@ -234,6 +242,7 @@ export class ActionInput {
         this.default = definition.default;
         this.isHidden = definition.isHidden ?? false;
         this.isNullable = definition.isNullable ?? false;
+        this.none = definition.none;
     }
 
     /** Whether a person picks its value from a list. */
@@ -317,6 +326,7 @@ export class ActionInput {
             default: this.default,
             isHidden,
             isNullable,
+            none: this.none,
             ...changes,
         });
     }
@@ -326,6 +336,20 @@ export class ActionInput {
         return localization.capitalize(
             this.label === undefined ? this.name : localization.render(this.label),
         );
+    }
+
+    /** Read the choice of no value, absent where the input requires one or takes several. */
+    noneChoice(localization: Localization): Choice | undefined {
+        // skip an input that lists its own none
+        const { type, none = NONE } = this;
+        const isListed =
+            type.kind === "choice" && type.choices.some(({ value }) => FieldChoice.isNone(value));
+        const isSeveral = type.kind === "object" && type.isSeveral;
+        if (!this.isNullable || isListed || isSeveral) {
+            return undefined;
+        }
+
+        return Choice.none(localization, { none, valueType: type });
     }
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */
@@ -688,6 +712,7 @@ export class ActionInput {
             ...(given === undefined ? {} : { default: given }),
             ...(isHidden ? { isHidden } : {}),
             ...(isNullable ? { isNullable } : {}),
+            ...(this.none === undefined ? {} : { none: this.none }),
         };
         if (type.kind === "choice") {
             return { ...shared, choices: [...type.choices] };
@@ -769,6 +794,7 @@ export class ActionInput {
             default: description.default,
             isHidden: description.isHidden ?? false,
             isNullable: description.isNullable ?? false,
+            none: description.none,
         });
     }
 
@@ -1039,6 +1065,8 @@ export const ActionInputDescription = schema.object({
     isHidden: schema.literal(true).exactOptional(),
     /** Whether it takes null to clear a value. */
     isNullable: schema.literal(true).exactOptional(),
+    /** What no value reads as. */
+    none: Message.exactOptional(),
     /** How a text is stored: plain, as a text's spans, or as an identifier. */
     form: schema.enum(["plain", "spans", "identifier"]).exactOptional(),
     /** The names of the text types a text's spans may have: its marks and nodes. */
