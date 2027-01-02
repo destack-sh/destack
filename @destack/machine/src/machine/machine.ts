@@ -741,11 +741,12 @@ export class Machine implements AsyncDisposable {
         await this.databases.drop(this.databases.reference(space, space));
         await files.remove(join(this.data, space), { recursive: true, force: true });
 
-        // delete its blobs
+        // delete its blobs and forget its build root
         await files.remove(join(this.data, BLOBS_DIRECTORY, space), {
             recursive: true,
             force: true,
         });
+        await this.cache.forget(space);
     }
 
     /** Locate a space's own folder below the machine's data directory. */
@@ -1840,9 +1841,9 @@ export class Machine implements AsyncDisposable {
             });
         });
 
-        // delete the directories of dropped builds
+        // expire cached builds, prune unretained builds past grace and remove dropped directories
         const milliseconds = CLEAN_MILLISECONDS;
-        tasks.repeat(() => this.builds.clean(), { milliseconds, clock, report });
+        tasks.repeat(() => this.builds.collect(), { milliseconds, clock, report });
 
         // close the idle spaces
         const { idleInterval } = this.pool;

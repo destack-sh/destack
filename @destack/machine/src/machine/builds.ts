@@ -549,6 +549,11 @@ export class BuildCache {
         await this.store.retain(`${SPACE_ROOT_PREFIX}${space}`, new Set(images));
     }
 
+    /** Forget the retained builds of a space. */
+    async forget(space: Identifier<"space">): Promise<void> {
+        await this.store.forget(`${SPACE_ROOT_PREFIX}${space}`);
+    }
+
     /** Forget the retained builds of spaces this machine no longer stores. */
     async prune(spaces: readonly Identifier<"space">[]): Promise<void> {
         const kept = new Set(spaces.map((space) => `${SPACE_ROOT_PREFIX}${space}`));
