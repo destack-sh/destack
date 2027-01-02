@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, Show, useActionContext, useLocale } from "@destack/view";
 import { FieldSizeContext } from "../field/index.ts";
-import { PanelAdd, useIsBrief } from "../panel/index.ts";
+import { PanelAdd, useIsAdding, useIsBrief } from "../panel/index.ts";
 import { touch, touchLines } from "../position/index.ts";
 import { useSchemaInputs } from "../value-field/index.ts";
 import { VisuallyHidden } from "../visually-hidden/index.ts";
@@ -92,35 +92,37 @@ export function ObjectDetailLines(properties: {
     // list every unset property in a card
     const isBrief = useIsBrief();
 
-    // tell the unset properties apart once for the objects
-    const placed = createMemo<{ readonly key: string; readonly unset: ReadonlySet<string> }>(
-        (last) => {
-            // stay with the objects shown before
-            const key = properties.rows.map((row) => row.id).join(" ");
-            if (last?.key === key) {
-                return last;
-            }
+    // read whether no object has a value
+    const isEmpty = (name: string): boolean =>
+        properties.rows.every((row) => JsonValue.isEmpty(properties.object.value(row, name)));
 
-            // find the settable properties without a value, unless a card shows them or they are lists
-            const unset = properties.object.properties.filter(
-                (name) =>
-                    !isList(name) &&
-                    (isBrief || !properties.object.card.includes(name)) &&
-                    properties.object.isSettable(name, properties.rows) &&
-                    properties.rows.every((row) =>
-                        JsonValue.isEmpty(properties.object.value(row, name)),
-                    ),
-            );
+    // tell the unset properties apart
+    const placed = createMemo<PropertyNames>((last) => {
+        // leave out what has a value since, and leave a property in its line once emptied
+        const key = properties.rows.map((row) => row.id).join(" ");
+        if (last?.key === key) {
+            const names = [...last.names].filter(isEmpty);
 
-            return { key, unset: new Set(unset) };
-        },
-    );
+            return names.length === last.names.size ? last : { key, names: new Set(names) };
+        }
+
+        // find the settable properties without a value, unless a card shows them or they are lists
+        const names = properties.object.properties.filter(
+            (name) =>
+                !isList(name) &&
+                (isBrief || !properties.object.card.includes(name)) &&
+                properties.object.isSettable(name, properties.rows) &&
+                isEmpty(name),
+        );
+
+        return { key, names: new Set(names) };
+    });
 
     // leave out the group where every property is unset, or only read and without a value
     const hasShown = () =>
         properties.object.properties.some(
             (name) =>
-                !placed().unset.has(name) &&
+                !placed().names.has(name) &&
                 ((!isList(name) && properties.object.isSettable(name, properties.rows)) ||
                     properties.rows.some(
                         (row) => !JsonValue.isEmpty(properties.object.value(row, name)),
@@ -134,7 +136,7 @@ export function ObjectDetailLines(properties: {
                 <ObjectPropertyLines
                     object={properties.object}
                     rows={properties.rows}
-                    filter={(name) => !placed().unset.has(name)}
+                    filter={(name) => !placed().names.has(name)}
                 />
             </ObjectPropertiesValues>
 
@@ -145,16 +147,51 @@ export function ObjectDetailLines(properties: {
 
             {/* Unset properties */}
             <PanelAdd>
-                <For each={[...placed().unset].filter(isShown)}>
-                    {(name) => (
-                        <ObjectPropertyButton
-                            object={properties.object}
-                            rows={properties.rows}
-                            name={name}
-                        />
-                    )}
-                </For>
+                <PropertyAddList
+                    object={properties.object}
+                    rows={properties.rows}
+                    unset={placed()}
+                    filter={isShown}
+                />
             </PanelAdd>
         </>
+    );
+}
+
+/** Some properties of some objects. */
+interface PropertyNames {
+    /** The ids of the objects. */
+    readonly key: string;
+    /** The names of the properties. */
+    readonly names: ReadonlySet<string>;
+}
+
+/** Render a button for each unset property, in place while their list is open. */
+function PropertyAddList(properties: {
+    /** The objects' type. */
+    readonly object: ObjectType;
+    /** The objects' rows. */
+    readonly rows: readonly ObjectRow[];
+    /** The unset properties. */
+    readonly unset: PropertyNames;
+    /** Whether an object shows a property. */
+    readonly filter: (name: string) => boolean;
+}): JSX.Element {
+    // leave a button whose input is open
+    const isAdding = useIsAdding();
+    const listed = createMemo<PropertyNames>((last) =>
+        isAdding() && last?.key === properties.unset.key ? last : properties.unset,
+    );
+
+    return (
+        <For each={[...listed().names].filter((name) => properties.filter(name))}>
+            {(name) => (
+                <ObjectPropertyButton
+                    object={properties.object}
+                    rows={properties.rows}
+                    name={name}
+                />
+            )}
+        </For>
     );
 }
