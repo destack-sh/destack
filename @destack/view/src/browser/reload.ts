@@ -142,11 +142,19 @@ export class ReloadStream {
         }
     }
 
-    /** Read the stream until the signal aborts, and announce each opening. */
+    /** Read the stream until the signal aborts, announcing each reopen after the initial one. */
     async #read(signal: AbortSignal, announce: () => void): Promise<void> {
+        let isOpened = false;
+        const onOpen = () => {
+            if (isOpened) {
+                announce();
+            } else {
+                isOpened = true;
+            }
+        };
         while (!signal.aborted) {
-            // announce the opening, as the build may have changed before
-            const text = await this.#fetch(this.url, signal, announce);
+            // announce reopens after the first, as each follower compares once on start
+            const text = await this.#fetch(this.url, signal, onOpen);
 
             // reopen it at once after a change, and after a wait when it was lost
             if (text === undefined || ReloadStream.versions(text) === undefined) {
