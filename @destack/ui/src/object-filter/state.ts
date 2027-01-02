@@ -119,15 +119,10 @@ export class ObjectFilterState {
     readonly #value: Accessor<JsonCondition>;
     /** Replace the condition. */
     readonly #setValue: (value: JsonCondition) => void;
-    /** The conditions as edited, and the condition they were written as. */
-    readonly #draft: Accessor<
-        { readonly root: ObjectFilterSet; readonly written: string } | undefined
-    >;
+    /** The conditions as edited. */
+    readonly #draft: Accessor<ObjectFilterSet | undefined>;
     /** Replace the conditions as edited. */
-    readonly #setDraft: (draft: {
-        readonly root: ObjectFilterSet;
-        readonly written: string;
-    }) => void;
+    readonly #setDraft: (draft: ObjectFilterSet) => void;
     /** Find the objects a person picks for an object filter, none without a page. */
     readonly #search: ObjectFilterSearch | undefined;
     /** The objects found for each object filter, by name. */
@@ -168,20 +163,18 @@ export class ObjectFilterState {
         });
         this.#value = value;
         this.#setValue = setValue;
-        const [draft, setDraft] = createSignal<
-            { readonly root: ObjectFilterSet; readonly written: string } | undefined
-        >(undefined, { ownedWrite: true });
+        const [draft, setDraft] = createSignal<ObjectFilterSet | undefined>(undefined, {
+            ownedWrite: true,
+        });
         this.#draft = draft;
         this.#setDraft = (next) => setDraft(next);
 
         // keep the edited conditions while they are of the condition, unfinished ones included
         this.root = createMemo(() => {
             const edited = this.#draft();
-            const where = this.#value();
+            const read = this.read(this.#value());
 
-            return edited !== undefined && edited.written === JSON.stringify(where)
-                ? edited.root
-                : this.#read(where);
+            return edited !== undefined && this.#key(edited) === this.#key(read) ? edited : read;
         });
     }
 
@@ -324,7 +317,7 @@ export class ObjectFilterState {
         if (comparison === undefined) {
             throw new TypeError(`filter field '${field}' is invalid: missing operators`);
         }
-        const id = this.next();
+        const id = this.#next();
         const rule = { id, kind: "rule", field, comparison: comparison.name, values } as const;
         this.edit(append(this.root(), set, rule));
 
@@ -338,7 +331,7 @@ export class ObjectFilterState {
         if (filter === undefined) {
             throw new TypeError("filter is invalid: missing a filter searching the objects' text");
         }
-        const id = this.next();
+        const id = this.#next();
         const rule = {
             id,
             kind: "rule",
@@ -353,7 +346,7 @@ export class ObjectFilterState {
 
     /** Add a set of conditions of which any holds, returning its id. */
     addSet(set: number = this.root().id): number {
-        const id = this.next();
+        const id = this.#next();
         this.edit(append(this.root(), set, { id, kind: "set", match: "OR", items: [] }));
 
         return id;
@@ -425,7 +418,7 @@ export class ObjectFilterState {
             throw new TypeError(`filter field '${name}' is invalid: has no '${comparison}'`);
         }
         const rule: ObjectFilterRule = {
-            id: this.next(),
+            id: this.#next(),
             kind: "rule",
             field: name,
             comparison,
@@ -486,7 +479,7 @@ export class ObjectFilterState {
                 ? []
                 : [
                       {
-                          id: this.next(),
+                          id: this.#next(),
                           kind: "rule",
                           field: name,
                           comparison: BETWEEN,
@@ -505,7 +498,7 @@ export class ObjectFilterState {
                   ...root,
                   items: root.items.filter((item) => !ObjectFilterState.#isOn(item, name)),
               }
-            : { id: this.next(), kind: "set", match: "AND", items: [root] };
+            : { id: this.#next(), kind: "set", match: "AND", items: [root] };
     }
 
     /** Whether a field can leave a value out, as a boolean's other value says the same. */
@@ -567,7 +560,7 @@ export class ObjectFilterState {
         const items: readonly ObjectFilterEntry[] = root.match === "AND" ? root.items : [root];
         const present = new Set(items.map((item) => this.#key(item)));
         const added = this.#entries(where).filter((each) => !present.has(this.#key(each)));
-        this.edit({ id: this.next(), kind: "set", match: "AND", items: [...items, ...added] });
+        this.edit({ id: this.#next(), kind: "set", match: "AND", items: [...items, ...added] });
     }
 
     /** Read the filter's condition without another's parts, as a count of the other goes by. */
@@ -624,11 +617,9 @@ export class ObjectFilterState {
     /** Keep the conditions as edited, and give the condition they write. */
     edit(root: ObjectFilterSet): void {
         // give the condition where it changes
-        const where: JsonCondition = this.#write(root) ?? {};
-        const written = JSON.stringify(where);
-        this.#setDraft({ root, written });
-        if (written !== JSON.stringify(this.#value())) {
-            this.#setValue(where);
+        this.#setDraft(root);
+        if (this.#key(root) !== this.#key(this.read(this.#value()))) {
+            this.#setValue(this.#write(root) ?? {});
         }
     }
 
@@ -653,13 +644,13 @@ export class ObjectFilterState {
     }
 
     /** Read a condition as the entries it has. */
-    #read(where: JsonCondition): ObjectFilterSet {
+    read(where: JsonCondition): ObjectFilterSet {
         const entries = this.#entries(where);
         const [first] = entries;
 
         return entries.length === 1 && first?.kind === "set"
             ? first
-            : { id: this.next(), kind: "set", match: "AND", items: entries };
+            : { id: this.#next(), kind: "set", match: "AND", items: entries };
     }
 
     /** Read a condition's entries: its sets, its fields' comparisons, and what else it has. */
@@ -672,7 +663,7 @@ export class ObjectFilterState {
                     .filter(Condition.is)
                     .flatMap((condition) => this.#member(condition));
 
-                return [{ id: this.next(), kind: "set", match: name, items }];
+                return [{ id: this.#next(), kind: "set", match: name, items }];
             }
 
             // read a field's comparison, or its comparisons one by one
@@ -684,7 +675,7 @@ export class ObjectFilterState {
     #member(where: JsonCondition): readonly ObjectFilterEntry[] {
         const items = this.#entries(where);
 
-        return items.length > 1 ? [{ id: this.next(), kind: "set", match: "AND", items }] : items;
+        return items.length > 1 ? [{ id: this.#next(), kind: "set", match: "AND", items }] : items;
     }
 
     /** Read the comparisons of a field. */
@@ -703,7 +694,7 @@ export class ObjectFilterState {
 
         return rules.length > 0 && rules.length === parts.length
             ? rules
-            : [{ id: this.next(), kind: "other", where: { [field]: entry } }];
+            : [{ id: this.#next(), kind: "other", where: { [field]: entry } }];
     }
 
     /** Read a comparison as a rule, undefined where no operator of its field writes it. */
@@ -715,7 +706,7 @@ export class ObjectFilterState {
             const values = comparison.read(entry);
             if (values !== undefined) {
                 return {
-                    id: this.next(),
+                    id: this.#next(),
                     kind: "rule",
                     field,
                     comparison: comparison.name,
@@ -728,7 +719,7 @@ export class ObjectFilterState {
     }
 
     /** Count an entry, giving its id. */
-    next(): number {
+    #next(): number {
         this.#last += 1;
 
         return this.#last;

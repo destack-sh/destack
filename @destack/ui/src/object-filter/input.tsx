@@ -120,7 +120,7 @@ export function ObjectFilterInput(properties: ObjectFilterInputProperties): JSX.
     // take what the person writes as the filter
     const type = (next: string) => {
         setDraft(next);
-        filter.edit(form().read(next).root);
+        filter.edit(filter.read(form().read(next).where));
     };
 
     // write a chosen completion in place of its word, a space after a whole value

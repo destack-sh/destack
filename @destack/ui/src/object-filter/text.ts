@@ -1,33 +1,34 @@
+import { DatabaseError, Filter, type FilterOptions, type JsonCondition } from "@destack/db";
 import type { Localization } from "@destack/locale";
-import { type Choice, Comparison } from "@destack/object";
+import { type Choice, FilterField } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
-import type {
-    ObjectFilterState,
-    ObjectFilterEntry,
-    ObjectFilterRule,
-    ObjectFilterSet,
-} from "./state.ts";
+import type { ObjectFilterState } from "./state.ts";
 
-/** The words of a filter's text: a key and its values, maybe negated, or free text. */
-const WORDS =
-    /(?<negation>-)?(?<key>[A-Za-z][\w.]*):(?<values>(?:"[^"]*"?|[^\s"])*)|"[^"]*"?|\S+/gu;
+/** A term, with the spaces inside quotes and parentheses. */
+const TERMS = /(?:"[^"]*"?|\([^)]*\)?|[^\s"(])+/gu;
 
-/** The comparisons each operator before a value writes, by the names fields give them. */
-const OPERATORS: readonly { readonly operator: string; readonly names: readonly string[] }[] = [
-    { operator: ">=", names: ["least", "since"] },
-    { operator: "<=", names: ["most", "until"] },
-    { operator: ">", names: ["above", "after"] },
-    { operator: "<", names: ["below", "before"] },
-];
+/** A term on a field, such as `-estimate:>3`. */
+const TERM = /^(?<key>-?[A-Za-z][\w.]*:)(?<operator>>=|<=|>|<)?(?<values>.*)$/su;
 
 /** The separator of the two values of a range, such as `estimate:2..5`. */
 const RANGE = "..";
 
-/** The key of a filter on a field without a value, such as `no:assignee`. */
-const EMPTY = "no";
+/** The keys that ask for a value, such as `no:assignee`. */
+const PRESENCE: ReadonlySet<string> = new Set(["no", "has"]);
 
-/** The key of a filter on a field with a value, such as `has:assignee`. */
-const PRESENT = "has";
+/** A term of a filter's text on a field. */
+interface FieldTerm {
+    /** The field's name. */
+    readonly name: string;
+    /** The key with its minus and colon. */
+    readonly key: string;
+    /** The operator before the values, empty for none. */
+    readonly operator: string;
+    /** The separator between the values. */
+    readonly separator: string;
+    /** The values as written. */
+    readonly values: readonly string[];
+}
 
 /** A span of a filter's text and what it reads as. */
 export interface ObjectFilterToken {
@@ -39,12 +40,12 @@ export interface ObjectFilterToken {
     readonly end: number;
 }
 
-/** A filter's text as read: its tokens, and its conditions, with those text does not write. */
+/** The tokens and the condition of a text. */
 export interface ObjectFilterReading {
     /** The tokens, in order. */
     readonly tokens: readonly ObjectFilterToken[];
-    /** The conditions. */
-    readonly root: ObjectFilterSet;
+    /** The condition. */
+    readonly where: JsonCondition;
 }
 
 /** What completes the word at the caret: the span it replaces, and the choices. */
@@ -57,11 +58,11 @@ export interface ObjectFilterCompletion {
     readonly choices: readonly (Choice & { readonly text: string })[];
 }
 
-/** A filter written as text, such as `status:todo,started -priority:low estimate:>3`. */
+/** A filter as text, such as `status:todo -project:"Spring launch"`. */
 export class ObjectFilterText {
     /** The filter it reads and writes. */
     readonly state: ObjectFilterState;
-    /** The language its values are read and written in. */
+    /** The language of the titles. */
     readonly locale: Localization;
 
     /** Create the text form of a filter. */
@@ -70,291 +71,233 @@ export class ObjectFilterText {
         this.locale = locale;
     }
 
-    /** Print the filter's conditions on fields as text, leaving out those text does not write. */
+    /** Write the filter's condition as text. */
     print(): string {
-        return this.state
-            .root()
-            .items.flatMap((item) => (item.kind === "rule" ? [this.#printRule(item)] : []))
-            .filter((word) => word !== undefined)
-            .join(" ");
+        const text = Filter.format(this.state.where(), this.#options());
+
+        return [...text.matchAll(TERMS)].map(([term]) => this.#print(term)).join(" ");
     }
 
-    /** Read text as the filter's conditions, its sets and others left as they are. */
+    /** Read the tokens and the condition of a text. */
     read(text: string): ObjectFilterReading {
-        // read each word as a rule, and the free text as one search
-        const tokens: ObjectFilterToken[] = [];
-        const rules: ObjectFilterRule[] = [];
-        const free: string[] = [];
-        for (const match of text.matchAll(WORDS)) {
-            const start = match.index;
-            const groups = match.groups ?? {};
-            const key = groups["key"];
+        // read each term with the values of its titles
+        const terms = [...text.matchAll(TERMS)].map(({ 0: term, index }) => {
+            const resolved = this.#resolve(term);
 
-            // a key and its values
-            if (key !== undefined) {
-                const read = this.#readWord(
-                    key,
-                    groups["negation"] === "-",
-                    groups["values"] ?? "",
-                );
-                const keyStart = start + (groups["negation"] === "-" ? 1 : 0);
-                const operatorStart = keyStart + key.length + 1;
-                const operator = operatorOf(groups["values"] ?? "");
-                const valueStart = operatorStart + (operator?.operator.length ?? 0);
+            return { term, index, resolved, where: this.#parse(resolved) };
+        });
+        const tokens = terms.flatMap(({ term, index, where }) =>
+            this.#tokens(term, where !== undefined).map((token) => ({
+                ...token,
+                start: token.start + index,
+                end: token.end + index,
+            })),
+        );
 
-                // mark the key, the operator before the value, then the value
-                const isRead = read !== undefined;
-                tokens.push(
-                    { kind: isRead ? "key" : "invalid", start, end: operatorStart },
-                    ...(operator === undefined
-                        ? []
-                        : [
-                              {
-                                  kind: isRead ? ("operator" as const) : ("invalid" as const),
-                                  start: operatorStart,
-                                  end: valueStart,
-                              },
-                          ]),
-                    {
-                        kind: isRead ? "value" : "invalid",
-                        start: valueStart,
-                        end: start + match[0].length,
-                    },
-                );
-                if (read !== undefined) {
-                    rules.push(read);
-                }
-            }
-            // free text
-            else {
-                free.push(unquote(match[0]));
-                tokens.push({ kind: "text", start, end: start + match[0].length });
-            }
-        }
+        // read the text, or only the valid terms
+        const whole = terms.every(({ resolved }) => resolved !== undefined)
+            ? this.#parse(terms.map(({ resolved }) => resolved).join(" "))
+            : undefined;
+        const valid = terms.filter(({ where }) => where !== undefined);
 
-        // search the free text as the type searches its objects
-        const searched = this.#search(free.join(" "));
-        const others = this.state.root().items.filter((item) => item.kind !== "rule");
-        const items: ObjectFilterEntry[] = [
-            ...others,
-            ...rules,
-            ...(searched === undefined ? [] : [searched]),
-        ];
-
-        return { tokens, root: { ...this.state.root(), match: "AND", items } };
+        return {
+            tokens,
+            where: whole ?? this.#parse(valid.map(({ resolved }) => resolved).join(" ")) ?? {},
+        };
     }
 
     /** List what completes the word at the caret: a field's key, or a value of its key. */
     complete(text: string, caret: number): ObjectFilterCompletion {
-        // find the word the caret is in
-        const before = text.slice(0, caret);
-        const start = before.search(/\S*$/u);
-        const end = caret + (/^\S*/u.exec(text.slice(caret))?.[0].length ?? 0);
+        // find the term the caret is in
+        const term = [...text.matchAll(TERMS)].find(
+            ({ 0: word, index }) => index <= caret && caret <= index + word.length,
+        );
+        const start = term?.index ?? caret;
+        const end = start + (term?.[0].length ?? 0);
         const word = text.slice(start, caret);
-        const colon = word.indexOf(":");
+        const field = termOf(word);
 
-        // offer the keys that start like the word, without a colon yet
-        if (colon === -1) {
+        // offer the keys that start like the word
+        if (field === undefined) {
             const negation = word.startsWith("-") ? "-" : "";
             const typed = word.slice(negation.length).toLowerCase();
-            const choices = this.state
-                .filters()
-                .map((filter) => filter.input)
-                .filter(
-                    (input) =>
-                        input.name.toLowerCase().startsWith(typed) ||
-                        input.title(this.locale).toLowerCase().startsWith(typed),
+            const choices = this.#fields()
+                .filter(({ value, title }) =>
+                    [value, title].some((name) => name.toLowerCase().startsWith(typed)),
                 )
-                .map((input) => ({
-                    value: input.name,
-                    title: input.title(this.locale),
-                    text: `${negation}${input.name}:`,
-                }));
+                .map((choice) => ({ ...choice, text: `${negation}${choice.value}:` }));
 
             return { start, end, choices };
         }
 
-        // offer the values of the key that start like the last value typed
-        const prefix = word.slice(0, colon + 1);
-        const name = prefix.replace(/^-/u, "").slice(0, -1);
-        const values = word.slice(colon + 1).split(",");
-        const typed = unquote(values.at(-1) ?? "").toLowerCase();
-        const written = values.slice(0, -1).join(",");
-        const field = name === EMPTY || name === PRESENT ? undefined : name;
-        const choices =
-            field === undefined
-                ? this.state.filters().map((filter) => ({
-                      value: filter.input.name,
-                      title: filter.input.title(this.locale),
-                  }))
-                : this.state.suggestions(field, this.locale);
+        // offer the values that start like the last one
+        const typed = unquote(field.values.at(-1) ?? "").toLowerCase();
+        const offered = PRESENCE.has(field.name)
+            ? this.#fields()
+            : this.state.suggestions(field.name, this.locale);
+        const choices = offered
+            .filter(({ title }) => title.toLowerCase().startsWith(typed))
+            .map((choice) => {
+                const value = this.#print(`${field.name}:${literal(choice.value)}`).slice(
+                    field.name.length + 1,
+                );
+
+                return {
+                    ...choice,
+                    text: write({ ...field, values: [...field.values.slice(0, -1), value] }),
+                };
+            });
+
+        return { start, end, choices };
+    }
+
+    /** List the fields as choices. */
+    #fields(): readonly { readonly value: string; readonly title: string }[] {
+        return this.state
+            .filters()
+            .map(({ input }) => ({ value: input.name, title: input.title(this.locale) }));
+    }
+
+    /** Read how the engine reads the filter's fields. */
+    #options(): FilterOptions {
+        const inputs = this.state.filters().map(({ input }) => input);
 
         return {
-            start,
-            end,
-            choices: choices
-                .filter((choice) => choice.title.toLowerCase().startsWith(typed))
-                .map((choice) => ({
-                    ...choice,
-                    text: `${prefix}${written === "" ? "" : `${written},`}${quote(this.#printValue(field, choice.value))}`,
-                })),
+            ...FilterField.options(inputs),
+            fields: new Set(inputs.map(({ name }) => name)),
+            isSearched: this.state.textFilter() !== undefined,
         };
     }
 
-    /** Print a rule as a word, none for a comparison text does not write. */
-    #printRule(rule: ObjectFilterRule): string | undefined {
-        // read the comparison the rule takes beside the field's first
-        const comparisons = this.state.comparisons(rule.field);
-        const [first] = comparisons;
-        const values = rule.values.map((value) => quote(this.#printValue(rule.field, value)));
-        const operator = OPERATORS.find(({ names }) => names.includes(rule.comparison));
+    /** Read a text as a condition, undefined when invalid. */
+    #parse(text: string | undefined): JsonCondition | undefined {
+        try {
+            return text === undefined ? undefined : Filter.parse(text, this.#options());
+        } catch (error) {
+            if (DatabaseError.is(error, "QUERY_INVALID")) {
+                return undefined;
+            }
+            throw error;
+        }
+    }
 
-        // searched text, as the free words it came from
-        if (rule.comparison === Comparison.search.name) {
-            return rule.values.filter((value) => typeof value === "string").join(" ");
-        }
-        // the first comparison, or its negation
-        else if (rule.comparison === first?.name || rule.comparison === `${first?.name}-not`) {
-            const negation = rule.comparison === first?.name ? "" : "-";
-
-            return `${negation}${rule.field}:${values.join(",")}`;
-        }
-        // an operator before one value
-        else if (operator !== undefined) {
-            return `${rule.field}:${operator.operator}${values.join("")}`;
-        }
-        // a range
-        else if (rule.comparison === "between") {
-            return `${rule.field}:${values.join(RANGE)}`;
-        }
-        // no value, or any value
-        else if (rule.comparison === "is-empty" || rule.comparison === "is-present") {
-            return `${rule.comparison === "is-empty" ? EMPTY : PRESENT}:${rule.field}`;
+    /** Replace the titles in a term by their values. */
+    #resolve(term: string): string | undefined {
+        // keep free text and a field's presence as written
+        const field = termOf(term);
+        if (field === undefined || PRESENCE.has(field.name)) {
+            return term;
         }
 
+        // find each value by its title or itself
+        const kind = this.state.filter(field.name)?.input.type.kind;
+        const choices = this.state.suggestions(field.name, this.locale);
+        const values = field.values.map((written) => {
+            // match a choice by either
+            const typed = unquote(written).toLowerCase();
+            const choice = choices.find(
+                ({ value, title }) =>
+                    title.toLowerCase() === typed ||
+                    unquote(literal(value)).toLowerCase() === typed,
+            );
+            if (choice !== undefined) {
+                return literal(choice.value);
+            }
+
+            // keep another value as written where the field takes any
+            const isRefused =
+                kind === "choice" ||
+                kind === "boolean" ||
+                (kind === "number" && Number.isNaN(Number(typed)));
+
+            return isRefused ? undefined : written;
+        });
+
+        return values.every((value) => value !== undefined)
+            ? write({ ...field, values })
+            : undefined;
+    }
+
+    /** Replace the values in a term by their titles. */
+    #print(term: string): string {
+        // keep the values of other fields
+        const field = termOf(term);
+        const kind = field && this.state.filter(field.name)?.input.type.kind;
+        if (field === undefined || (kind !== "object" && kind !== "person")) {
+            return term;
+        }
+
+        // replace each identifier by its title
+        const choices = this.state.choices(field.name, this.locale);
+        const values = field.values.map((value) => {
+            const choice = choices.find((each) => each.value === unquote(value));
+
+            return choice === undefined ? value : literal(choice.title);
+        });
+
+        return write({ ...field, values });
+    }
+
+    /** Split a term into tokens. */
+    #tokens(term: string, isValid: boolean): readonly ObjectFilterToken[] {
+        // mark free text whole
+        const field = termOf(term);
+        const end = term.length;
+        if (field === undefined) {
+            return [{ kind: "text", start: 0, end }];
+        }
+
+        // mark a known key without a value as valid
+        const isOpen = field.values.join("") === "" && this.state.filter(field.name) !== undefined;
+        const kindOf = (kind: ObjectFilterToken["kind"]) =>
+            isValid || isOpen ? kind : ("invalid" as const);
+        const operatorStart = field.key.length;
+        const valueStart = operatorStart + field.operator.length;
+
+        return [
+            { kind: kindOf("key"), start: 0, end: operatorStart },
+            ...(field.operator === ""
+                ? []
+                : [{ kind: kindOf("operator"), start: operatorStart, end: valueStart }]),
+            { kind: kindOf("value"), start: valueStart, end },
+        ];
+    }
+}
+
+/** Read a term on a field, undefined for free text. */
+function termOf(term: string): FieldTerm | undefined {
+    // read the key
+    const { key, operator = "", values = "" } = TERM.exec(term)?.groups ?? {};
+    if (key === undefined) {
         return undefined;
     }
 
-    /** Print a value of a field: an object by its title, anything else as it is. */
-    #printValue(field: string | undefined, value: JsonValue): string {
-        const kind = field === undefined ? undefined : this.state.filter(field)?.input.type.kind;
-        const choice =
-            field === undefined || (kind !== "object" && kind !== "person")
-                ? undefined
-                : this.state.choices(field, this.locale).find((each) => each.value === value);
+    // split the values
+    const separator = !values.includes('"') && values.includes(RANGE) ? RANGE : ",";
+    const list =
+        separator === RANGE ? values.split(RANGE) : values.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/u);
 
-        return choice?.title ?? (typeof value === "string" ? value : JSON.stringify(value));
-    }
-
-    /** Read a key and its values as a rule, none for a word that reads as no rule. */
-    #readWord(key: string, isNegated: boolean, written: string): ObjectFilterRule | undefined {
-        // read a field without a value, or with any value
-        if (key === EMPTY || key === PRESENT) {
-            const comparison = key === EMPTY ? "is-empty" : "is-present";
-
-            return this.#rule(written, comparison, []);
-        }
-
-        // read the comparison the operator, the range or the negation picks, else the field's first
-        const comparisons = this.state.comparisons(key);
-        const [first] = comparisons;
-        const operator = operatorOf(written);
-        const isRange = written.includes(RANGE);
-        const comparison =
-            operator !== undefined
-                ? comparisons.find((each) => operator.names.includes(each.name))
-                : isRange
-                  ? comparisons.find((each) => each.name === "between")
-                  : isNegated
-                    ? comparisons.find((each) => each.name === `${first?.name}-not`)
-                    : first;
-        if (comparison === undefined) {
-            return undefined;
-        }
-
-        // read its values, refusing one the field does not take, and none without any yet
-        const rest = written.slice(operator?.operator.length ?? 0);
-        const words = rest === "" ? [] : isRange ? rest.split(RANGE) : splitValues(rest);
-        const values = words.map((word) => this.#readValue(key, unquote(word)));
-
-        return values.includes(undefined)
-            ? undefined
-            : this.#rule(
-                  key,
-                  comparison.name,
-                  values.filter((value) => value !== undefined),
-              );
-    }
-
-    /** Read a value of a field: a choice by its value or its title, a number, or the text. */
-    #readValue(field: string, word: string): JsonValue | undefined {
-        // match a choice the field offers, by value or by title
-        const kind = this.state.filter(field)?.input.type.kind;
-        const lowered = word.toLowerCase();
-        const choice = this.state
-            .suggestions(field, this.locale)
-            .find(
-                (each) =>
-                    (typeof each.value === "string" && each.value.toLowerCase() === lowered) ||
-                    each.title.toLowerCase() === lowered,
-            );
-
-        // a choice found, a number, an object by its identifier, else the text
-        if (choice !== undefined) {
-            return choice.value;
-        } else if (kind === "number") {
-            const number = Number(word);
-
-            return word === "" || Number.isNaN(number) ? undefined : number;
-        } else if (kind === "choice" || kind === "boolean") {
-            return undefined;
-        }
-
-        return word === "" ? undefined : word;
-    }
-
-    /** Build a rule whose comparison writes its values, or one without values yet. */
-    #rule(field: string, name: string, values: readonly JsonValue[]): ObjectFilterRule | undefined {
-        // find the comparison by its name
-        const comparison: Comparison | undefined = this.state
-            .comparisons(field)
-            .find((each) => each.name === name);
-
-        // refuse values it does not write, keeping a rule without values yet, as the bar does
-        const isWritten = values.length === 0 || comparison?.write(values) !== undefined;
-        if (comparison === undefined || !isWritten) {
-            return undefined;
-        }
-
-        return { id: this.state.next(), kind: "rule", field, comparison: name, values };
-    }
-
-    /** Build the rule searching free text as the type searches, none without either. */
-    #search(text: string): ObjectFilterRule | undefined {
-        const filter = this.state.textFilter();
-
-        return filter === undefined || text === ""
-            ? undefined
-            : this.#rule(filter.input.name, Comparison.search.name, [text]);
-    }
+    return { name: key.replace(/^-/u, "").slice(0, -1), key, operator, separator, values: list };
 }
 
-/** Find the operator a key's values start with, none for a plain value. */
-function operatorOf(written: string): (typeof OPERATORS)[number] | undefined {
-    return OPERATORS.find((each) => written.startsWith(each.operator));
+/** Write a term on a field. */
+function write({ key, operator, separator, values }: FieldTerm): string {
+    return `${key}${operator}${values.join(separator)}`;
 }
 
-/** Split a key's values at commas outside quotes. */
-function splitValues(written: string): string[] {
-    return [...written.matchAll(/(?:"[^"]*"?|[^,"])+/gu)].map((match) => match[0]);
+/** Read a value without its quotes and escapes. */
+function unquote(value: string): string {
+    return value
+        .replace(/^"/u, "")
+        .replace(/(?<!\\)"$/u, "")
+        .replace(/\\(.)/gu, "$1");
 }
 
-/** Read a word without its quotes. */
-function unquote(word: string): string {
-    return word.replace(/^"/u, "").replace(/"$/u, "");
-}
+/** Write a value as one word, or quoted. */
+function literal(value: JsonValue): string {
+    if (typeof value !== "string") {
+        return JSON.stringify(value);
+    }
 
-/** Write a value as a word, quoted where it has spaces, commas or quotes. */
-function quote(value: string): string {
-    return /[\s,"]/u.test(value) ? `"${value.replaceAll('"', "")}"` : value;
+    return /^[\p{L}][\p{L}\d_-]*$/u.test(value) ? value : `"${value.replace(/["\\*]/gu, "\\$&")}"`;
 }

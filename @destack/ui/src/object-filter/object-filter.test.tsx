@@ -230,6 +230,40 @@ test("show conditions in words", () => {
     ]);
 });
 
+test("keep a condition without a value", () => {
+    // pass the written filter back as an address reads it
+    const [value, setValue] = createSignal<JsonCondition>({ AND: [] });
+    const filter = new ObjectFilterState({
+        filters: FILTERS,
+        get value() {
+            return value();
+        },
+        onValueChange: (where) => setValue({ AND: [where] }),
+    });
+    const shown = () => {
+        flush();
+
+        return rulesOf(filter.root());
+    };
+
+    // add an empty field, then a finished condition
+    filter.add("title");
+    const alone = shown();
+    filter.add("state", ["open"]);
+    const beside = shown();
+
+    // read another filter
+    setValue({ estimate: 2 });
+    expect([alone, beside, shown()]).toEqual([
+        [["title", "contains"]],
+        [
+            ["title", "contains"],
+            ["state", "is", "open"],
+        ],
+        [["estimate", "is", 2]],
+    ]);
+});
+
 test("group conditions", () => {
     stubPopovers();
     const given: JsonCondition[] = [];

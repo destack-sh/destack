@@ -1,16 +1,10 @@
+import { Filter } from "@destack/db";
 import { t } from "@destack/locale";
 import { ActionInput, FilterField } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { useLocationState } from "@destack/view";
+import { createSignal } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ObjectFilter } from "./object-filter.tsx";
-
-/** The list of every task. */
-const TASKS = {
-    object: { packageId: import.meta.destack.package.id, type: "task" },
-    within: {},
-    filter: {},
-};
 
 /** The fields of a task a person filters by. */
 const FILTERS = [
@@ -24,24 +18,23 @@ const FILTERS = [
     ),
 ];
 
-/** Type into a filter of the page's entry, then between its letters. */
+/** Type into a filter, then between its letters. */
 export const objectFilterTyping = defineScenario({
     of: ObjectFilter,
     interaction: viewInteraction,
     name: "typing",
     layout: "padded",
     render: () => {
-        const entry = useLocationState();
-        const filter = () => entry.state().list?.filter ?? {};
+        const [text, setText] = createSignal("");
 
         return (
             <>
                 <ObjectFilter
                     filters={FILTERS}
-                    value={filter()}
-                    onValueChange={(next) => entry.change({ list: { ...TASKS, filter: next } })}
+                    value={Filter.parse(text())}
+                    onValueChange={(next) => void setText(Filter.format(next))}
                 />
-                <output>{JSON.stringify(filter())}</output>
+                <output>{text()}</output>
             </>
         );
     },
@@ -59,7 +52,7 @@ export const objectFilterTyping = defineScenario({
             then: [
                 { focused: {}, is: "Title" },
                 { value: { role: "textbox", name: "Title" }, is: "plann" },
-                { texts: { css: "output" }, is: ['{"title":{"ilike":"%plann%"}}'] },
+                { texts: { css: "output" }, is: ["title:plann"] },
             ],
         },
     ],

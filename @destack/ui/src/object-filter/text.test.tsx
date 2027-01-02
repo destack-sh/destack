@@ -46,7 +46,7 @@ function written(text: string): { readonly where: JsonCondition; readonly printe
         },
     });
     const form = new ObjectFilterText(filter, ENGLISH);
-    filter.edit(form.read(text).root);
+    filter.edit(filter.read(form.read(text).where));
     flush();
 
     return { where, printed: form.print() };
