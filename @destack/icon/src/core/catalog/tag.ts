@@ -7097,7 +7097,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "window-plan": [],
     "stairs-plan": ["steps"],
     "stairs-spiral": ["plan", "steps"],
-    "elevation-marker": ["drawing"],
     "level-marker": ["drawing", "height"],
     "grid-bubble": ["axis", "drawing"],
     scaffold: ["construction"],
