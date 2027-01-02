@@ -2273,6 +2273,7 @@ export const UNFILLED = [
     "vr",
     "vs",
     "waffle-chart",
+    "waitlist",
     "warehouse-waves",
     "warp",
     "warp-marker",
