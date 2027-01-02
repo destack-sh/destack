@@ -472,8 +472,14 @@ export class ShellState {
         // count the places the person went to, past the first one that loads
         const place = createMemo<{ readonly path: string | undefined; readonly moves: number }>(
             (last) => {
+                // stay with the last count at the same place
                 const path = properties.place;
-                const isMove = last?.path !== undefined && last.path !== path;
+                if (last !== undefined && last.path === path) {
+                    return last;
+                }
+
+                // count a move from a place alone
+                const isMove = last?.path !== undefined;
 
                 return { path, moves: (last?.moves ?? 0) + (isMove ? 1 : 0) };
             },
