@@ -1104,14 +1104,7 @@ export class CompilerWorker implements AsyncDisposable {
             );
         }
 
-        // require each engine package at the version built with or later
-        const required = [...engined, ...declared, ...fixtures].map(([name, spec]) => {
-            const isEngined = range !== undefined && engine.packages.has(name);
-
-            return [name, isEngined ? Version.narrow(spec, engine.version(name)) : spec] as const;
-        });
-
-        return Object.fromEntries(required);
+        return Object.fromEntries([...engined, ...declared, ...fixtures]);
     }
 
     /** Compile a module output with the extensions' plugins and write its files. */

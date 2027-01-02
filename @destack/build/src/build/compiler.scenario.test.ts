@@ -1145,9 +1145,9 @@ test("require the engine that builds a package", async () => {
     };
     const { build: built } = await builder.build(options);
 
-    // require each package at the version built with or later
+    // require its package as written, which a release narrows to the engine's versions
     const { destack, requires } = built.manifest;
-    expect(requires).toEqual({ "@destack/schema": ">=2026.12.5" });
+    expect(requires).toEqual({ "@destack/schema": ">=2026.9.0" });
 
     // refuse a range without the building engine
     const older = contents["package.json"]?.replace(">=2026.9.0", "<2026.9.0") ?? "";
