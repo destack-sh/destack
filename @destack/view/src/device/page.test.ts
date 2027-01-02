@@ -293,11 +293,12 @@ test("ask a failing server from one follower at once", async () => {
     server.set = describe(ADA, "b");
     let isDown = true;
     let asked = 0;
-    const busy = async () => new Response("busy", { status: 503 });
     const count = (request: Request) => {
         asked += new URL(request.url).pathname === OriginPath.page ? 1 : 0;
 
-        return isDown ? busy() : server.answer(request);
+        return isDown
+            ? Promise.resolve(new Response("busy", { status: 503 }))
+            : server.answer(request);
     };
     const following = Array.from({ length: 5 }, () =>
         openOver(() => true, count).renew(next, signal),
