@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { clamp, text } from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
@@ -28,6 +28,9 @@ import { IconTile, type IconTileProperties } from "../icon/index.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { itemMarker } from "./marker.stylex.ts";
 import { surface } from "@destack/theme/surface";
+
+/** The most lines of a description. */
+const DESCRIPTION_LINES = 2;
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -216,10 +219,6 @@ const styles = style.create({
         fontWeight: weight.medium,
     },
     description: {
-        display: "-webkit-box",
-        overflow: "hidden",
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: 2,
         color: color.mutedForeground,
         textWrap: "balance",
     },
@@ -592,6 +591,7 @@ export function ItemDescription(
     const group = useContext(ItemGroupContext);
 
     return renderElement("p", "item-description", properties, () => [
+        clamp(DESCRIPTION_LINES),
         styles.description,
         group?.() === "inset" && styles.insetDescription,
     ]);

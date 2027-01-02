@@ -8,7 +8,7 @@ import type { ObjectReference } from "@destack/sync";
 import { media } from "@destack/style/media.stylex";
 import { surface } from "@destack/theme/surface";
 import { swatches } from "@destack/theme/swatch";
-import { text } from "@destack/theme/text";
+import { clamp, text } from "@destack/theme/text";
 import {
     color,
     icon,
@@ -248,13 +248,9 @@ const styles = style.create({
         fontVariantNumeric: "tabular-nums",
     },
     description: {
-        display: "-webkit-box",
-        overflow: "hidden",
         margin: 0,
         marginBlockStart: space[3],
         color: color.mutedForeground,
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: DESCRIPTION_LINES,
     },
     // set the facts beside each other, under a line
     facts: {
@@ -704,7 +700,11 @@ export function ObjectCardDescription(): JSX.Element {
 
     return (
         <Show when={card.appearance().description}>
-            {(description) => <p {...style.attrs(text.sm, styles.description)}>{description()}</p>}
+            {(description) => (
+                <p {...style.attrs(text.sm, clamp(DESCRIPTION_LINES), styles.description)}>
+                    {description()}
+                </p>
+            )}
         </Show>
     );
 }

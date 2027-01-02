@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import * as style from "@destack/style";
 import { Hue, type SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
-import { text, truncate } from "@destack/theme/text";
+import { clamp, text, truncate } from "@destack/theme/text";
 import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     CoverCaptureContext,
@@ -157,15 +157,11 @@ const styles = style.create({
         minInlineSize: 0,
     },
     text: {
-        display: "-webkit-box",
-        overflow: "hidden",
         margin: 0,
         color: color.mutedForeground,
         whiteSpace: "pre-line",
         overflowWrap: "anywhere",
         textWrap: "pretty",
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: TEXT_LINES,
     },
     quiet: {
         color: color.mutedForeground,
@@ -445,7 +441,9 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                             <span data-slot="object-cover-body" {...style.attrs(styles.body)}>
                                 <Show when={words()}>
                                     {(shown) => (
-                                        <span {...style.attrs(styles.text)}>{shown()}</span>
+                                        <span {...style.attrs(clamp(TEXT_LINES), styles.text)}>
+                                            {shown()}
+                                        </span>
                                     )}
                                 </Show>
                                 <AsyncBoundary fallback={fields()} failure={fields}>
@@ -594,7 +592,7 @@ function ObjectCoverContent(properties: {
                     </Show>
                 }
             >
-                {(shown) => <span {...style.attrs(styles.text)}>{shown()}</span>}
+                {(shown) => <span {...style.attrs(clamp(TEXT_LINES), styles.text)}>{shown()}</span>}
             </Show>
             <Show when={date()}>
                 {(name) => (

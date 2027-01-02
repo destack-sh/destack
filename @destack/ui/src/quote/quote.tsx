@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { clamp, text } from "@destack/theme/text";
 import { radius, size, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -35,12 +35,7 @@ const styles = style.create({
     content: {
         flexGrow: 1,
         minWidth: 0,
-        display: "-webkit-box",
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: LINES,
-        overflow: "hidden",
         overflowWrap: "anywhere",
-        textAlign: "start",
     },
     dismiss: {
         marginInlineEnd: `calc(-1 * ${space[2]})`,
@@ -75,7 +70,7 @@ export function QuoteIcon(properties: QuoteElementProperties<HTMLSpanElement>): 
 
 /** Render the words of a quote, cut after some lines. */
 export function QuoteContent(properties: QuoteElementProperties): JSX.Element {
-    return renderElement("div", "quote-content", properties, styles.content);
+    return renderElement("div", "quote-content", properties, [clamp(LINES), styles.content]);
 }
 
 /** Render the button that takes a quote back. */
