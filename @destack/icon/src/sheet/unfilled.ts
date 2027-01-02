@@ -1858,6 +1858,7 @@ export const UNFILLED = [
     "space-filling-curve",
     "spacing-horizontal",
     "spacing-vertical",
+    "sparkler",
     "sparkline",
     "special-character",
     "specificity",
