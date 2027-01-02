@@ -1365,6 +1365,7 @@ export const UNFILLED = [
     "motion-reduce",
     "motion-tracking",
     "mouse-pointer-square-dashed",
+    "moustache",
     "mouth-harp",
     "move",
     "move-3-d",
