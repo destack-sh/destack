@@ -1409,6 +1409,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             default: this.initial === undefined ? undefined : JsonValue.of(this.initial.value),
             isHidden: this.isHidden,
             isNullable: !this.required,
+            none: this.none,
         });
     }
 
