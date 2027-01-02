@@ -256,6 +256,26 @@ export class Tally implements Result {
         return new Tally(node, group, { sequence, rows: 0, sums: {}, extremes: {}, counts });
     }
 
+    /** Copy the tally for a node with the same aggregate. */
+    clone(node: Node): Tally {
+        // copy the measures
+        const copy = new Tally(node, this.group, {
+            sequence: this.sequence,
+            rows: this.#count,
+            sums: Object.fromEntries(this.#sums),
+            extremes: Object.fromEntries(this.#extremes),
+            counts: this.#counts,
+        });
+
+        // copy the ends and values
+        for (const [name, end] of this.#ends) {
+            copy.#ends.set(name, end);
+        }
+        copy.#values = this.#values;
+
+        return copy;
+    }
+
     /** Tally some rows of one group at once, as reads without a log measure them. */
     static of(node: Node, rows: readonly Row[]): Tally {
         const tally = Tally.empty(node, {}, 0);

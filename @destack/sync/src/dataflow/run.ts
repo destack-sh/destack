@@ -14,6 +14,7 @@ import {
     type LogPosition,
     type Change,
 } from "@destack/db";
+import { canonicalize } from "@destack/schema";
 import type { DatabaseConnection, Snapshot, WindowRead, RelationView } from "@destack/db/database";
 import type { Node } from "../query/node.ts";
 import { Visibility } from "../query/visibility.ts";
@@ -59,6 +60,12 @@ export class Run {
     readonly #deciding: Map<string | undefined, WeakMap<Row, Promise<void>>>;
     /** Each row's decided visibility, by the permission it is decided under. */
     readonly #visible: Map<string | undefined, WeakMap<Row, boolean>>;
+    /** The conditions of the rows the audience may show, by table and scope. */
+    readonly #candidates: Map<string, Promise<"all" | SQL>>;
+    /** The conditions of the related rows the audience shows, by table and condition. */
+    readonly #readable: Map<string, Promise<SQL>>;
+    /** The tallies of each aggregate, by selection. */
+    readonly #tallies: Map<string, Promise<ReadonlyMap<string, Tally>>>;
     /** The rows of each table whose visibility changed since the position, at its latest head. */
     readonly #deltas: Map<Table, Delta>;
     /** The rows each relation-reading filter resolved in this run. */
@@ -89,7 +96,14 @@ export class Run {
         this.presences = new Map<string, Presence>();
         this.decided = 0;
 
-        // share the deltas and the decisions of a run at the same position
+        // share the reads of a run at the same position
+        this.#candidates =
+            base === undefined ? new Map<string, Promise<"all" | SQL>>() : base.#candidates;
+        this.#readable = base === undefined ? new Map<string, Promise<SQL>>() : base.#readable;
+        this.#tallies =
+            base === undefined
+                ? new Map<string, Promise<ReadonlyMap<string, Tally>>>()
+                : base.#tallies;
         this.#deltas = base === undefined ? new Map<Table, Delta>() : base.#deltas;
         this.#deciding =
             base === undefined
@@ -184,6 +198,30 @@ export class Run {
                 }),
             ),
         );
+    }
+
+    /** Match the rows the audience may show, cached for the run. */
+    candidates(...read: Parameters<Audience["candidates"]>): Promise<"all" | SQL> {
+        return Run.#once(this.#candidates, read, () => this.#audience.candidates(...read));
+    }
+
+    /** Match the related rows the audience shows, cached for the run. */
+    readable(...read: Parameters<Audience["readable"]>): Promise<SQL> {
+        return Run.#once(this.#readable, read, () => this.#audience.readable(...read));
+    }
+
+    /** Read a condition on first use. */
+    static #once<Value>(
+        known: Map<string, Value>,
+        [table, ...rest]: readonly [Table, ...unknown[]],
+        read: () => Value,
+    ): Value {
+        // read the condition once per name
+        const name = canonicalize([table[TABLE].sqlName, ...rest.map((each) => each ?? null)]);
+        const value = known.get(name) ?? read();
+        known.set(name, value);
+
+        return value;
     }
 
     /** Read a decided row's visibility under a permission. */
@@ -389,6 +427,28 @@ export class Run {
         return Tally.measure(this.database, node, selected, reading, visibility);
     }
 
+    /** Measure an aggregate once per selection, and copy the tallies. */
+    async tallied(
+        node: Node,
+        within: Condition,
+        reading: TallyReading,
+        only: Readonly<Record<string, Scalar>> | undefined,
+        measure: () => Promise<Map<string, Tally>>,
+    ): Promise<Map<string, Tally>> {
+        // measure each step by itself
+        if (this.changes.length > 0) {
+            return await measure();
+        }
+
+        // measure the selection once
+        const measured = [node.selection, node.aggregate ?? null, within, reading, only ?? null];
+        const name = canonicalize(measured);
+        const tallies = this.#tallies.get(name) ?? measure();
+        this.#tallies.set(name, tallies);
+
+        return new Map([...(await tallies)].map(([group, tally]) => [group, tally.clone(node)]));
+    }
+
     /** Add the delta's rows and the other candidates to their tallies, if any, deciding each. */
     async add(
         tallies: Map<string, Tally>,
@@ -568,13 +628,13 @@ export class Run {
         const { table, permission, scopes } = node;
         const candidates = this.#isPast
             ? "all"
-            : await this.#audience.candidates(table, "some", permission, scopes);
+            : await this.candidates(table, "some", permission, scopes);
 
         // read their related rows exactly as the audience shows them, each candidate decided
         const namespace =
             relations === undefined
                 ? node.rowNamespace()
-                : node.namespace(await Visibility.of(node, this.#audience));
+                : node.namespace(await Visibility.of(node, this));
 
         return {
             orderBy: node.orderBy,
@@ -675,10 +735,10 @@ export class Run {
     }> {
         // select the related rows exactly as the audience shows them
         const { table, permission, scopes } = node;
-        const candidates = await this.#audience.candidates(table, "some", permission, scopes);
+        const candidates = await this.candidates(table, "some", permission, scopes);
         const some = candidates === "all" ? sql`true` : candidates;
-        const all = await this.#audience.candidates(table, "all", permission, scopes);
-        const visibility = await Visibility.of(node, this.#audience);
+        const all = await this.candidates(table, "all", permission, scopes);
+        const visibility = await Visibility.of(node, this);
         const selection = Predicate.render(
             node.resolve({ AND: [node.condition(), within] }),
             node.bind(visibility),

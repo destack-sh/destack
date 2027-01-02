@@ -403,6 +403,18 @@ export class Aggregation extends Pipeline {
         reading: TallyReading,
         only?: Readonly<Record<string, Scalar>>,
     ): Promise<Map<string, Tally>> {
+        return run.tallied(this.node, within, reading, only, () =>
+            this.#tallyAt(within, run, reading, only),
+        );
+    }
+
+    /** Measure the groups a condition selects. */
+    async #tallyAt(
+        within: Condition,
+        run: Run,
+        reading: TallyReading,
+        only?: Readonly<Record<string, Scalar>>,
+    ): Promise<Map<string, Tally>> {
         // take the known head, else the run's position
         const node = this.node;
         const audience = this.context.audience;

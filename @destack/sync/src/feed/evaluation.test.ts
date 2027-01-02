@@ -733,3 +733,52 @@ test("yield between queries", async () => {
 
     expect(spy).toHaveBeenCalledTimes(4);
 });
+
+test("measure a group once", async () => {
+    // store a project with two tasks
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [project, task]);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Inbox" });
+        await transaction.insert(task).values(
+            ["First", "Second"].map((title, rank) => ({
+                id: `t${rank}`,
+                scope: "inbox",
+                projectId: "p1",
+                title,
+                state: "open" as const,
+                rank,
+                isSecret: false,
+            })),
+        );
+    });
+
+    // count the project's tasks in three queries
+    const audience = new RecordingAudience(new Map(), new Map(), { isInMemory: true });
+    const readable = vi.spyOn(audience, "readable");
+    const base = {
+        table: project,
+        scopes: ["inbox"],
+        relations,
+        extras: { tasks: Expression.rollup("count", "tasks") },
+    };
+    const evaluation = new Evaluation(
+        feed,
+        {
+            first: { ...base, orderBy: { id: "asc" } },
+            second: { ...base, orderBy: { name: "asc" } },
+            third: { ...base, where: { name: "Inbox" } },
+        },
+        audience,
+    );
+    const patch = await evaluation.collect(await database.log.position());
+
+    // decide the tasks once
+    const tasks = audience.decisions.filter((titles) => titles.includes("First"));
+    expect({
+        tasks,
+        readable: readable.mock.calls.length,
+        rows: [...patch.rows.values()].map(({ row }) => row["name"]),
+    }).toEqual({ tasks: [[undefined, "First", "Second"]], readable: 1, rows: ["Inbox"] });
+});
