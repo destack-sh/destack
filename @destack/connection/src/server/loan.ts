@@ -6,6 +6,7 @@ import { present, schema } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
 import { connection } from "../object/connection.ts";
 import { loan } from "../object/loan.ts";
+import { receiver } from "../object/receiver.ts";
 import { type ConnectionCredential, Runner } from "./token.ts";
 
 /** The time between two checks of a loan, a day, as each lease checks it too. */
@@ -87,6 +88,56 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                     return { ...(await tokens.lease(context, row)), resource };
                 },
                 handle: async (context) => context.prepared,
+            },
+            watch: {
+                prepare: async (context) => {
+                    // watch the account of its connection
+                    const id = connection.identifier(context.target.parent.id);
+                    const row = await context.read(connection.table).findFirst({ where: { id } });
+
+                    return {
+                        target: await tokens.watch(
+                            context,
+                            present(row, "the connection of a loan"),
+                        ),
+                    };
+                },
+                handle: async (context) => {
+                    // find where the reports go now
+                    const { scope, target } = context;
+                    const { receiver: url, token } = context.input;
+                    const self = tokens.self(context.now);
+                    const known = await context
+                        .read(receiver.table)
+                        .findFirst({ where: { parent: { id: target.id } } });
+
+                    // store the address that the reports go to
+                    if (context.prepared.target !== null) {
+                        const parent = loan.reference(scope, target.id);
+                        await context.mutate(self, [
+                            known === undefined
+                                ? receiver.call("create", {
+                                      ...receiver.in(scope),
+                                      parent,
+                                      url,
+                                      token,
+                                  })
+                                : receiver.call("update", {
+                                      ...receiver.target(known),
+                                      url,
+                                      token,
+                                  }),
+                        ]);
+                    }
+                    // forget the last one without reports
+                    else if (known !== undefined) {
+                        await context.mutate(self, [
+                            receiver.call("delete", receiver.target(known)),
+                        ]);
+                    }
+
+                    return context.prepared;
+                },
             },
         },
         controllers: [

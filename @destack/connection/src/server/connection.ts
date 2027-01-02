@@ -19,6 +19,8 @@ import {
     AUTHORIZED_CONDITION,
     REFRESH_CONTROLLER,
 } from "../object/connection.ts";
+import { loan } from "../object/loan.ts";
+import { receiver } from "../object/receiver.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
     PERSON_KINDS,
@@ -119,6 +121,37 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                         ),
                     }),
                 handle: (context) => authorization.authorize(context),
+            },
+            report: {
+                authorize: (context) =>
+                    tokens.requireReporter(
+                        context,
+                        context.caller,
+                        context.input.connection,
+                        context.scope,
+                    ),
+                handle: async (context) => {
+                    // find the receivers of its loans
+                    const loans = await context
+                        .read(loan.table)
+                        .findMany({ where: { parent: { id: context.input.connection } } });
+                    const receivers = await context
+                        .read(receiver.table)
+                        .findMany({ where: { parent: { id: { in: loans.map(({ id }) => id) } } } });
+
+                    // mark each one
+                    await context.mutate(
+                        tokens.self(context.now),
+                        receivers.map((row) =>
+                            receiver.call("update", {
+                                ...receiver.target(row),
+                                reportedAt: context.now,
+                            }),
+                        ),
+                    );
+
+                    return { isWatched: receivers.length > 0 };
+                },
             },
             complete: {
                 prepare: (context) => authorization.exchange(context),

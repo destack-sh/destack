@@ -13,6 +13,16 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Las apps conservan lo que ya cargaron, pero no pueden usar más la cuenta."
         },
+        "1aun9c37q84nx": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{watch}}",
+                "* {{watches}}"
+            ],
+            "locations": ["src/object/watch.ts"],
+            "translation": ".input {$count :number} .match $count one {{seguimiento}} * {{seguimientos}}"
+        },
         "1auuzdivrv52": {
             "source": "{$objects} disconnected",
             "locations": ["src/object/connection.ts"],
@@ -53,6 +63,16 @@
                 "one {{préstamo}}",
                 "* {{préstamos}}"
             ]
+        },
+        "1wqyc6djnva94": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{receiver}}",
+                "* {{receivers}}"
+            ],
+            "locations": ["src/object/receiver.ts"],
+            "translation": ".input {$count :number} .match $count one {{receptor}} * {{receptores}}"
         },
         "1wtnya373tzqh": {
             "source": "Waiting for the sign-in.",

@@ -1,11 +1,20 @@
 import type { Table } from "@destack/db";
-import { integration, authorizationRequest, connection, loan } from "../object/index.ts";
+import {
+    integration,
+    authorizationRequest,
+    connection,
+    loan,
+    receiver,
+    watch,
+} from "../object/index.ts";
 
-/** The connection kind's tables: its connections, pending authorizations and loans. */
+/** The tables of connections, and of what belongs to them. */
 export const connectionTables: readonly Table[] = [
     ...connection.tables,
     ...authorizationRequest.tables,
     ...loan.tables,
+    ...receiver.tables,
+    ...watch.tables,
 ];
 
 /** The integration tables, stored at their primary and replicated by the spaces below. */

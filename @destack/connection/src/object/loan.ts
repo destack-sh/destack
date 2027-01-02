@@ -6,6 +6,12 @@ import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { connection, ConnectionLease } from "./connection.ts";
 
+/** What a watch gives the provider, null where the provider reports to each address itself. */
+const LoanWatch = schema.object({
+    /** The receiver at the provider, such as a topic. */
+    target: schema.string().min(1).nullable(),
+});
+
 /** What a connection lends to one installation, for one person and one object. */
 export const loan = defineObject(
     {
@@ -72,7 +78,7 @@ export const loan = defineObject(
             fields: ["borrower", "installation", "object", "scopes", "resource"],
             isPredicted: false,
         }),
-        /** Record that its person was found in the borrower's space, as the connection package. */
+        /** Record a check of its person, as the connection package. */
         update: method.update({
             permission: "control",
             visibility: "package",
@@ -86,6 +92,19 @@ export const loan = defineObject(
             output: schema.sensitive(ConnectionLease),
             prepared: schema.sensitive(ConnectionLease),
             isAudited: true,
+        }),
+        /** Report changes of the account to the borrower, renewed each week. */
+        watch: method.mutation({
+            permission: "lease",
+            input: schema.object({
+                /** The address that takes the reports. */
+                receiver: schema.url({ protocol: /^https$/u }),
+                /** The secret that each report has. */
+                token: schema.sensitive(schema.string().min(1)),
+            }),
+            output: LoanWatch,
+            prepared: LoanWatch,
+            isPredicted: false,
         }),
         /** End the loan. */
         delete: method.delete({ permission: "end" }),
