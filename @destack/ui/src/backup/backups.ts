@@ -1,7 +1,15 @@
 import { backup } from "@destack/installation/object";
 import type { FindResult } from "@destack/object";
 import { TimeZone } from "@destack/schema";
-import { type Accessor, createMemo, useClient, useLocale, useNow, useQuery } from "@destack/view";
+import {
+    type Accessor,
+    createMemo,
+    useClient,
+    useEnvironment,
+    useLocale,
+    useNow,
+    useQuery,
+} from "@destack/view";
 
 /** The steps of a restore that does not fail, in order. */
 export const RESTORE_STEPS: readonly string[] = ["copy", "write", "record"];
@@ -11,20 +19,20 @@ export type BackupItem = FindResult<typeof backup>;
 
 /** Write a moment by its time, with its day where that is another than today. */
 export function useDayTime(): (moment: number) => string {
-    // compare the day with today, once the clock is read
+    // read today's date
     const locale = useLocale();
-    const now = useNow({ minutes: 1 });
+    const { clock } = useEnvironment();
+    const now = useNow("day");
+    const today = createMemo(() => TimeZone.date(locale().timeZone, now() ?? clock.now()));
 
     return (moment) => {
-        // read both days in the person's time zone
-        const { timeZone } = locale();
-        const date = TimeZone.date(timeZone, moment);
-        const today = TimeZone.date(timeZone, now() ?? 0);
+        // compare the day with today
+        const date = TimeZone.date(locale().timeZone, moment);
         const time = locale().date(moment, { timeStyle: "short" });
 
-        return date === today
+        return date === today()
             ? time
-            : `${locale().nearDay(date, today, { dateStyle: "medium" })}, ${time}`;
+            : `${locale().nearDay(date, today(), { dateStyle: "medium" })}, ${time}`;
     };
 }
 
@@ -42,9 +50,4 @@ export function copyOf<Copy extends Pick<BackupItem, "undoes">>(
     restored: { readonly id: string } | undefined,
 ): Copy | undefined {
     return rows.find(({ undoes }) => undoes !== null && undoes.id === restored?.id);
-}
-
-/** Report whether the history lists a backup: a complete one that is no copy of a restore. */
-export function isListed({ reason, copiedAt }: BackupItem): boolean {
-    return reason !== "restore" && copiedAt !== null;
 }

@@ -1,5 +1,4 @@
 export { type BackupItem, useRestoring } from "./backups.ts";
-export { BackupCards } from "./cards.tsx";
 export { BackupDownload, BackupMenu } from "./export.tsx";
 export { BackupHistory, BackupHistoryDays, BackupHistoryList } from "./history.tsx";
 export { BackupImport, useImport, useImportToast } from "./import.tsx";

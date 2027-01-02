@@ -9,7 +9,7 @@ import {
     TIME_SPANS,
     ValueType,
 } from "@destack/object";
-import { isSameList, type JsonValue, type PlainDate } from "@destack/schema";
+import { isSameList, type JsonValue, PlainDate, type PlainTime, TimeZone } from "@destack/schema";
 import { bar } from "../shell/bands.stylex.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -63,7 +63,6 @@ import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/
 import { Hint } from "../tooltip/index.ts";
 import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
-import { wholeDays } from "./days.tsx";
 import {
     ObjectFilterContext,
     ObjectFilterState,
@@ -81,6 +80,9 @@ import {
 } from "@destack/view/declare";
 import { surface } from "@destack/theme/surface";
 import { inset } from "../position/inset.stylex.ts";
+
+/** The time of midnight. */
+const MIDNIGHT: PlainTime = "00:00";
 
 /** How many chosen values a filter lists before it counts them. */
 const LISTED = 2;
@@ -1317,6 +1319,26 @@ function wordsOf(
     return words.length > LISTED
         ? locale.render(t`${locale.number(words.length)} chosen`)
         : locale.list(words, { type: "disjunction" });
+}
+
+/** Read the first and the last day of a range of whole days. */
+function wholeDays(
+    [start, end]: readonly JsonValue[],
+    timeZone: string,
+): readonly PlainDate[] | undefined {
+    if (typeof start !== "number" || typeof end !== "number") {
+        return undefined;
+    }
+
+    // compare the times with the edges of the days
+    const first = TimeZone.date(timeZone, start);
+    const last = TimeZone.date(timeZone, end);
+    const next = PlainDate.add(last, { days: 1 });
+    const isWhole =
+        start === TimeZone.instant(timeZone, first, MIDNIGHT) &&
+        end === TimeZone.instant(timeZone, next, MIDNIGHT) - 1;
+
+    return isWhole ? [...new Set([first, last])] : undefined;
 }
 
 /** Read the whole days a condition selects, absent for one that compares other times. */
