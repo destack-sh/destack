@@ -2248,6 +2248,12 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "Arrêt {$p0}"
         },
+        "1qw8zxodujo4l": {
+            "source": "Readers",
+            "context": "title",
+            "locations": ["src/subject-status/subject-status.browser.scenario.tsx"],
+            "translation": "Lecteurs"
+        },
         "1qy9tuhiqcl3v": {
             "source": "Installed",
             "context": "title",
@@ -3005,6 +3011,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "dimensionnement"
         },
+        "20ts9iu8ktsca": {
+            "source": "Cookbook",
+            "context": "title",
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": "Livre de cuisine"
+        },
         "210bk4hmrhv7u": {
             "source": "Refuses changes where the timing cannot change now.",
             "locations": ["src/timing-field/timing-field.tsx"],
@@ -3048,6 +3060,21 @@
             "source": "Shows the number, which a person cannot change.",
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Affiche le nombre, qu'on ne peut pas modifier."
+        },
+        "21if2jr9j69gi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recipe}}",
+                "* {{recipes}}"
+            ],
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recette}}",
+                "* {{recettes}}"
+            ]
         },
         "21uav5ijfppwu": {
             "source": "Shared",
@@ -4578,6 +4605,7 @@
                 "src/backup/backup.browser.scenario.tsx",
                 "src/canvas/comment.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
+                "src/frame/peek.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/files.browser.scenario.tsx",
@@ -4602,7 +4630,8 @@
                 "src/object-verification/object-verification.scenario.tsx",
                 "src/panel/end.browser.scenario.tsx",
                 "src/revision/revision.browser.scenario.tsx",
-                "src/screen/listing/widget.ts"
+                "src/screen/listing/widget.ts",
+                "src/subject-status/subject-status.browser.scenario.tsx"
             ],
             "translation": "titre"
         },
@@ -7722,6 +7751,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Les onglets se rétrécissent pour tenir dans leur liste, leurs libellés tronqués."
         },
+        "3jjvof56swf75": {
+            "source": "All recipes",
+            "context": "title",
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": "Toutes les recettes"
+        },
         "3jn1bkps0v1ry": {
             "source": "Move later",
             "context": "action",
@@ -9523,6 +9558,16 @@
             "locations": ["src/button/button.tsx"],
             "translation": "Une action qui supprime ou ne peut pas être annulée."
         },
+        "chh462g3nh8w": {
+            "source": [".input {$count :number}", ".match $count", "one {{plan}}", "* {{plans}}"],
+            "locations": ["src/subject-status/subject-status.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{plan}}",
+                "* {{plans}}"
+            ]
+        },
         "cljghi6oq0rj": {
             "source": "Align left",
             "context": "action",
@@ -9885,6 +9930,12 @@
             "source": "Puts the space between the elements nested inside the stacked ones too.",
             "locations": ["src/stack/stack.tsx"],
             "translation": "Met l'espace aussi entre les éléments imbriqués dans ceux empilés."
+        },
+        "glaxrjzjlha1": {
+            "source": "Active",
+            "context": "label",
+            "locations": ["src/subject-status/subject-status.tsx"],
+            "translation": "Actif"
         },
         "gp0pgd94tfwz": {
             "source": "On the canvas",
