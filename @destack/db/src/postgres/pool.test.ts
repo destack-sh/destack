@@ -44,11 +44,11 @@ onPostgresql("open no connection once ended", async () => {
         (error: unknown) => errorCode(error),
     );
     const listened = await refusal(
-        pool.listen(
-            "ended",
-            () => undefined,
-            () => undefined,
-        ),
+        pool.listen("ended", {
+            receive: () => undefined,
+            lose: () => undefined,
+            tokens: new Map(),
+        }),
     );
     using[Symbol.dispose]();
 
@@ -99,23 +99,6 @@ onPostgresql("refuse a reservation past its wait", async () => {
         during: ["operation"],
         after: [],
     });
-});
-
-onPostgresql("notify a channel after a long transaction", async () => {
-    // listen, and reserve the one connection past the wait of a reservation
-    const pool = openPool();
-    const environment = environmentOn(new SimulatedClock(START));
-    const received = Promise.withResolvers<string>();
-    const channel = `channel_${Uuid.v4(testHost().random)}`;
-    await pool.listen(channel, received.resolve, () => undefined);
-    const reserved = await pool.reserve(environment);
-    const notifying = pool.notify(environment, channel, "hello");
-    environment.clock.advance(1_000);
-
-    // expect the message once the connection is free
-    pool.release(reserved);
-    await notifying;
-    expect(await received.promise).toEqual("hello");
 });
 
 onPostgresql(

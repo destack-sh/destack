@@ -12,13 +12,13 @@ export interface Channel<Message> {
     readonly close: () => Promise<void>;
 }
 
-/** A party listening on a channel: what it receives, and how delivery starts, ends and fails. */
+/** A party listening on a channel: what it receives, and how delivery starts and stops. */
 export interface ChannelListener<Message> {
     /** Receive another party's message. */
     readonly receive: (message: Message) => void;
     /** Recheck once delivery starts or starts again. */
     readonly resume?: () => void;
-    /** Fail once delivery fails. */
+    /** Recheck after a message that cannot be read. */
     readonly fail?: (error: unknown) => void;
     /** Stop trusting delivery once it is lost, until it resumes. */
     readonly pause?: () => void;
@@ -62,7 +62,7 @@ export function typedChannel<Message>(
             channel.listen({
                 ...listener,
                 receive: (value) => {
-                    // deliver a parsed message, and fail on one the schema refuses
+                    // deliver a message, and let the listener recheck after one the schema refuses
                     const parsed = message.safeParse(value);
                     if (parsed.success) {
                         listener.receive(parsed.data);

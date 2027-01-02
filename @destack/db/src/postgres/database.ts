@@ -1,7 +1,7 @@
-import type { Clock } from "@destack/environment";
+import { createHash } from "node:crypto";
+import { type Clock, Outage, OUTAGE_RETRY, RetryPolicy } from "@destack/environment";
 import type { DatabaseEnvironment } from "../database/connection.ts";
-import { errorCode } from "../error/error.ts";
-import { present, Uuid } from "@destack/schema";
+import { Uuid } from "@destack/schema";
 import {
     DatabaseConnectionState,
     DatabaseConnection,
@@ -11,7 +11,7 @@ import type { Channel, ChannelListener, Delivery } from "../channel/channel.ts";
 import { CHANNEL_PREFIX } from "../log/schema.ts";
 import { DatabaseDriver } from "../database/driver.ts";
 import { PostgresSession } from "../database/session.ts";
-import type { PostgresPool } from "./pool.ts";
+import type { PoolParty, PostgresPool } from "./pool.ts";
 import type * as declaration from "../declare/database.ts";
 import type { Table } from "../table/table.ts";
 import { Relations } from "../query/relation.ts";
@@ -25,9 +25,6 @@ const PAYLOAD_BYTES = 7_800;
 
 /** How long a message's fragments wait for the rest before dropping: a minute, past a burst. */
 const FRAGMENT_MILLISECONDS = 60_000;
-
-/** The client codes of a connection that closed, which leaves nothing to notify or unlisten. */
-const CLOSED_CODES: ReadonlySet<string> = new Set(["CONNECTION_DESTROYED", "CONNECTION_ENDED"]);
 
 /** The prefix of a party's payload, one fragment of its message, which no JSON text starts with. */
 const FRAGMENT = "#";
@@ -67,19 +64,7 @@ export class PostgresDatabase<
         requireDistinct(declared, "postgresql");
 
         // key each channel by the database's schema, as the log's notifications do
-        let hashed: Promise<string> | undefined;
-        const channel = (name: string) => {
-            hashed ??= environment.scheduler.waitUntil(
-                pool
-                    .run(
-                        environment,
-                        (sql) => sql<{ hash: string }[]>`SELECT md5(${schema}) AS hash`,
-                    )
-                    .then(([row]) => present(row, "the schema's hash").hash),
-            );
-
-            return hashed.then((hash) => `${CHANNEL_PREFIX}${name}_${hash}`);
-        };
+        const hash = createHash("md5").update(schema).digest("hex");
         super(
             new DatabaseDriver(
                 new PostgresSession({ pool }, schema, environment),
@@ -89,7 +74,12 @@ export class PostgresDatabase<
                     openChannel:
                         writers === "sole"
                             ? undefined
-                            : (name) => postgresChannel(pool, channel(name), environment),
+                            : (name) =>
+                                  postgresChannel(
+                                      pool,
+                                      `${CHANNEL_PREFIX}${name}_${hash}`,
+                                      environment,
+                                  ),
                     announcer: "database",
                     environment,
                     tables: declared,
@@ -125,47 +115,36 @@ export class PostgresDatabase<
 /** Connect every party of a PostgreSQL notification channel with JSON messages. */
 export function postgresChannel(
     pool: PostgresPool,
-    name: Promise<string>,
+    name: string,
     environment: DatabaseEnvironment,
 ): Channel<unknown> {
-    // identify this party to its listeners, and collect the listeners' failures
-    const { random } = environment;
+    // identify this party to its listeners
+    const { random, scheduler } = environment;
     const party = Uuid.v4(random);
-    const failures = new Set<(error: unknown) => void>();
+    const closing = new AbortController();
 
-    // track the sends and unlistens in flight, which closing waits for
+    // track the sends and listens in flight, which closing waits for
     const pending = new Set<Promise<void>>();
     const track = (work: Promise<unknown>) => {
-        const settled = work.then(
-            () => undefined,
-            () => undefined,
-        );
+        const settled = work.then(() => undefined, reportError);
         pending.add(settled);
         settled.then(() => pending.delete(settled)).catch(reportError);
     };
 
-    // send each payload on a reserved connection, failing the listeners as it fails
-    const send = (payload: string, delivery: Delivery) => {
-        const sending = name.then((resolved) =>
-            environment.scheduler.waitUntil(pool.notify(environment, resolved, payload)),
+    // send each payload on a reserved connection, again after a failure until the outage lasts
+    const send = async (payload: string, delivery: Delivery) => {
+        const notified = await repeat(
+            () =>
+                scheduler.waitUntil(
+                    pool.run(environment, (sql) => sql`SELECT pg_notify(${name}, ${payload})`),
+                ),
+            { pool, environment, seed: party, signal: closing.signal, isEndless: false },
         );
-        track(sending);
-        void sending.catch((error: unknown) => {
-            // stop waiting for the message, then drop it when a closed connection leaves nobody to send to
-            delivery.forget();
-            const code = errorCode(error);
-            if (code !== undefined && CLOSED_CODES.has(code)) {
-                return;
-            }
 
-            // fail every listener, or fail loudly without one
-            if (failures.size === 0) {
-                throw error;
-            }
-            for (const fail of failures) {
-                fail(error);
-            }
-        });
+        // stop waiting for a message nobody could send
+        if (notified === undefined) {
+            delivery.forget();
+        }
     };
 
     return {
@@ -173,104 +152,131 @@ export function postgresChannel(
             // keep the world busy until every party of the pool receives the message, its sender included
             const id = Uuid.v4(random);
             const delivery = deliverToEveryParty(pool, name, id);
-            track(environment.scheduler.waitUntil(delivery.delivered));
-            notifyInFragments(send, party, id, message, delivery);
+            track(scheduler.waitUntil(delivery.delivered));
+            for (const payload of payloads(party, id, message)) {
+                track(send(payload, delivery));
+            }
         },
         listen: (listener) => {
-            const stop = listenToChannel(pool, name, party, failures, listener, environment);
+            // listen until stopped or closed
+            const stopping = new AbortController();
+            const signal = AbortSignal.any([stopping.signal, closing.signal]);
+            track(listenToChannel(pool, name, party, listener, environment, signal));
 
-            return () => track(stop());
+            return () => stopping.abort();
         },
         delivery: (token) => deliverToEveryParty(pool, name, token),
         close: async () => {
+            closing.abort();
             await Promise.all(pending);
         },
     };
 }
 
+/** Run work again after each failure, absent once stopped or given up. */
+async function repeat<Value>(
+    work: () => Promise<Value>,
+    options: {
+        /** The pool, whose end stops the work. */
+        readonly pool: PostgresPool;
+        /** The clock the waits run on. */
+        readonly environment: Pick<DatabaseEnvironment, "clock">;
+        /** What spreads the waits from other parties'. */
+        readonly seed: string;
+        /** Stops the work. */
+        readonly signal: AbortSignal;
+        /** Whether to go on through a lasting outage. */
+        readonly isEndless: boolean;
+    },
+): Promise<Value | undefined> {
+    // count the failures in a row
+    const { pool, environment, seed, signal, isEndless } = options;
+    const outage = new Outage(environment.clock);
+
+    // try until the work succeeds, or the signal or the pool ends
+    while (!signal.aborted && !pool.isEnded) {
+        try {
+            return await work();
+        } catch (error) {
+            // report an outage once it lasts, and give up unless endless
+            if (outage.fail()) {
+                reportError(error);
+                if (!isEndless) {
+                    return undefined;
+                }
+            }
+
+            // wait before the next attempt, or until stopped
+            const { failures } = outage;
+            const draw = () => RetryPolicy.draw(`${seed}:${failures}`);
+            const interval = RetryPolicy.interval(OUTAGE_RETRY, failures, draw);
+            await environment.clock.sleep(interval, signal).catch((stopped: unknown) => {
+                if (!signal.aborted) {
+                    throw stopped;
+                }
+            });
+        }
+    }
+
+    return undefined;
+}
+
 /** Wait until a commit's token reaches every party listening on a channel through a pool. */
-function deliverToEveryParty(pool: PostgresPool, name: Promise<string>, token: string): Delivery {
-    // expect the token at each party listening once the channel's name resolves
-    const settlers = new Set<{ readonly parties: Map<string, () => void>; resolve: () => void }>();
-    let isForgotten = false;
-    const delivered = name.then(async (resolved) => {
-        const waits = [...(pool.parties.get(resolved) ?? [])].map(
-            (expected) =>
-                new Promise<void>((resolve) => {
-                    if (isForgotten) {
-                        resolve();
-                    } else {
-                        expected.set(token, resolve);
-                        settlers.add({ parties: expected, resolve });
-                    }
-                }),
-        );
-        await Promise.all(waits);
+function deliverToEveryParty(pool: PostgresPool, name: string, token: string): Delivery {
+    // expect the token at each party listening now
+    const parties = pool.parties(name);
+    const waits = parties.map(({ tokens }) => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        tokens.set(token, resolve);
+
+        return { tokens, promise, resolve };
     });
 
     return {
-        delivered,
+        delivered: Promise.all(waits.map(({ promise }) => promise)).then(() => undefined),
         forget: () => {
             // settle and drop every expectation of a token no commit sends
-            isForgotten = true;
-            for (const { parties, resolve } of settlers) {
-                parties.delete(token);
+            for (const { tokens, resolve } of waits) {
+                tokens.delete(token);
                 resolve();
             }
         },
     };
 }
 
-/** Send a party's message in numbered fragments, one for a small message. */
-function notifyInFragments(
-    send: (payload: string, delivery: Delivery) => void,
-    party: string,
-    id: string,
-    message: unknown,
-    delivery: Delivery,
-): void {
+/** Split a party's message into numbered payloads, one for a small message. */
+function payloads(party: string, id: string, message: unknown): string[] {
     const chunks = fragments(JSON.stringify(message), PAYLOAD_BYTES);
-    for (const [index, chunk] of chunks.entries()) {
-        send(`${FRAGMENT}${party}:${id}:${index}:${chunks.length}:${chunk}`, delivery);
-    }
+
+    return chunks.map(
+        (chunk, index) => `${FRAGMENT}${party}:${id}:${index}:${chunks.length}:${chunk}`,
+    );
 }
 
-/** Listen to a channel's notifications until stopped. */
-function listenToChannel(
+/** Listen to a channel's notifications until stopped, again after each close. */
+async function listenToChannel(
     pool: PostgresPool,
-    name: Promise<string>,
+    name: string,
     party: string,
-    failures: Set<(error: unknown) => void>,
     listener: ChannelListener<unknown>,
     environment: DatabaseEnvironment,
-): () => Promise<void> {
-    // pause while the listening connection is closed, which the next listen resumes
-    const { receive, resume, fail, pause } = listener;
-    const unwatch = pool.onListenerClose(() => pause?.());
-
-    // deliver each notification once listening, resuming on each reconnect
-    const expected = new Map<string, () => void>();
-    const deliverAll = () => {
-        for (const resolve of expected.values()) {
-            resolve();
-        }
-        expected.clear();
-    };
-    const failing = (error: unknown) => {
-        // settle the token waits of a party that stopped listening, then fail
-        deliverAll();
-        fail?.(error);
-    };
-    if (fail !== undefined) {
-        failures.add(failing);
-    }
+    signal: AbortSignal,
+): Promise<void> {
+    // settle the wait for a token received
+    const tokens = new Map<string, () => void>();
     const settle = (token: string) => {
-        expected.get(token)?.();
-        expected.delete(token);
+        tokens.get(token)?.();
+        tokens.delete(token);
     };
+    const settleAll = () => {
+        for (const token of tokens.keys()) {
+            settle(token);
+        }
+    };
+
+    // deliver a message, then settle the wait for the commit's token
     const deliver = (message: unknown) => {
-        // deliver the message, then settle the wait for the commit's token
-        receive(message);
+        listener.receive(message);
         const token: unknown =
             typeof message === "object" && message !== null
                 ? Reflect.get(message, "token")
@@ -279,51 +285,47 @@ function listenToChannel(
             settle(token);
         }
     };
-    const subscription = name.then(async (resolved) => {
-        // listen, then receive tokens as a party of the channel
-        const subscribed = await environment.scheduler.waitUntil(
-            pool.listen(
-                resolved,
-                reassembler(resolved, party, deliver, settle, environment.clock),
-                () => {
-                    // settle every token wait on a reconnect, which may have lost notifications
-                    deliverAll();
-                    resume?.();
+
+    // end each round at the stop
+    const stopped = Promise.withResolvers<void>();
+    signal.addEventListener("abort", () => stopped.resolve(), { once: true });
+    const isOpen = () => !signal.aborted && !pool.isEnded;
+
+    // join again after each close
+    while (isOpen()) {
+        // join until the server listens
+        const join = async () => {
+            // join as a party that pauses the listener when lost
+            const lost = Promise.withResolvers<void>();
+            const joined: PoolParty = {
+                receive: reassembler(name, party, deliver, settle, environment.clock),
+                lose: () => {
+                    settleAll();
+                    listener.pause?.();
+                    lost.resolve();
                 },
-            ),
-        );
-        const parties = pool.parties.get(resolved) ?? new Set();
-        parties.add(expected);
-        pool.parties.set(resolved, parties);
+                tokens,
+            };
+            await environment.scheduler.waitUntil(pool.listen(name, joined));
 
-        return { subscribed, resolved };
-    });
-    subscription.catch((error: unknown) => failing(error));
+            return { joined, lost: lost.promise };
+        };
+        const listening = { pool, environment, seed: party, signal, isEndless: true };
+        const round = await repeat(join, listening);
 
-    // stop listening, settling once unlistened
-    return () => {
-        failures.delete(failing);
-        unwatch();
+        // let the listener recheck, then wait for the close or the stop
+        if (round !== undefined) {
+            settleAll();
+            if (isOpen()) {
+                listener.resume?.();
+                await Promise.race([round.lost, stopped.promise]);
+            }
 
-        return subscription.then(
-            ({ subscribed, resolved }) => {
-                // stop receiving tokens, settling the ones this party waited for
-                pool.parties.get(resolved)?.delete(expected);
-                deliverAll();
-
-                return environment.scheduler
-                    .waitUntil(subscribed.unlisten())
-                    .catch((error: unknown) => {
-                        // count a closed connection as stopped, and fail on anything else
-                        const code = errorCode(error);
-                        if (code === undefined || !CLOSED_CODES.has(code)) {
-                            fail?.(error);
-                        }
-                    });
-            },
-            () => undefined,
-        );
-    };
+            // leave the channel, settling the waits that came meanwhile
+            settleAll();
+            await environment.scheduler.waitUntil(pool.unlisten(name, round.joined));
+        }
+    }
 }
 
 /** Deliver the database's messages and reassemble the parties', settling a party's own echo. */
@@ -361,8 +363,8 @@ function reassembler(
             at: now,
         };
         pending.set(id, entry);
+        entry.received += entry.chunks[position] === undefined ? 1 : 0;
         entry.chunks[position] = chunk;
-        entry.received += 1;
         if (entry.received === entry.chunks.length) {
             // deliver another party's message, then settle the waits for it, this party's echo alone
             pending.delete(id);
