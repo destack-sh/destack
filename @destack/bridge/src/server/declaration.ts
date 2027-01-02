@@ -1,3 +1,4 @@
+import type { ObjectType } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Kind, PackageVersion } from "@destack/package";
 import { BuildManifest } from "@destack/package/manifest";
@@ -99,6 +100,11 @@ export class SourceDeclaration {
         });
 
         return new SourceDeclaration(collection, mappings);
+    }
+
+    /** The object types of the records. */
+    get objects(): readonly ObjectType[] {
+        return this.#mappings.map(({ object }) => object);
     }
 
     /** Find the mapping of a record type, absent for an unlisted type. */

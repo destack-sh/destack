@@ -24,6 +24,8 @@ export const CollectionRecord = schema.object({
     fields: schema.array(schema.string().min(1)).nullable(),
     /** Whether the person may delete the record. */
     isDeletable: schema.boolean(),
+    /** Whether the page has every record directly inside, so the others inside are deleted. */
+    isWhole: schema.boolean().default(false),
     /** The key given to `create`, null where the record has that key or was made elsewhere. */
     creation: schema.string().min(1).nullable().default(null),
 });

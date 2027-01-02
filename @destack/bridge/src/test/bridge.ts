@@ -105,6 +105,7 @@ export class TestBridge {
             updatedAt: null,
             fields: null,
             isDeletable: true,
+            isWhole: false,
             creation: key,
         };
         const answer = this.create(record, included);

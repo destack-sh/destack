@@ -251,6 +251,7 @@ test("refuse invalid values", () => {
             updatedAt: null,
             fields: null,
             isDeletable: true,
+            isWhole: false,
             creation: null,
         },
         false,
