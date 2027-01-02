@@ -672,6 +672,8 @@ const viewQuery = schema.object({
     day: PlainDate.exactOptional(),
     /** The version of the object its history shows, closed when absent. */
     version: schema.string().min(1).exactOptional(),
+    /** The path of the object beside the page, such as `/threads/hello`, none when absent. */
+    peek: schema.string().min(1).exactOptional(),
 });
 
 /** The state every view's address keeps in its query, beside the view's own. */

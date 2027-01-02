@@ -19,6 +19,7 @@ import { HOSTED_PARAMETERS } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 import { usePageEntry } from "../page/entry.ts";
+import { PeekNavigation } from "./peek.ts";
 
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
@@ -85,8 +86,8 @@ export const LocationScreen = schema.object({
 /** The screen a person arranges, and the selected widgets. */
 export type LocationScreen = schema.Infer<typeof LocationScreen>;
 
-/** The fields of a view's history entry's state. */
-const fields = {
+/** The fields of the state of a page, and of the object beside a page. */
+const pageFields = {
     /** The objects, by the name of the route parameter addressing each. */
     objects: schema.record(schema.string(), ObjectReference),
     /** The objects the person selects in the entry, in the order they selected them. */
@@ -105,6 +106,13 @@ const fields = {
     scroll: LocationScroll.nullable(),
 };
 
+/** The fields of a view's history entry's state. */
+const fields = {
+    ...pageFields,
+    /** The state of the object beside the page, absent without one. */
+    peek: schema.object(pageFields).exactOptional(),
+};
+
 /** The schema of a history entry's state. */
 const locationState = schema.object(fields);
 
@@ -118,6 +126,7 @@ export const LocationChange = schema.object({
     sections: fields.sections.exactOptional(),
     scroll: fields.scroll.exactOptional(),
     details: fields.details.exactOptional(),
+    peek: fields.peek,
 });
 /** The fields of an entry's state to replace. */
 export type LocationChange = schema.Infer<typeof LocationChange>;
@@ -203,6 +212,10 @@ export interface Navigate<State extends schema.Object> {
     ): void;
     /** Step back where the entry behind shows a destination's route and parameters, else move. */
     readonly up: <Declared extends RouteParameters>(
+        destination: ViewDestination<State, Declared>,
+    ) => void;
+    /** Show an object's destination beside the page. */
+    readonly peek: <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
     ) => void;
     /** Write the address of a destination below the page's origin. */
@@ -306,11 +319,27 @@ export function useLocation<State extends schema.Object>(
         const state =
             route.search === "wildcard" ? {} : view.writeState({ ...base, ...destination.state });
 
+        // compare an object by its reference, as its address changes with its title
+        const isSameParameters =
+            isSameRoute &&
+            Object.entries(texts).every(
+                ([name, text]) =>
+                    text === kept[name] ||
+                    (objects[name] !== undefined &&
+                        ObjectReference.isSame(objects[name], current.objects[name])),
+            );
+
         // take its query over the current one on the same route, as parameters are
+        const { peek, ...shown } = current.query;
+        const next = { ...(isSameRoute ? shown : {}), ...destination.query };
+        const isSameLayout = next.layout === shown.layout && next.phase === shown.phase;
+
+        // keep the object beside the same page
+        const isPeekKept = isSameParameters && isSameLayout && peek !== undefined;
         const query =
             route.search === "wildcard"
                 ? {}
-                : ViewQuery.write({ ...(isSameRoute ? current.query : {}), ...destination.query });
+                : ViewQuery.write({ ...(isPeekKept ? { peek } : {}), ...next });
 
         return {
             href: write(ViewRoute.write(route, texts), [
@@ -327,20 +356,9 @@ export function useLocation<State extends schema.Object>(
             route,
             texts,
             isSameRoute,
-            isSameLayout:
-                query["layout"] === current.query.layout && query["phase"] === current.query.phase,
-            isSameParameters:
-                isSameRoute &&
-                Object.entries(texts).every(([name, text]) => {
-                    // compare an object by its reference, as its address changes with its title
-                    const object = objects[name];
-
-                    return (
-                        text === kept[name] ||
-                        (object !== undefined &&
-                            ObjectReference.isSame(object, current.objects[name]))
-                    );
-                }),
+            isSameLayout,
+            isSameParameters,
+            isPeekKept,
         };
     };
 
@@ -354,8 +372,8 @@ export function useLocation<State extends schema.Object>(
         }
 
         // read the address from the location the page has now, as an action reads it once
-        const { href, objects, isSameRoute, isSameLayout, isSameParameters } = untrack(() =>
-            locate(destination),
+        const { href, objects, isSameRoute, isSameLayout, isSameParameters, isPeekKept } = untrack(
+            () => locate(destination),
         );
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
@@ -374,6 +392,7 @@ export function useLocation<State extends schema.Object>(
         const shown = current.list ? layOut(current.list) : current.list;
         const list = isKept && shown !== undefined ? { list: shown } : undefined;
         const sections = isSameParameters ? current.sections.map(layOut) : [];
+        const peek = isPeekKept && current.peek !== undefined ? { peek: current.peek } : undefined;
 
         // log the move, then move
         log.info("destack.view.navigate", {
@@ -390,6 +409,7 @@ export function useLocation<State extends schema.Object>(
                 scroll,
                 details,
                 ...list,
+                ...peek,
             } satisfies LocationState,
         });
     };
@@ -421,6 +441,17 @@ export function useLocation<State extends schema.Object>(
                 navigation.back();
             } else {
                 move(destination, { history: "push" });
+            }
+        },
+        peek: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) => {
+            // open it here where the page is beside another already
+            if (navigation instanceof PeekNavigation) {
+                move(destination, { history: "push" });
+            }
+            // show it beside the page
+            else {
+                const { href, objects } = untrack(() => locate(destination));
+                new PeekNavigation(navigation, view, root()).open(href, objects);
             }
         },
         href: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) =>

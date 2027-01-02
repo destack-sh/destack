@@ -6,7 +6,7 @@ import { ObjectReference } from "@destack/sync";
 import { Address, InstallationName } from "@destack/object";
 
 /** The base resolving a view's location to read its path and query, never fetched (RFC 2606). */
-const LOCATION_BASE = "https://location.invalid";
+export const LOCATION_BASE = "https://location.invalid";
 
 /** The separator between the segments of a path. */
 const SEPARATOR = "/";
