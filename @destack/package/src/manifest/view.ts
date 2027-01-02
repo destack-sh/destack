@@ -375,20 +375,10 @@ export const ViewDescription = Object.assign(viewDescription, {
 
     /** Find the view of a path, else the main view. */
     find(
-        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "routes">>>,
+        views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
         pathname: string,
     ): string | undefined {
-        // take the view with the name
-        const read = ViewDescription.read(views, pathname);
-        if (read.view !== undefined) {
-            return read.view;
-        }
-
-        // take the main view if a route matches the path
-        const main = ViewDescription.main(views);
-        const shown = main === undefined ? undefined : views[main];
-
-        return shown !== undefined && ViewDescription.matches(shown, read.path) ? main : undefined;
+        return ViewDescription.read(views, pathname).view ?? ViewDescription.main(views);
     },
 
     /** Refuse a main view whose routes collide with views. */
