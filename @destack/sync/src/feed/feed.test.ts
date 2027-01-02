@@ -1493,7 +1493,7 @@ test("hydrate only added queries", async () => {
     });
 });
 
-test("match a snapshot after random moves", async () => {
+test.each([1, 11, 21, 31])("match a snapshot after random moves from seed %d", async (start) => {
     // list overlapping queries
     const pool: readonly (readonly [string, Query])[] = [
         ["first", FIRST_TWO],
@@ -1506,7 +1506,7 @@ test("match a snapshot after random moves", async () => {
     const modes = ["all", "Open", "Done"] as const;
     const openings = { resume: 0, extend: 0, reshape: 0 };
 
-    // run 40 seeds on one database
+    // run ten seeds on one database
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
@@ -1527,7 +1527,7 @@ test("match a snapshot after random moves", async () => {
         },
     };
     const signal = AbortSignal.timeout(10_000);
-    for (let seed = 1; seed <= 40; seed += 1) {
+    for (let seed = start; seed < start + 10; seed += 1) {
         allowed = "all";
         let state = seed * 2654435761;
         const nextInt = (bound: number): number => {
