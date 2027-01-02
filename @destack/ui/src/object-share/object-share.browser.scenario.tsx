@@ -8,7 +8,6 @@ import { toggleFavorite } from "@destack/object";
 import { copyLink } from "@destack/view/frame";
 import { ActionButton, ActionMenuButton } from "../action/index.ts";
 import { Header, HeaderActions } from "../header/index.ts";
-import { ObjectEdited } from "../object-header/index.ts";
 import { ObjectShareButton } from "./object-share.tsx";
 
 /** An article shared with Ada as editor. */
@@ -239,7 +238,7 @@ export const objectShareAgain = defineScenario({
     ],
 });
 
-/** Render the header corner of the space's first article: edited, share, link, star and more. */
+/** Render the header corner of the space's first article. */
 function Shared(): JSX.Element {
     // read the articles
     const client = useClient({ article });
@@ -250,7 +249,6 @@ function Shared(): JSX.Element {
             {(row) => (
                 <Header>
                     <HeaderActions>
-                        <ObjectEdited row={row()} />
                         <ObjectShareButton object={article} row={row()} />
                         <ActionButton action={copyLink} variant="ghost" size="sm" isIconOnly />
                         <ActionButton

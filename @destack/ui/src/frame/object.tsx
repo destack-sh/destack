@@ -7,7 +7,6 @@ import { createSignal, type JSX, onFlush, Show, usePageWindow } from "@destack/v
 import { copyLink, useShell } from "@destack/view/frame";
 import { ActionButton, ActionMenuButton, ObjectActions } from "../action/index.ts";
 import { HeaderActions } from "../header/index.ts";
-import { ObjectEdited } from "../object-header/index.ts";
 import { ObjectShareButton } from "../object-share/index.ts";
 import { Separator } from "../separator/index.ts";
 import { FramePresence } from "./frame.tsx";
@@ -47,8 +46,6 @@ export function FrameObjectActions(properties: FrameObjectActionsProperties): JS
 
     return (
         <HeaderActions>
-            <ObjectEdited row={properties.row} />
-
             {/* Main actions */}
             {properties.children}
             <ObjectActions row={properties.row} element={element()} />

@@ -641,7 +641,7 @@
         "1830uilbkoyf4": {
             "source": "Edited {$when}",
             "context": "label",
-            "locations": ["src/object-card/object-card.tsx", "src/object-header/edited.tsx"],
+            "locations": ["src/object-card/object-card.tsx"],
             "translation": "Modificato {$when}"
         },
         "183wh6mq33zac": {
@@ -7412,12 +7412,6 @@
             "context": "label",
             "locations": ["src/canvas/action.ts", "src/page/page.tsx", "src/popover/popover.tsx"],
             "translation": "larghezza"
-        },
-        "3g9wbsp3casca": {
-            "source": "Edited {$when} by {$name}",
-            "context": "label",
-            "locations": ["src/object-header/edited.tsx"],
-            "translation": "Modificato {$when} da {$name}"
         },
         "3gfd4111fy6mo": {
             "source": "Hidden",
