@@ -650,8 +650,8 @@ export class Evaluation {
             // select the query's rows and results
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
+                await this.#feed.scheduler.yield();
                 if (run.patch.size >= this.#feed.pageSize) {
-                    await this.#feed.scheduler.yield();
                     const patch = this.#union(pending.splice(0), false);
                     yield await patch.page(position, this.#audience, this.#feed, this.#record, {
                         reset: isFirst,
@@ -761,6 +761,7 @@ export class Evaluation {
             // decide every row of the query again
             if (redecided.has(dataflow)) {
                 patches.push(await this.#redecideDataflow(dataflow, position, changes));
+                await this.#feed.scheduler.yield();
             }
             // move past changes the query does not read
             else if (relevant.length === 0) {
@@ -771,6 +772,7 @@ export class Evaluation {
                 const run = base.with(relevant);
                 await dataflow.step(run);
                 patches.push(run.patch);
+                await this.#feed.scheduler.yield();
             }
         }
 

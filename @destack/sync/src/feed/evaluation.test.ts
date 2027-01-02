@@ -1,5 +1,5 @@
-import { expect, test } from "@destack/test";
-import { eq, type Row, type Table, type Change, type LogPosition } from "@destack/db";
+import { expect, test, vi } from "@destack/test";
+import { eq, Expression, type Row, type Table, type Change, type LogPosition } from "@destack/db";
 import { comment, first, note, open, project, relations, START, task } from "../test/fixture.ts";
 import { type Audience, EVERYONE, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
@@ -710,4 +710,26 @@ test("decide only affected queries again", async () => {
         expect(projectOnlySteps).toBeGreaterThan(0);
         expect(skippedIncludeHydrates).toBe(projectOnlySteps);
     }
+});
+
+test("yield between queries", async () => {
+    // follow four small queries
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    await database.transaction(
+        async (transaction) => await transaction.insert(note).values({ ...first, title: "Open" }),
+    );
+    const query = { table: note, scopes: ["inbox"] };
+    const evaluation = new Evaluation(
+        feed,
+        { first: query, second: query, third: query, fourth: query },
+        new ConditionAudience(new Map()),
+    );
+
+    // count the yields
+    const spy = vi.spyOn(feed.scheduler, "yield");
+    await Array.fromAsync(await evaluation.hydrate(await database.log.position()));
+
+    expect(spy).toHaveBeenCalledTimes(4);
 });
