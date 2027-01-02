@@ -1264,7 +1264,6 @@ export const ALIASES = {
     petition: "signature",
     pets: "paw-print",
     phase: "phase-invert",
-    phishing: "fishing-hook",
     phonograph: "gramophone",
     photo: "image",
     "photo-book": "book-image",
