@@ -22,6 +22,7 @@ import {
     useView,
 } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
+import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
 import { useConnectionRequest } from "./request.ts";
 
@@ -220,11 +221,12 @@ function SourceSignIn(properties: SourceSolutionProperties): JSX.Element {
             </Show>
             <Button
                 variant={properties.variant}
-                size="sm"
+                size={properties.variant === "default" ? "default" : "sm"}
                 onClick={() =>
                     void properties.request.signIn(bridge(), properties.source.definition)
                 }
             >
+                <Icon icon="log-in" />
                 {locale().render(t.context("action")`Sign in`)}
             </Button>
         </>
@@ -245,7 +247,7 @@ export function SourceButton(properties: {
             action={properties.action}
             given={properties.given ?? {}}
             variant={properties.variant ?? "ghost"}
-            size="sm"
+            size={properties.variant === "default" ? "default" : "sm"}
             icon={properties.action.icon}
         />
     );
