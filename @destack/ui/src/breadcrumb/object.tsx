@@ -66,6 +66,8 @@ const styles = style.create({
     },
     title: {
         minWidth: 0,
+        overflow: { default: "hidden", ":focus-within": "clip" },
+        textOverflow: { default: "ellipsis", ":focus-within": "clip" },
     },
     // let a press drag the step until the person edits the title
     editable: {
