@@ -9,11 +9,10 @@ final class Page: UIViewController {
     /// WebKit's code of a load that a policy ended, WebKitErrorFrameLoadInterruptedByPolicyChange.
     private static let loadInterrupted = 102
 
-    /// Waits until a view draws, whose body is empty before.
+    /// Waits until a view shows its first words, after the spinner of its load.
     private static let content = """
         const isView = document.getElementById("destack-view") !== null;
-        const isShown = () =>
-            !isView || document.body.matches(":has(> :not([data-sprite], :empty))");
+        const isShown = () => !isView || document.body.innerText.trim() !== "";
         await new Promise((resolve) => {
             const observer = new MutationObserver(() => isShown() && resolve());
             observer.observe(document, { childList: true, subtree: true });
