@@ -1235,6 +1235,7 @@ export const UNFILLED = [
     "panel-top-dashed",
     "panel-top-inactive",
     "paperclip",
+    "paperclip-plus",
     "paragraph",
     "paragraph-spacing",
     "paragraph-spacing-after",
