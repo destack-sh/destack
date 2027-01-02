@@ -201,8 +201,8 @@ export const WatchInput = schema.object({
     address: schema.string().min(1),
     /** The identifier of the new watch, unique for the provider. */
     id: schema.string().min(1),
-    /** The URL that the provider calls after a change. */
-    url: schema.url({ protocol: /^https$/u }),
+    /** What receives the reports: a URL, or the target of the integration. */
+    receiver: schema.string().min(1),
     /** The secret that the provider sends back. */
     token: schema.string().min(1),
 });
@@ -337,10 +337,18 @@ const CollectionMethods = schema.object({
     restore: schema.object({}).exactOptional(),
     /** Report each change. */
     watch: schema
-        .object({
-            /** The webhook that the provider calls, with the source in its path. */
-            webhook: DeclarationReference,
-        })
+        .union([
+            schema.object({
+                /** What reports: the provider, to each source. */
+                by: schema.literal("webhook").default("webhook"),
+                /** The webhook that the provider calls, with the source in its path. */
+                webhook: DeclarationReference,
+            }),
+            schema.object({
+                /** What reports: the webhook of the account's integration. */
+                by: schema.literal("client"),
+            }),
+        ])
         .exactOptional(),
 });
 /** A change in a batch. */
@@ -583,8 +591,11 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                 );
             }
         }
-        if ((handler.watch === undefined) !== (handler.unwatch === undefined)) {
-            throw new TypeError(`handler of '${name}' is invalid: 'watch' must have an 'unwatch'`);
+        const hasWebhook = description.methods.watch?.by === "webhook";
+        if (hasWebhook !== (handler.unwatch !== undefined)) {
+            throw new TypeError(
+                `handler of '${name}' is invalid: must have 'unwatch' for a webhook alone`,
+            );
         }
 
         // run the called method
@@ -764,8 +775,14 @@ const METHODS = {
     /** Restore a deleted record and its children. */
     restore: () => ({}),
     /** Report each change. */
-    watch: ({ webhook }: { readonly webhook: Webhook }) => {
+    watch: (options: { readonly webhook: Webhook } | { readonly by: "client" }) => {
+        // leave the webhook of the integration
+        if ("by" in options) {
+            return options;
+        }
+
         // require a path for each source, with its own secret
+        const { webhook } = options;
         const { name, template, secret } = webhook;
         const [parameter, ...others] = template.parameters;
         if (parameter !== "{source}" || others.length > 0 || secret !== null) {
@@ -774,7 +791,7 @@ const METHODS = {
             );
         }
 
-        return { webhook: DeclarationReference.of(webhook) };
+        return { by: "webhook" as const, webhook: DeclarationReference.of(webhook) };
     },
 };
 

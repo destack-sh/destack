@@ -278,7 +278,7 @@ function wakeOf(
 ): Partial<Pick<Source, "dueAt" | "wokenAt">> | undefined {
     // find whether it lists the source earlier than planned
     const { dueAt, endedAt, suspendedAt, conditions } = row;
-    const at = cause === "poll" ? pollAt(row, time) : wakeAt(row, time);
+    const at = cause === "poll" ? pollAt(row, time) : cause === "report" ? wakeAt(row, time) : time;
     const isEarlier = dueAt === null || dueAt > at;
     const isStopped = endedAt !== null || suspendedAt !== null;
     const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
@@ -293,7 +293,7 @@ function wakeOf(
     }
     // note a report during a listing
     else {
-        return cause === "report" && dueAt <= time ? { wokenAt: time } : undefined;
+        return cause !== "poll" && dueAt <= time ? { wokenAt: time } : undefined;
     }
 }
 

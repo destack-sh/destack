@@ -20,6 +20,7 @@ import {
     type Listing,
     RecordWrite,
     type RefusalReason,
+    type WatchInput,
 } from "../declare/collection.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
@@ -28,6 +29,7 @@ import {
     BUSY,
     LOADING,
     SHORTEST_INTERVAL,
+    CLIENT_INTERVAL,
     WAKE_INTERVAL,
     wakeAt,
     WATCHED_INTERVAL,
@@ -71,6 +73,9 @@ const INTERVAL = 60 * 60_000;
 
 /** The time before the end of a watch at which it is renewed, the longest between two listings. */
 const RENEWAL_MILLISECONDS = 24 * 60 * 60_000;
+
+/** The pause after a home did not answer a watch, an hour. */
+const REQUEST_MILLISECONDS = 60 * 60_000;
 
 /** The longest time between two listings. */
 const LONGEST_INTERVAL = 24 * 60 * 60_000;
@@ -258,6 +263,7 @@ export class SourceReconciliation {
         const isRead = page.fields.listing === null && sent.wait === undefined;
         const watch = isRead ? await this.#watch(declaration, provider) : this.row.watch;
         const isNew = watch !== this.row.watch && SourceWatch.isLive(watch, this.now);
+        const isClient = declaration.methods.watch?.by === "client";
 
         // store the progress
         const lateAt = await this.#lateAt();
@@ -283,12 +289,17 @@ export class SourceReconciliation {
                 : fields.listing !== null || isLeft || isNew
                   ? next
                   : this.#isWoken(current)
-                    ? wakeAt({ refilledAt }, next)
+                    ? isClient
+                        ? next
+                        : wakeAt({ refilledAt }, next)
                     : Math.min(
                           plannedAt,
                           this.now +
                               (page.isWaiting && SourceWatch.isLive(watch, this.now)
-                                  ? Math.max(page.interval, WATCHED_INTERVAL)
+                                  ? Math.max(
+                                        page.interval,
+                                        isClient ? CLIENT_INTERVAL : WATCHED_INTERVAL,
+                                    )
                                   : page.interval),
                       );
             const isKnown = this.row.readAt !== null || fields.readAt !== undefined;
@@ -323,19 +334,28 @@ export class SourceReconciliation {
             return watch;
         }
 
-        // read the address the provider reports to
-        const { webhook } = declaration.methods.watch ?? {};
+        // read where the provider reports to
+        const { watch: watched } = declaration.methods;
+        const isClient = watched?.by === "client";
         const address =
-            webhook && (await this.#environment.webhook.address(this.store, row.id, webhook));
+            watched?.by === "webhook"
+                ? await this.#environment.webhook.address(this.store, row.id, watched.webhook)
+                : isClient
+                  ? await this.#receiver()
+                  : undefined;
         if (address === undefined) {
             return null;
+        }
+        // ask again after a pause, with the earlier watch until its end
+        else if ("pause" in address) {
+            return left > 0 ? watch : { state: null, endsAt: now + address.pause, loanId };
         }
 
         // watch the address in place of the account
         const id = Uuid.v4(this.store.environment.random);
         const made = await provider.watch({ ...address, id });
         const earlier = isOwn ? watch.state : null;
-        if (made !== undefined && earlier !== null) {
+        if (made !== undefined && earlier !== null && !isClient) {
             await provider.unwatch(earlier);
         }
 
@@ -346,7 +366,52 @@ export class SourceReconciliation {
 
         return made === undefined
             ? { state: null, endsAt: now + RENEWAL_MILLISECONDS, loanId }
-            : { ...made, loanId };
+            : {
+                  ...made,
+                  // renew the watch of a client each day
+                  endsAt: isClient
+                      ? Math.min(made.endsAt, now + 2 * RENEWAL_MILLISECONDS)
+                      : made.endsAt,
+                  loanId,
+              };
+    }
+
+    /** Read what receives the reports about the account, or how long to pause without one. */
+    async #receiver(): Promise<
+        Pick<WatchInput, "receiver" | "token"> | { readonly pause: number }
+    > {
+        // read the address of the loan
+        const { row } = this;
+        const id = this.#loanId;
+        const { webhook, report } = this.#environment;
+        const address = id === null ? undefined : await webhook.loanAddress(id);
+        if (row.loan === null || id === null || address === undefined) {
+            return { pause: RENEWAL_MILLISECONDS };
+        }
+
+        // request the reports
+        try {
+            const { scope } = row.loan;
+            const target = await report(this.store, { scope, id: loan.identifier(id) }, address);
+
+            return target === null
+                ? { pause: RENEWAL_MILLISECONDS }
+                : { receiver: target, token: address.token };
+        } catch (error) {
+            // go on without reports, and capture an internal error
+            const { code, reason } = Failure.of(error);
+            const { instruments } = this.store;
+            if (code === "INTERNAL_SERVER_ERROR") {
+                instruments.captureException(error);
+            } else {
+                instruments.log.warn("destack.source.unwatched", {
+                    "destack.source.id": row.id,
+                    "error.type": reason ?? code,
+                });
+            }
+
+            return { pause: REQUEST_MILLISECONDS };
+        }
     }
 
     /** End the watch of an ended source. */
@@ -360,8 +425,10 @@ export class SourceReconciliation {
         // end it with the account
         try {
             const declaration = await SourceDeclaration.open(this.store, this.row);
-            const provider = await this.#provider(declaration);
-            await provider.unwatch(state);
+            if (declaration.methods.watch?.by === "webhook") {
+                const provider = await this.#provider(declaration);
+                await provider.unwatch(state);
+            }
         } catch (error) {
             // throw internal errors
             if (SourceReconciliation.#problemOf(error) === undefined) {

@@ -169,6 +169,7 @@ export class TestBridge {
                     telemetry: environment.telemetry,
                     webhook,
                     lease: async (...given) => await Provider.lease(...given),
+                    report: async (...given) => await Provider.report(...given),
                     run: async (_packageId, _reference, input, imports) =>
                         await handle(nth(input, 0), answerOf(imports)),
                 };

@@ -311,14 +311,28 @@ export const watchedShift = defineCollection(
 );
 ```
 
+Another provider reports the changes of every account to one address of the client, such as a topic.
+The `webhook` of the [integration](../connection#reports-of-changes) describes these reports, and the `receiver` of a `watch` is the `target` of the integration.
+
+```ts
+// watch the collection through the client
+export const sharedShift = defineCollection(
+    { name: "shared-shift", records: [EventRecord] },
+    (method) => ({
+        list: method.list(),
+        watch: method.watch({ by: "client" }),
+    }),
+);
+```
+
 A lost report is found by the next listing, and a provider without watches is listed as before.
 
-| What the server does   | When                                                        |
-| ---------------------- | ----------------------------------------------------------- |
-| lists the source       | after a report, up to 20 at once and one every five minutes |
-| lists it by itself     | every six hours while it is watched                         |
-| renews the watch       | in its last day                                             |
-| requests a watch again | a day after a refusal                                       |
+| What the server does   | By a webhook                                                | By the client                                    |
+| ---------------------- | ----------------------------------------------------------- | ------------------------------------------------ |
+| lists the source       | after a report, up to 20 at once and one every five minutes | after a report                                   |
+| lists without a report | every six hours                                             | every 30 minutes                                 |
+| renews the watch       | in the last day                                             | each day                                         |
+| requests a watch again | a day after a refusal                                       | a day after a refusal, an hour without an answer |
 
 ### Sources
 
