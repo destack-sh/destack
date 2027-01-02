@@ -18,6 +18,7 @@ import { Failure } from "@destack/error";
 import { TestDatabase } from "@destack/db/test";
 import { subjectContext, testCallKey } from "@destack/object/test";
 import { tablesOf } from "../index.ts";
+import { Undoable } from "./undoable.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import objectPackage from "../package.ts";
 
@@ -98,6 +99,62 @@ const chore = defineObject(
         update: method.update(),
     }),
 );
+
+/** A device's trips, which a method ends. */
+const trip = defineObject(
+    {
+        name: "trip",
+        plural: "trips",
+        title: t`${plural(argument("count"), { one: "trip", other: "trips" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            title: field.string(),
+            status: field
+                .state({
+                    initial: "planned",
+                    final: ["ended"],
+                    moves: "any",
+                    states: { planned: { title: t`Planned` }, ended: { title: t`Ended` } },
+                    transitions: {
+                        finish: {
+                            from: ["planned"],
+                            to: "ended",
+                            permission: "write",
+                            method: "end",
+                            visibility: "package",
+                        },
+                    },
+                })
+                .labeled(t`status`),
+        },
+        access: {
+            permissions: {
+                read: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+            },
+        },
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        end: method.mutation({
+            title: t`End`,
+            permission: "write",
+            inverse: Undoable.nested,
+            isPredicted: true,
+        }),
+    }),
+).implement({
+    methods: {
+        end: async (call) => {
+            await call.mutate(call.caller, [trip.record("finish", { id: call.id }, call.scope)]);
+
+            return call.target;
+        },
+    },
+});
 
 test("move state by transition", async () => {
     // create a task, then set its status and title in one update, and its status back
@@ -240,6 +297,68 @@ test("move state freely when the machine allows any move", async () => {
     });
 });
 
+test("refuse an update a method makes", async () => {
+    // end a trip by an update, then by its method
+    const tasks = await openTasks();
+    const { id } = await tasks.trip.create({ title: "Alps" }).predicted;
+    const refused = await refusal(tasks.trip.update({ id, status: "ended" }).predicted);
+    await tasks.trip.end({ id });
+    const ended = await tasks.trip.findFirst({ where: { id } });
+
+    expect({ refused, ended: ended?.status }).toEqual({
+        refused: [
+            "PRECONDITION_FAILED",
+            "TRANSITION_BLOCKED",
+            "cannot move trip 'status' from 'planned' to 'ended': call 'end'",
+        ],
+        ended: "ended",
+    });
+});
+
+test.each([
+    ["end", "object 'trip' moves to 'ended' by 'end', which is not a method of it"],
+    [
+        "update",
+        "object 'trip' moves to 'ended' by 'update', but clients call its transition 'finish'",
+    ],
+])("refuse a transition by the method %s", (by, message) => {
+    const broken = defineObject(
+        {
+            name: "trip",
+            plural: "trips",
+            title: t`${plural(argument("count"), { one: "trip", other: "trips" })}`,
+            scope: device,
+            storage: "local",
+            fields: {
+                status: field.state({
+                    initial: "planned",
+                    final: ["ended"],
+                    transitions: {
+                        finish: {
+                            from: ["planned"],
+                            to: "ended",
+                            permission: "write",
+                            method: by,
+                        },
+                    },
+                }),
+            },
+            access: {
+                permissions: {
+                    read: through("device", "use"),
+                    create: through("device", "use"),
+                    write: through("device", "use"),
+                },
+            },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+
+    expect(() => {
+        broken.requireValid();
+    }).toThrow(message);
+});
+
 test("create in a state one transition reaches", async () => {
     // create a task done, which completing an open one reaches, and refuse one archived, which nothing reaches at once
     const tasks = await openTasks();
@@ -305,17 +424,17 @@ test("undo along transitions", () => {
 /** Store a device's tasks in memory, as the device. */
 async function openTasks(
     simulation: Simulation = testSimulation(),
-): Promise<DeviceClient<{ task: typeof task; chore: typeof chore }>> {
+): Promise<DeviceClient<{ task: typeof task; chore: typeof chore; trip: typeof trip }>> {
     const environment = simulation.environment("device");
     const database = await connectBunSqlite(":memory:", [], { environment });
     onTestFinished(() => database.close());
     const id = Identifier.create("device", environment);
     const caller = principal.device.reference(Scope.universe.id, id);
-    await DeviceReplica.migrate(database, caller.id, { task, chore });
+    await DeviceReplica.migrate(database, caller.id, { task, chore, trip });
     const client = await DeviceReplica.open({
         environment,
         database,
-        objects: { task, chore },
+        objects: { task, chore, trip },
         scope: caller.id,
         caller,
         device: caller,

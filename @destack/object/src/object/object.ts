@@ -6780,6 +6780,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             }
         }
 
+        // require the methods that move a state, whose transitions clients do not call
+        const moves = Object.values(type.fields).flatMap(({ machine }) =>
+            Object.entries(machine?.transitions ?? {}),
+        );
+        for (const [name, { method, to, visibility }] of moves) {
+            if (method === undefined) {
+                continue;
+            } else if (!Object.hasOwn(methods, method)) {
+                throw new TypeError(
+                    `object '${type.name}' moves to '${to}' by '${method}', which is not a method of it`,
+                );
+            } else if (visibility === undefined || visibility === "client") {
+                throw new TypeError(
+                    `object '${type.name}' moves to '${to}' by '${method}', but clients call its transition '${name}'`,
+                );
+            }
+        }
+
         // require the method that marks an object as read
         const { unread } = type.presentation;
         if (unread !== undefined && !Object.hasOwn(methods, unread.read)) {

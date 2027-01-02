@@ -180,7 +180,22 @@ export const Transitions = {
 
         // move each only as a transition between the two states does
         for (const name of moved) {
+            const { object } = context;
+            const machine = present(object.fields[name]?.machine, `state field '${name}'`);
+            const from = schema.string().parse(target[name]);
             const to = schema.string().parse(input[name]);
+
+            // require the method of the move, unless a method runs this update
+            const method = StateMachine.method(machine, from, to);
+            if (method !== undefined && context.execution.parentId === undefined) {
+                throw Transitions.blocked(
+                    object,
+                    object.table[TABLE].encode(present(context.target, "the object")),
+                    machine,
+                    { from, to },
+                    `cannot move ${object.name} '${name}' from '${from}' to '${to}': call '${method}'`,
+                );
+            }
             await Transitions.require(context, name, to, context.isPredicted);
         }
     },
