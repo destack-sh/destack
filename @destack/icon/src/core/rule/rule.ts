@@ -94,6 +94,30 @@ const MARKS: Readonly<Record<string, string>> = {
         '<path d="M7.5 13A4.5 5.5 0 1 0 16.5 13A4.5 5.5 0 1 0 7.5 13M3 8.5L8 10.75M21 8.5L16 10.75M3 19L8 16M21 19L16 16M12 7.5V3.5"/>',
     "dollar-small":
         '<path d="M17 8C15.5 5 7.5 5 7.5 8.75S17 11.5 17 15.5S8.5 19 6.5 16M12 2.5V6M12 18V21.5"/>',
+    "archive-small":
+        '<path d="M3.5 6.5H20.5V11.5H3.5Z" fill="currentColor" stroke="none"/><path d="M6.5 11.5V19.5H17.5V11.5"/>',
+    "folder-small": '<path d="M5 19V8H10.5L12 10.5H19V19Z"/>',
+    "flag-small":
+        '<path d="M7 21V5"/><path d="M7 3.5H20L16.5 8.75L20 14H7Z" fill="currentColor" stroke="none"/>',
+    "tag-small": '<path d="M5 5H11.5L19.5 13L13 19.5L5 11.5Z"/>',
+    "pin-small":
+        '<path d="M7 3H17V5.5H15.5V10L19 14.5H5L8.5 10V5.5H7Z" fill="currentColor" stroke="none"/><path d="M12 14V21.5"/>',
+    "star-small":
+        '<path d="M12 3.5L14.4 9.3L20.6 9.7L15.8 13.7L17.3 19.8L12 16.5L6.7 19.8L8.2 13.7L3.4 9.7L9.6 9.3Z" fill="currentColor" stroke="none"/>',
+    "cup-small":
+        '<path d="M4.5 8H15.5V14A4 4 0 0 1 11.5 18H8.5A4 4 0 0 1 4.5 14ZM15.5 9.5H17A2.5 2.5 0 0 1 17 14.5H15.5"/>',
+    "palm-small":
+        '<path d="M11 21C13 17 13 13.5 12 9.5M4 12.5C5.5 8 9 7 12 9.5C15 7 18.5 8 20 12.5M6 4.5C9 4 11 6 12 9.5C13 6 15 4 18 4.5"/>',
+    "share-small": '<path d="M12 14V5M7.5 8.5L12 4L16.5 8.5M5 13.5V19H19V13.5"/>',
+    "calendar-small":
+        '<path d="M8.5 8V4.5M15.5 8V4.5M5.5 11V19.5H18.5V11"/><path d="M4 7H20V12H4Z" fill="currentColor" stroke="none"/>',
+    "moon-small":
+        '<path d="M10 3.5A9 9 0 1 0 20.5 14A7.25 7.25 0 0 1 10 3.5Z" fill="currentColor" stroke="none"/>',
+    "paperclip-small": '<path d="M7 9V15.5A4.75 4.75 0 0 0 16.5 15.5V7A3 3 0 0 0 10.5 7V14.5"/>',
+    "repeat-small":
+        '<path d="M5 11V8.5H16.5M13.5 5L17 8.5L13.5 12M19 13V16.5H7.5M10.5 13L7 16.5L10.5 20"/>',
+    "bookmark-small":
+        '<path d="M6.5 3.5H17.5V20.5L12 15.5L6.5 20.5Z" fill="currentColor" stroke="none"/>',
 };
 
 /** The containers and frames a mark sits in: its center, scale, and the radius it clears. */
@@ -782,6 +806,29 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["pen-check", ["pen", "check"]],
     ["pen-x", ["pen", "x"]],
     ["pen-tool-plus", ["pen-tool", "plus"]],
+    ["mail-archive", ["mail", "archive-small"]],
+    ["mail-flag", ["mail", "flag-small"]],
+    ["mail-tag", ["mail", "tag-small"]],
+    ["mail-pin", ["mail", "pin-small"]],
+    ["mail-folder", ["mail", "folder-small"]],
+    ["mail-moon", ["mail", "moon-small"]],
+    ["mail-arrow-right", ["mail", "arrow-right"]],
+    ["mail-calendar", ["mail", "calendar-small"]],
+    ["mail-paperclip", ["mail", "paperclip-small"]],
+    ["calendar-share", ["calendar", "share-small"]],
+    ["calendar-tree-palm", ["calendar", "palm-small"]],
+    ["calendar-coffee", ["calendar", "cup-small"]],
+    ["calendar-flag", ["calendar", "flag-small"]],
+    ["calendar-bookmark", ["calendar", "bookmark-small"]],
+    ["task-star", ["task", "star-small"]],
+    ["task-flag", ["task", "flag-small"]],
+    ["task-bell", ["task", "bell-small"]],
+    ["task-calendar", ["task", "calendar-small"]],
+    ["task-repeat", ["task", "repeat-small"]],
+    ["task-arrow-right", ["task", "arrow-right"]],
+    ["task-archive", ["task", "archive-small"]],
+    ["task-tag", ["task", "tag-small"]],
+    ["target-check", ["target", "check"]],
     ["mail-heart", ["mail", "heart"]],
     ["mail-bell", ["mail", "bell-small"]],
     ["mail-link", ["mail", "link"]],
