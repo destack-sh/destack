@@ -42,6 +42,7 @@ export { ContextNotFoundError, NoOwnerError } from "@solidjs/signals";
 export { onBrowser } from "./browser.ts";
 export { createEffect } from "./effect.ts";
 export { createMemo } from "./memo.ts";
+export { createStream } from "./stream.ts";
 export { createControllableSignal, type ControllableValue, isPromiseLike } from "./controllable.ts";
 export type {
     Accessor,
