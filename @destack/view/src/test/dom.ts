@@ -408,14 +408,14 @@ export async function changed(
     });
 
     // give up once the time passes on the test's clock, moving time until either happens
-    const { tab } = testWorld();
+    const { simulation, tab } = testWorld();
     const { clock } = tab;
-    const timer = clock.setTimeout(
-        () => reject(new TypeError(`the element never changed within ${milliseconds} ms`)),
-        milliseconds,
-    );
+    const timer = clock.setTimeout(() => {
+        const shown = JSON.stringify(element.textContent);
+        reject(new TypeError(`element is invalid after ${milliseconds} ms: shows ${shown}`));
+    }, milliseconds);
     try {
-        await promise;
+        await simulation.wait(promise);
     } finally {
         observer.disconnect();
         clock.clearTimeout(timer);
