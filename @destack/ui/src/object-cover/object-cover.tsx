@@ -456,7 +456,12 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                                         keyed={(each) => each.row.id}
                                         fallback={fields()}
                                     >
-                                        {(each) => <ObjectCoverContent object={each()} />}
+                                        {(each) => (
+                                            <ObjectCoverContent
+                                                object={each()}
+                                                title={appearance()?.title}
+                                            />
+                                        )}
                                     </For>
                                 </AsyncBoundary>
                             </span>
@@ -542,6 +547,8 @@ function ObjectCoverLead(properties: {
 function ObjectCoverContent(properties: {
     /** The object. */
     readonly object: LookupObject;
+    /** The title of the object around. */
+    readonly title: string | undefined;
 }): JSX.Element {
     // read how it looks
     const reference = () => LookupObject.reference(properties.object);
@@ -556,23 +563,39 @@ function ObjectCoverContent(properties: {
         return type.properties.find((name) => type.valueType(name).kind === "person" && has(name));
     };
 
+    // replace a repeated title by the description
+    const description = () => {
+        const shown = appearance();
+
+        return shown !== undefined && shown.title === properties.title
+            ? shown.description
+            : undefined;
+    };
+
     return (
         <span {...style.attrs(styles.content)}>
-            <Show when={appearance()}>
-                {(shown) => (
-                    <>
-                        <ObjectIcon reference={reference()} appearance={shown()} />
-                        <span
-                            {...style.attrs(
-                                styles.title,
-                                properties.object.type.isFinished(properties.object.row) &&
-                                    styles.quiet,
-                            )}
-                        >
-                            <LineText text={shown().title} />
-                        </span>
-                    </>
-                )}
+            <Show
+                when={description()}
+                fallback={
+                    <Show when={appearance()}>
+                        {(shown) => (
+                            <>
+                                <ObjectIcon reference={reference()} appearance={shown()} />
+                                <span
+                                    {...style.attrs(
+                                        styles.title,
+                                        properties.object.type.isFinished(properties.object.row) &&
+                                            styles.quiet,
+                                    )}
+                                >
+                                    <LineText text={shown().title} />
+                                </span>
+                            </>
+                        )}
+                    </Show>
+                }
+            >
+                {(shown) => <span {...style.attrs(styles.text)}>{shown()}</span>}
             </Show>
             <Show when={date()}>
                 {(name) => (
