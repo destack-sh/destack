@@ -8436,7 +8436,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     guestbook: ["book", "sign", "visitors"],
     barstool: ["bar", "pub", "seat", "stool"],
     "conference-phone": ["call", "meeting", "speaker", "table"],
-    "name-tag": ["badge", "event", "hello", "sticker"],
     "news-van": ["broadcast", "live", "satellite", "truck"],
     "baby-monitor": ["listen", "nursery", "walkie"],
     "news-anchor": ["desk", "host", "presenter", "studio", "tv"],

@@ -1667,6 +1667,7 @@ export const ALIASES = {
     mute: "volume-x",
     "mute-chat": "bell-off",
     mux: "multiplexer",
+    "name-tag": "name-badge",
     "nand-gate": "logic-nand",
     nap: "person-sleeping",
     narration: "voiceover",

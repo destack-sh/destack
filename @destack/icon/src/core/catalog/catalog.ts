@@ -3462,7 +3462,6 @@ export const CATEGORIES = [
             "mic-off",
             "mic-signal",
             "mic-vocal",
-            "name-tag",
             "news-anchor",
             "news-van",
             "phone",
