@@ -455,9 +455,16 @@ export class RelationGraph {
         object: ObjectType,
         name: string,
     ): { readonly object: ObjectType; readonly relation: Relation } {
-        // refuse a name the type does not relate by
+        // refuse a relation of a layout until the graph has its type
         const found = this.find(object, name);
-        if (found === undefined) {
+        if (found === undefined && RelationGraph.followed(object).includes(name)) {
+            throw ObjectError.of(
+                "TYPE_UNAVAILABLE",
+                `type of '${object.name}.${name}' is unavailable: not described yet`,
+            );
+        }
+        // refuse a name the type does not relate by
+        else if (found === undefined) {
             throw ObjectError.of(
                 "INCLUDE_INVALID",
                 `include '${name}' is invalid: unknown to object ${object.name}`,

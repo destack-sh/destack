@@ -248,6 +248,7 @@ export const ObjectError = defineErrorFamily({
         REPLICA_UNAVAILABLE: {},
         SERVER_UNAVAILABLE: {},
         SETTLEMENT_UNAVAILABLE: {},
+        TYPE_UNAVAILABLE: {},
         WAKE_UP_UNAVAILABLE: {},
         WORKLOAD_UNAVAILABLE: {},
 

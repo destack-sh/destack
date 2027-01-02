@@ -338,9 +338,9 @@ test("open offline with stored types from before a layout", async () => {
         types: ["draft", "page", "space"],
         pages: ["Discussed", "Quiet", "Unsent"],
         discussed: [
-            "BAD_REQUEST",
-            "INCLUDE_INVALID",
-            "include 'remarks' is invalid: unknown to object page",
+            "SERVICE_UNAVAILABLE",
+            "TYPE_UNAVAILABLE",
+            "type of 'page.remarks' is unavailable: not described yet",
         ],
     });
 });
