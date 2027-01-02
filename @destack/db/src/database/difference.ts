@@ -369,10 +369,13 @@ export class DatabaseDifference {
      */
     async restrict({
         isHistoryAbsent,
+        isAdded = () => false,
         isDeleted = () => false,
     }: {
         /** Whether the base lacks the history of the snapshot. */
         readonly isHistoryAbsent: boolean;
+        /** Whether to add the rows of a table even if no owner is added, false by default. */
+        readonly isAdded?: (table: Table) => boolean;
         /** Whether to delete the rows of a table even if their owners stay, false by default. */
         readonly isDeleted?: (table: Table) => boolean;
     }): Promise<DatabaseDifference> {
@@ -398,7 +401,9 @@ export class DatabaseDifference {
             ({ reference }) => reference.source,
         );
         const restricted = this.map((table, each) =>
-            each.kind === "deleted" && isRestricted(table) && isDeleted(table)
+            isRestricted(table) &&
+            ((each.kind === "added" && isAdded(table)) ||
+                (each.kind === "deleted" && isDeleted(table)))
                 ? each
                 : restrictRow(table, each, owners.get(table[TABLE].sqlName) ?? [], isHistoryAbsent),
         );

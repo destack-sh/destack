@@ -1530,7 +1530,7 @@ export const Parent = {
  *
  * "all": copied; a restore adds, changes and deletes them; an import reads them.
  * "missing": copied; a restore adds missing ones, those of an object with it; an import reads them.
- * "owned": copied; a restore adds and deletes them with the row that owns them; no file has them.
+ * "owned": copied; a restore adds and deletes them with their owner; an import adds them.
  * "history": copied; a restore adds them where all history is missing; an import moves them.
  * "none": neither copied, restored nor imported.
  */
