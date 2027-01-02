@@ -85,7 +85,7 @@ export function FrameRoute(properties: {
     const actions = useActions();
     onCleanup(actions.handle(closeItem, { isEnabled: isOpen, run: () => navigation.close() }));
 
-    // store the widths the person sets on this device
+    // store the widths the person sets in this app
     const [stored, store] = useSetting(layouts);
     const resize = (layout: readonly number[]) => {
         if (layout.length === 2) {

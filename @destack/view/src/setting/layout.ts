@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import { ShellLayout } from "../frame/layout.ts";
 import { memoryGroup } from "./group.ts";
 
-/** The shares of each resizable layout a person arranged, by the layout's key. */
+/** The shares of each resizable layout a person arranged in each app, by the layout's key. */
 export const layouts = defineSetting({
     name: "layouts",
     group: memoryGroup,
@@ -14,6 +14,8 @@ export const layouts = defineSetting({
     schema: schema.record(schema.string(), schema.array(schema.number().min(0).max(100))),
     default: {},
     scope: "user",
+    overrides: ["installation"],
+    place: "installation",
     apply: "immediate",
 });
 
