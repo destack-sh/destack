@@ -25,7 +25,7 @@ import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionDialog } from "../action/index.ts";
 import { Facet } from "../facet/index.ts";
-import { ObjectFilter } from "../object-filter/index.ts";
+import { ObjectFilter, ObjectFilterList } from "../object-filter/index.ts";
 import { Toaster } from "../toast/index.ts";
 import { RevisionLayout } from "./revision.tsx";
 
@@ -109,9 +109,6 @@ const notebook = defineView({
 /** The titles of the rows. */
 const TITLES = { css: "[data-slot=object-list-item-title]" } as const;
 
-/** The rows of changes. */
-const ROWS = { css: "[data-slot=revision-word]" } as const;
-
 /** List the creation of a note. */
 export const revisionCreation = defineScenario({
     of: notebook,
@@ -127,7 +124,7 @@ export const revisionCreation = defineScenario({
             bind: "note",
         },
     ],
-    then: [{ texts: ROWS, is: ["Created"] }],
+    then: [{ texts: TITLES, is: ["Offsite"] }],
 });
 
 /** List a change by its day, in one word. */
@@ -143,7 +140,9 @@ export const revisionLayout = defineScenario({
     ],
     then: [
         { texts: { role: "columnheader" }, is: ["Today"] },
-        { texts: ROWS, is: ["Edited", "Created"] },
+        { texts: TITLES, is: ["Offsite", "Offsite"] },
+        { count: { role: "img", name: "Edited" }, is: 1 },
+        { count: { role: "img", name: "Created" }, is: 1 },
     ],
 });
 
@@ -160,8 +159,10 @@ export const revisionRename = defineScenario({
         { call: "note.update", as: "owner", input: { id: "$note", title: "Launch plan for May" } },
     ],
     then: [
-        { texts: TITLES, is: ["Launch plan for May", "Launch plan for May"] },
-        { texts: ROWS, is: ["Edited", "Created"] },
+        {
+            texts: TITLES,
+            is: ["Launch plan for May", "Launch plan for May"],
+        },
     ],
 });
 
@@ -177,8 +178,8 @@ export const revisionUndo = defineScenario({
             click: { role: "button", name: "Undo", nth: 0 },
             then: [
                 {
-                    texts: ROWS,
-                    is: ["Edited", "Edited", "Created"],
+                    texts: TITLES,
+                    is: ["Offsite", "Offsite"],
                 },
             ],
         },
@@ -197,8 +198,8 @@ export const revisionUndoCreation = defineScenario({
             click: { role: "button", name: "Undo", nth: 1 },
             then: [
                 {
-                    texts: ROWS,
-                    is: ["Deleted", "Edited", "Created"],
+                    texts: TITLES,
+                    is: ["Offsite", "Offsite", "Offsite"],
                 },
             ],
         },
@@ -217,7 +218,12 @@ export const revisionRemoved = defineScenario({
         { call: "folder.create", as: "owner", input: { label: "Plans" }, bind: "folder" },
         { call: "folder.delete", as: "owner", input: { id: "$folder" } },
     ],
-    then: [{ texts: TITLES, is: ["Plans", "Plans", "Offsite"] }],
+    then: [
+        {
+            texts: TITLES,
+            is: ["Plans", "Plans", "Offsite"],
+        },
+    ],
 });
 
 /** Open the changes by type. */
@@ -252,7 +258,10 @@ export const revisionTypes = defineScenario({
         },
         {
             click: { role: "button", name: "Notes 2" },
-            then: [{ texts: { role: "status" }, is: ["note"] }],
+            then: [
+                { texts: { role: "status" }, is: ["note"] },
+                { texts: { css: "[data-slot=filter-value]" }, is: ["Notes"] },
+            ],
         },
     ],
 });
@@ -300,6 +309,7 @@ function Types(): JSX.Element {
             value={where()}
             onValueChange={setWhere}
         >
+            <ObjectFilterList />
             <Facet facet={facet()} />
             <output>{type()}</output>
         </ObjectFilter>
