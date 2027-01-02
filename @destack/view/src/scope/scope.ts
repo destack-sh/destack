@@ -15,7 +15,7 @@ import {
     Submission,
     Subscription,
 } from "@destack/object/client";
-import { type Accessor, createMemo, onCleanup, untrack } from "solid-js";
+import { type Accessor, createMemo, createStream, onCleanup, untrack } from "../solid/reactive.ts";
 import { ViewContext } from "../declare/context.ts";
 import { useView } from "../page/context.ts";
 import { ViewError } from "../error/error.ts";
@@ -86,7 +86,7 @@ export function useSetting<Value extends schema.Schema>(
 
     // resolve the setting once its replica opens, then after each change in its chain or on the device
     const replica = useReplica(setting, { scope });
-    const resolution = createMemo(
+    const resolution = createStream(
         () => {
             // resolve a visitor's user setting from its default
             const context = view();

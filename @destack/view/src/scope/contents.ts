@@ -1,8 +1,8 @@
 import { ObjectRow, type ObjectType, RelationGraph } from "@destack/object";
-import { Subscription } from "@destack/object/client";
+import { type ObjectStoreDescription, Subscription } from "@destack/object/client";
 import { type JsonObject, schema } from "@destack/schema";
-import { useMount } from "../page/context.ts";
-import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
+import { useMount, type ViewMount } from "../page/context.ts";
+import { type Accessor, createStream, onCleanup } from "../solid/reactive.ts";
 import { useObjectStoreDescription } from "./description.ts";
 import type { LookupObject } from "./lookup.ts";
 import { openTypes } from "./replica.ts";
@@ -19,46 +19,53 @@ export function useObjectContents(
     const mount = useMount();
     const description = useObjectStoreDescription();
 
-    return createMemo(async function* (): AsyncGenerator<readonly LookupObject[]> {
-        // read the object where the view stands
-        const { type, row } = object();
-        const relation = countedOf(type);
-        const mounted = mount();
-        const { packages } = description();
+    return createStream(() => {
+        // stop following once the object changes or the component goes
         const stop = new AbortController();
         onCleanup(() => stop.abort());
 
-        // start without any
-        yield [];
-
-        // declare them where the view's replica lacks them
-        const references = packages
-            .flatMap((each) => each.types)
-            .filter((each) => each.packageId === type.package.id);
-        const { signal } = stop;
-        const replica = await openTypes(mounted, row.scope, references, signal);
-        const container = replica.$type(type.typeReference);
-        const types = replica.$objects.value.filter((each) => each.package.id === type.package.id);
-        const nested = nestedOf(container, types);
-
-        // follow those its progress counts, read with it
-        if (relation !== undefined) {
-            const live = replica
-                .$collection(container)
-                .findMany({ where: { id: row.id }, with: { [relation]: { limit } }, limit: 1 })
-                .subscribe();
-            const contained = new RelationGraph(types).related(container, relation).object;
-            yield* contents(live, contained, signal, ([first]) => first?.[relation] ?? []);
-        }
-        // follow those nested in it
-        else if (nested !== undefined) {
-            const live = replica
-                .$collection(nested)
-                .findMany({ where: { parent: { id: row.id } }, limit })
-                .subscribe();
-            yield* contents(live, nested, signal, (rows) => rows);
-        }
+        return follow(object(), limit, mount(), description(), stop.signal);
     });
+}
+
+/** Yield no objects at first, then the contents of an object after each change. */
+async function* follow(
+    { type, row }: LookupObject,
+    limit: number,
+    mount: ViewMount,
+    { packages }: ObjectStoreDescription,
+    signal: AbortSignal,
+): AsyncGenerator<readonly LookupObject[]> {
+    // start without any
+    yield [];
+
+    // declare them where the view's replica lacks them
+    const references = packages
+        .flatMap((each) => each.types)
+        .filter((each) => each.packageId === type.package.id);
+    const replica = await openTypes(mount, row.scope, references, signal);
+    const container = replica.$type(type.typeReference);
+    const types = replica.$objects.value.filter((each) => each.package.id === type.package.id);
+    const relation = countedOf(type);
+    const nested = nestedOf(container, types);
+
+    // follow those its progress counts, read with it
+    if (relation !== undefined) {
+        const live = replica
+            .$collection(container)
+            .findMany({ where: { id: row.id }, with: { [relation]: { limit } }, limit: 1 })
+            .subscribe();
+        const contained = new RelationGraph(types).related(container, relation).object;
+        yield* contents(live, contained, signal, ([first]) => first?.[relation] ?? []);
+    }
+    // follow those nested in it
+    else if (nested !== undefined) {
+        const live = replica
+            .$collection(nested)
+            .findMany({ where: { parent: { id: row.id } }, limit })
+            .subscribe();
+        yield* contents(live, nested, signal, (rows) => rows);
+    }
 }
 
 /** Yield the objects of a type each read of some rows has, then close it. */

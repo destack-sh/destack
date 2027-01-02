@@ -15,12 +15,13 @@ import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import {
     type Accessor,
     createMemo,
+    createStream,
     createRoot,
     getOwner,
     onCleanup,
     type Owner,
     runWithOwner,
-} from "solid-js";
+} from "../solid/reactive.ts";
 import { openTypes } from "./replica.ts";
 
 /** A package of the space's apps, whose reads are null while it is unavailable. */
@@ -120,7 +121,7 @@ export class PackageState {
         const seed = this.implementation.build;
 
         return runWithOwner(this.#owner, () =>
-            createMemo(() => {
+            createStream(() => {
                 const stopping = new AbortController();
                 onCleanup(() => stopping.abort());
 
@@ -135,7 +136,7 @@ export function useObjectStoreDescription(): Accessor<ObjectStoreDescription> {
     // describe the machine on the first read
     const mount = useMount();
 
-    return createMemo(() => describeStore(mount()), { lazy: true });
+    return createStream(() => describeStore(mount()), { lazy: true });
 }
 
 /** Describe what the machine serves: as last read, then the current packages where they differ. */

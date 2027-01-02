@@ -26,6 +26,7 @@ import { openTypes } from "./replica.ts";
 import {
     type Accessor,
     createMemo,
+    createStream,
     createRoot,
     createSignal,
     getOwner,
@@ -85,7 +86,7 @@ export class ObjectLookup {
 
     /** Read the principals of the person's spaces, asking once per page. */
     async principals(localization: Localization): Promise<readonly Choice[]> {
-        // ask once
+        // ask once, then title them and the person's groups in the person's language
         //  NOTE #Incomplete: a member who joins later shows after a reload
         const host = this.host();
         const [principals, groups] = await Promise.all([
@@ -543,7 +544,7 @@ class LookupGroup {
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
                     // wait for the first read
-                    const read = createMemo(() => {
+                    const read = createStream(() => {
                         const stop = new AbortController();
                         onCleanup(() => stop.abort());
 

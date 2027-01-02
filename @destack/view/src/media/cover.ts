@@ -13,7 +13,7 @@ import { Loading } from "../solid/loading.ts";
 import {
     type Accessor,
     createEffect,
-    createMemo,
+    createStream,
     createSignal,
     onCleanup,
     onSettled,
@@ -196,7 +196,7 @@ function useCoverStorage(object: CoverObject, queue: CoverQueue) {
     // follow whether its space is online
     const { scope } = object.reference;
     const mount = useMount();
-    const sync = createMemo(() => {
+    const sync = createStream(() => {
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
