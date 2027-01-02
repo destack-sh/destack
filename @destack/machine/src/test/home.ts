@@ -1,5 +1,4 @@
 import type { Environment } from "@destack/environment";
-import { connection, integration } from "@destack/connection/object";
 import connectionPackage from "@destack/connection/package";
 import connectionServer from "@destack/connection/server";
 import forgePackage from "@destack/forge/package";
@@ -42,14 +41,14 @@ export const FORGE: TestPackage = {
     providers: [],
 };
 
-/** The types the forge follows as its installation: the connections, its names and its callers. */
-const FORGE_FOLLOWS: readonly ObjectType[] = [connection, integration, claim, space];
+/** The types the forge follows as its installation: its names and its callers. */
+const FORGE_FOLLOWS: readonly ObjectType[] = [claim, space];
 
 /** The options of a world whose platform home serves the vault, the connections and the forge. */
 export const FORGE_HOME_OPTIONS = {
     ...TestPackage.options([VAULT, CONNECTION, FORGE]),
     tables: gitStorage.tables,
-    // replicate the connections the forge follows as its installation, beside its names and callers
+    // replicate the names and callers that the forge follows as its installation
     follows: FORGE_FOLLOWS,
     resources: (directory: string, environment: Environment<"files" | "process" | "host">) => ({
         providers: [gitProvider(directory, gitStorage, environment)],
