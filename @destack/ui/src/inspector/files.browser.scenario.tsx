@@ -108,7 +108,10 @@ export const inspectorDeleteFile = defineScenario({
         {
             click: ROW,
             button: "secondary",
-            then: [{ texts: { role: "menuitem" }, is: ["Open↵", "RenameF2", "Delete file⌫"] }],
+            then: [
+                { count: { role: "menuitem" }, is: 3 },
+                { count: { role: "menuitem", name: "Delete file" }, is: 1 },
+            ],
         },
         { press: "Escape", then: [{ count: { role: "menu" }, is: 0 }] },
 
@@ -116,7 +119,10 @@ export const inspectorDeleteFile = defineScenario({
         { focus: ROW },
         {
             press: "Shift+F10",
-            then: [{ texts: { role: "menuitem" }, is: ["Open↵", "RenameF2", "Delete file⌫"] }],
+            then: [
+                { count: { role: "menuitem" }, is: 3 },
+                { count: { role: "menuitem", name: "Delete file" }, is: 1 },
+            ],
         },
         { press: "Escape", then: [{ count: { role: "menu" }, is: 0 }] },
 

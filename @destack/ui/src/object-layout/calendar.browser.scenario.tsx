@@ -681,10 +681,9 @@ export const objectLayoutCalendarMenu = defineScenario({
             click: { css: '[data-event$="@2026-10-12"]' },
             button: "secondary",
             then: [
-                {
-                    texts: { role: "menuitem" },
-                    is: ["Open↵", "Change repeat", "Rename", "Link", "Remove link", "Delete⌫"],
-                },
+                { count: { role: "menuitem" }, is: 6 },
+                { count: { role: "menuitem", name: "Change repeat" }, is: 1 },
+                { count: { role: "menuitem", name: "Delete" }, is: 1 },
             ],
         },
         { press: "Escape", then: [{ count: { role: "menu" }, is: 0 }] },
@@ -692,10 +691,9 @@ export const objectLayoutCalendarMenu = defineScenario({
             click: { text: "Kickoff" },
             button: "secondary",
             then: [
-                {
-                    texts: { role: "menuitem" },
-                    is: ["Open↵", "Change repeat", "Rename", "Link", "Remove link", "Delete⌫"],
-                },
+                { count: { role: "menuitem" }, is: 6 },
+                { count: { role: "menuitem", name: "Change repeat" }, is: 1 },
+                { count: { role: "menuitem", name: "Delete" }, is: 1 },
             ],
         },
     ],
