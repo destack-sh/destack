@@ -38,6 +38,7 @@ import { type ElementProperties, mergeProperties, renderElement } from "../rende
 import { ShellLayout } from "@destack/view/frame/layout";
 import { bands, column, safeArea, titlebar } from "./bands.stylex.ts";
 import { isEscapeTaken } from "@destack/view/primitives/escape";
+import { createMediaQuery } from "@destack/view/primitives/media";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -71,6 +72,11 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
     start: "panel-left",
     end: "panel-right",
 };
+
+/** The width of a window's regions beside its content, in rem: the rail, the sidebar, the inspector. */
+const REGIONS_WIDTH = 50;
+/** The least width of a column of the content, in rem: a list with its titles in one line. */
+const COLUMN_WIDTH = 25;
 
 /** The least width of a region beside the content, which fits a property's name and value. */
 const LEAST = "12rem";
@@ -408,6 +414,8 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
     readonly onLayoutChange: (layout: ShellLayout) => void;
     /** What the content shows, such as its address: an open start sheet closes as it changes. */
     readonly place?: string | undefined;
+    /** The pages side by side in the content, one when absent. */
+    readonly columns?: number | undefined;
 };
 
 /** A shell's arrangement as its parts read and change it. */
@@ -420,6 +428,8 @@ export class ShellState {
     readonly size: Accessor<WindowSize>;
     /** The region open over the content, null with none. */
     readonly sheet: Accessor<PanelRegion | null>;
+    /** Whether the columns of the content leave no room for the end region. */
+    readonly #isCrowded: Accessor<boolean>;
     /** Whether the shell shows served markup, without a measured size. */
     readonly isServed: Accessor<boolean>;
     /** Whether a dialog or sheet of the content covers it. */
@@ -456,6 +466,11 @@ export class ShellState {
         this.#setCovers = (change) => void setCovers(change);
         this.layout = () => properties.layout;
         this.size = size;
+        const columns = createMemo(() => properties.columns ?? 1);
+        const isFitting = createMemo(() =>
+            createMediaQuery(`(width >= ${String(REGIONS_WIDTH + columns() * COLUMN_WIDTH)}rem)`),
+        );
+        this.#isCrowded = () => columns() > 1 && !isFitting()();
         this.sheet = sheet;
         this.#setSheet = setSheet;
         this.#change = (layout) => properties.onLayoutChange(layout);
@@ -463,11 +478,11 @@ export class ShellState {
 
     /** Read where a region sits: beside the content, or over it as a sheet. */
     arrangement(region: PanelRegion): "beside" | "over" {
-        // lay both over a focused or compact shell's content, and the end over a medium one's
+        // lay both over a focused or compact shell's content, and the end over a crowded one's
         const isOver =
             this.layout().mode === "focus" ||
             this.size() === "compact" ||
-            (this.size() === "medium" && region === "end");
+            (region === "end" && (this.size() === "medium" || this.#isCrowded()));
 
         return isOver ? "over" : "beside";
     }
