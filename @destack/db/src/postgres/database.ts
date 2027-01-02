@@ -147,9 +147,7 @@ export function postgresChannel(
     // send each payload on a reserved connection, failing the listeners as it fails
     const send = (payload: string, delivery: Delivery) => {
         const sending = name.then((resolved) =>
-            environment.scheduler.waitUntil(
-                pool.run(environment, (sql) => sql`SELECT pg_notify(${resolved}, ${payload})`),
-            ),
+            environment.scheduler.waitUntil(pool.notify(environment, resolved, payload)),
         );
         track(sending);
         void sending.catch((error: unknown) => {

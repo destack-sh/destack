@@ -263,6 +263,20 @@ export class PostgresPool {
         }
     }
 
+    /** Notify a channel once a connection is free, however long the pool's transactions take. */
+    async notify(
+        environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+        channel: string,
+        payload: string,
+    ): Promise<void> {
+        const sql = await this.reserve(environment, Infinity);
+        try {
+            await sql`SELECT pg_notify(${channel}, ${payload})`;
+        } finally {
+            this.release(sql);
+        }
+    }
+
     /** Create a database unless it exists, collating text by byte, with its session defaults. */
     async create(
         name: string,
@@ -445,14 +459,15 @@ export class PostgresPool {
         );
     }
 
-    /** Reserve an idle connection, failing once none frees within the wait. */
+    /** Reserve an idle connection, failing once none frees within a wait in milliseconds. */
     async reserve(
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+        wait: number = this.#wait,
     ): Promise<postgres.Sql> {
         // take an idle connection or wait for one, counting it used
         this.#users += 1;
         const sql = await this.#measureWait(
-            async () => this.#takeIdle() ?? (await this.#waitReleased(environment)),
+            async () => this.#takeIdle() ?? (await this.#waitReleased(environment, wait)),
         ).catch((error: unknown) => {
             this.#leave();
             throw error;
@@ -474,6 +489,7 @@ export class PostgresPool {
     /** Wait for a released connection, failing once none comes within the wait. */
     async #waitReleased(
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
+        wait: number,
     ): Promise<postgres.Sql> {
         // queue the wait, keeping the world's time while other worlds' work has connections
         const { clock, scheduler } = environment;
@@ -486,11 +502,16 @@ export class PostgresPool {
             scheduler.waitUntil(ended.promise).catch(reportError);
         }
         try {
+            // wait for the release alone without a limit
+            if (wait === Infinity) {
+                return await released.promise;
+            }
+
             // race the release against the wait on the clock
             const stop = new AbortController();
             const sql = await Promise.race([
                 released.promise,
-                clock.sleep(this.#wait, stop.signal).then(
+                clock.sleep(wait, stop.signal).then(
                     () => undefined,
                     (error: unknown) => {
                         if (!stop.signal.aborted) {
@@ -510,7 +531,7 @@ export class PostgresPool {
             this.#timeouts.add(1, pool);
             throw DatabaseError.of(
                 "CONNECTION_UNAVAILABLE",
-                `connection is unavailable: every one stayed in a transaction for ${this.#wait} ms`,
+                `connection is unavailable: every one stayed in a transaction for ${wait} ms`,
             );
         } catch (error) {
             // leave the queue, handing on a connection a release gave the wait meanwhile
