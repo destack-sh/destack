@@ -14,6 +14,7 @@ import {
     createContext,
     type JSX,
     type LinkAttributes,
+    type LinkPlacement,
     Loading,
     omit,
     Show,
@@ -44,7 +45,7 @@ export interface ObjectNavigation {
     /** Link an object to its page, none where nothing opens it. */
     readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
     /** Open an object's page where the placement asks. */
-    readonly open: (reference: ObjectReference, placement: FramePlacement) => void;
+    readonly open: (reference: ObjectReference, placement: LinkPlacement) => void;
     /** Open an object's page here and move the focus into it, as after creating it. */
     readonly enter: (reference: ObjectReference) => void;
     /** Show a location of an app, such as another app's list, where the placement asks. */

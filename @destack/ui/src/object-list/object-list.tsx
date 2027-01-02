@@ -20,11 +20,13 @@ import { useObjectDraggable } from "../drag/index.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
+import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import {
+    type ActionRun,
     type Accessor,
     createContext,
     createMemo,
@@ -34,6 +36,7 @@ import {
     onCleanup,
     place,
     Show,
+    createEffect,
     untrack,
     useActionContext,
     useActions,
@@ -42,12 +45,17 @@ import {
     useLocale,
     useSelection,
     createSignal,
+    handle,
+    PeekNavigation,
+    useEnvironment,
+    usePeek,
 } from "@destack/view";
 import {
     ActionBar,
     ActionButton,
     ActionSwipeMark,
     nextItem,
+    peekItem,
     previousItem,
     useActionSwipe,
 } from "../action/index.ts";
@@ -384,6 +392,10 @@ export class ObjectListState<Row extends ObjectRow> {
     readonly grid: GridListState<Row>;
     /** Move objects into a group after one of them, undefined where the type moves none. */
     readonly move: ((move: GridListMove) => void) | undefined;
+    /** Show an object beside the list, or close the one shown, undefined outside a frame. */
+    readonly peek: ((row: Row) => void) | undefined;
+    /** The object beside the list, null for none. */
+    readonly #peeked: Accessor<ObjectReference | null>;
     /** What it lists. */
     readonly #options: ObjectListOptions<Row>;
     /** How deep each object nests under others of its group, by identifier. */
@@ -408,6 +420,21 @@ export class ObjectListState<Row extends ObjectRow> {
         const navigation = useContext(ObjectNavigationContext);
         this.object = options.object;
         this.#options = options;
+
+        // show an object beside the list, or close the one shown
+        const peeked = usePeek();
+        const environment = useEnvironment();
+        this.#peeked = peeked;
+        this.peek =
+            navigation === null
+                ? undefined
+                : (row) => {
+                      if (this.isPeeked(row.id)) {
+                          PeekNavigation.close(environment.navigation);
+                      } else {
+                          navigation.open(options.object.page(row), "peek");
+                      }
+                  };
 
         // list every group, each before the groups inside it
         const groups = createMemo(() => options.groups().flatMap((each) => each.walk()));
@@ -513,6 +540,41 @@ export class ObjectListState<Row extends ObjectRow> {
                       }
                   };
 
+        // show the next object once a command takes the one beside the list away
+        if (navigation !== null) {
+            let before: readonly string[] = [];
+            let handled: ActionRun | null = null;
+            createEffect(
+                () => ({ shown: peeked(), ids: [...this.#rows().keys()] }),
+                ({ shown, ids }) => {
+                    // read what changed since the last rows
+                    const earlier = before;
+                    const run = untrack(() => actions.undo().newest());
+                    const isNew = run !== null && run !== handled;
+                    before = ids;
+                    handled = run;
+
+                    // keep an object that left by a change of a value or of the list
+                    const index = shown === null ? -1 : earlier.indexOf(shown.id);
+                    const isCommand = isNew && run.action.call?.field === undefined;
+                    if (shown === null || index < 0 || ids.includes(shown.id) || !isCommand) {
+                        return;
+                    }
+
+                    // open the one after it, else the one before it, else none
+                    const isListed = (id: string) => ids.includes(id);
+                    const next =
+                        earlier.slice(index + 1).find(isListed) ??
+                        earlier.slice(0, index).findLast(isListed);
+                    if (next === undefined) {
+                        PeekNavigation.close(environment.navigation);
+                    } else {
+                        navigation.open(options.object.page(untrack(() => this.row(next))), "peek");
+                    }
+                },
+            );
+        }
+
         // list the headings and the open groups' rows
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
@@ -572,7 +634,14 @@ export class ObjectListState<Row extends ObjectRow> {
             ...(navigation === null
                 ? {}
                 : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
-            onActiveChange: (row) => options.onActiveChange?.(row),
+            onActiveChange: (row) => {
+                // show the object the person moves to in place of the one beside the list
+                const shown = untrack(peeked);
+                if (shown !== null && options.object.is(shown) && shown.id !== row.id) {
+                    navigation?.open(options.object.page(row), "peek");
+                }
+                options.onActiveChange?.(row);
+            },
             onMove: this.move,
             // require a group that accepts the object
             isAllowed: (id, section) => {
@@ -648,6 +717,13 @@ export class ObjectListState<Row extends ObjectRow> {
     /** Report whether the objects in a group or under an object are hidden, by its key. */
     isCollapsed(key: string): boolean {
         return (this.layout.collapsed ?? []).includes(key);
+    }
+
+    /** Report whether an object shows beside the list. */
+    isPeeked(id: string): boolean {
+        const peeked = this.#peeked();
+
+        return peeked !== null && ObjectReference.isSame(peeked, this.reference(id));
     }
 
     /** Whether any object nests under another. */
@@ -782,6 +858,13 @@ export function ObjectList<Row extends ObjectRow>(
     onCleanup(actions.handle(nextItem, { isEnabled: hasRows, run: () => grid.enter(1) }));
     onCleanup(actions.handle(previousItem, { isEnabled: hasRows, run: () => grid.enter(-1) }));
 
+    // show the object the person is on beside the list
+    const active = () => {
+        const key = grid.focus.active();
+
+        return key === undefined ? undefined : grid.collection.item(key);
+    };
+
     // create the list's objects with the values its layout shows, from the list
     const context = useActionContext();
     const starting = () => {
@@ -798,7 +881,19 @@ export function ObjectList<Row extends ObjectRow>(
                 omit(properties, "state"),
                 [text.sm, styles.list],
                 {
-                    ref: place(starting),
+                    ref: [
+                        place(starting),
+                        handle(peekItem, {
+                            isEnabled: () =>
+                                properties.state.peek !== undefined && active() !== undefined,
+                            run: () => {
+                                const row = active();
+                                if (row !== undefined) {
+                                    properties.state.peek?.(row);
+                                }
+                            },
+                        }),
+                    ],
                 },
             )}
         </GridListProvider>
@@ -849,6 +944,8 @@ export interface ObjectListItemProperties<
     readonly isNested: boolean;
     /** Whether the objects under it are hidden. */
     readonly isFolded: boolean;
+    /** Whether the object shows beside the list. */
+    readonly isPeeked: boolean;
     /** Hide the objects under it, or show them. */
     readonly onFold: () => void;
     /** The object's title, as people read it. */
@@ -880,19 +977,19 @@ export function ObjectListRows<Row extends ObjectRow>(
     // label the rows by the objects' titles, and the grid by the layout's
     const locale = useLocale();
     const appearance = useAppearance(properties.state.object);
-    const state = () => properties.state;
-    const isSelecting = createMemo(() => (state().grid.selection?.values().length ?? 0) > 0);
+    const list = () => properties.state;
+    const isSelecting = createMemo(() => (list().grid.selection?.values().length ?? 0) > 0);
 
     return (
         <GridList
-            state={state().grid}
-            aria-label={locale().render(state().layout.title)}
+            state={list().grid}
+            aria-label={locale().render(list().layout.title)}
             label={(row) => TITLE_LINE.plain(appearance(row).title)}
             groupHeader={(heading) =>
                 properties.heading(
                     merge(heading, {
                         get group() {
-                            return state().group(heading.section);
+                            return list().group(heading.section);
                         },
                     }),
                 )
@@ -901,30 +998,33 @@ export function ObjectListRows<Row extends ObjectRow>(
             {(cell) => {
                 const item = merge(cell, {
                     get depth() {
-                        return state().depth(cell.item.id);
+                        return list().depth(cell.item.id);
                     },
                     get isParent() {
-                        return state().isParent(cell.item.id);
+                        return list().isParent(cell.item.id);
                     },
                     get isSelecting() {
                         return isSelecting();
                     },
                     get isNested() {
-                        return state().isNested;
+                        return list().isNested;
                     },
                     get isFolded() {
-                        return state().isCollapsed(cell.item.id);
+                        return list().isCollapsed(cell.item.id);
                     },
-                    onFold: () => state().toggle(cell.item.id),
+                    get isPeeked() {
+                        return list().isPeeked(cell.item.id);
+                    },
+                    onFold: () => list().toggle(cell.item.id),
                     get label() {
                         return TITLE_LINE.plain(appearance(cell.item).title);
                     },
-                    onPick: (isRange: boolean) => state().pick(cell.item.id, isRange),
+                    onPick: (isRange: boolean) => list().pick(cell.item.id, isRange),
                 });
 
                 const context = merge(item, {
                     get object() {
-                        return state().object;
+                        return list().object;
                     },
                 });
 
@@ -979,12 +1079,15 @@ export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.El
     // run the object's main actions as a finger swipes the row
     const swipe = useActionSwipe();
     const rest = mergeProperties(omit(properties, "xstyle", "children"), swipe.attributes());
+    const item = useContext(ItemContext);
+    const isPeeked = () => item?.isPeeked === true;
 
     return (
         <GridListCell
             {...rest}
             {...useObjectDraggable()}
-            xstyle={[styles.item, swipe.style(), properties.xstyle]}
+            aria-current={isPeeked() ? "true" : undefined}
+            xstyle={[styles.item, isPeeked() && state.selected, swipe.style(), properties.xstyle]}
         >
             <ActionSwipeMark swipe={swipe} />
             {properties.children}

@@ -11,6 +11,7 @@ import {
     type ObjectType,
     Layout,
     LayoutArrangement,
+    LayoutOpening,
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -68,6 +69,12 @@ const COMPLETED_TITLES: Readonly<Record<ObjectCompleted, Message>> = {
     week: t.context("option")`Past week`,
     month: t.context("option")`Past month`,
     none: t.context("option")`None`,
+};
+
+/** The titles of where objects open. */
+const OPENING_TITLES: Readonly<Record<LayoutOpening, Message>> = {
+    page: t.context("option")`As page`,
+    peek: t.context("option")`Beside the list`,
 };
 
 /** The titles of how a layout shows the children of objects. */
@@ -302,6 +309,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
             </ToggleGroup>
             <ObjectLayoutOptionsDate />
             <ObjectLayoutOptionsChart />
+            <ObjectLayoutOptionsOpening />
         </>
     );
 }
@@ -381,6 +389,25 @@ function ObjectLayoutOptionsDate(): JSX.Element {
                 />
             )}
         </Show>
+    );
+}
+
+/** Render the choice of where the objects open. */
+function ObjectLayoutOptionsOpening(): JSX.Element {
+    const locale = useLocale();
+    const options = useOptions();
+
+    return (
+        <ObjectLayoutOptionsSelect
+            icon="panel-right-open"
+            title={locale().render(t.context("label")`Open`)}
+            value={options.layout.opening ?? "page"}
+            choices={LayoutOpening.options.map((opening) => ({
+                value: opening,
+                title: locale().render(OPENING_TITLES[opening]),
+            }))}
+            onValueChange={(opening) => options.arrange({ opening: LayoutOpening.parse(opening) })}
+        />
     );
 }
 

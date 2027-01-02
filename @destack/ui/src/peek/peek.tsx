@@ -27,14 +27,17 @@ import {
 import { surface } from "@destack/theme/surface";
 
 /** The panel's share of the peek when it first opens, in percent. */
-const PANEL_SIZE = 35;
+const PANEL_SIZE = 62;
 
-// TODO #Incomplete: Resizable takes pixels only, so this minimum ignores the theme's scaling
+// TODO #Incomplete: Resizable takes pixels only, so these widths ignore the theme's scaling
+/** The content's narrowest width, room for a row's marks and a few words of its title. */
+const CONTENT_MINIMUM = "320px";
+
 /** The panel's narrowest width, room for a label and a value side by side. */
 const PANEL_MINIMUM = "320px";
 
-/** The panel's widest share, in percent, leaving the content most of the room. */
-const PANEL_MAXIMUM = 60;
+/** The panel's widest share, in percent, leaving the content room for its titles. */
+const PANEL_MAXIMUM = 75;
 
 /** The nearest peek, null outside one. */
 const PeekContext = createContext<PeekState | null>(null);
@@ -80,6 +83,9 @@ const styles = style.create({
         boxSizing: "border-box",
         height: "100%",
         overflow: "auto",
+    },
+    beside: {
+        minWidth: CONTENT_MINIMUM,
     },
     covered: {
         visibility: "hidden",
@@ -153,14 +159,21 @@ export function Peek(properties: PeekProperties): JSX.Element {
 export function PeekContent(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    // hide the covered content
+    // hide the covered content, and leave content beside the panel its least width
     const peek = usePeek();
     const isCovered = () => peek.isOpen() && peek.isNarrow();
+    const isBeside = () => peek.isOpen() && !peek.isNarrow();
 
     return (
         <ResizablePanel
             data-slot="peek-content"
-            xstyle={[styles.content, isCovered() && styles.covered, properties.xstyle]}
+            minSize={isBeside() ? CONTENT_MINIMUM : 0}
+            xstyle={[
+                styles.content,
+                isBeside() && styles.beside,
+                isCovered() && styles.covered,
+                properties.xstyle,
+            ]}
         >
             {properties.children}
         </ResizablePanel>
@@ -183,7 +196,7 @@ export function PeekPanel(
             "peek-panel",
             rest,
             () => [
-                [surface.sidebar, styles.panel],
+                [surface.page, styles.panel],
                 peek.isNarrow() && styles.over,
                 transition.panelEnd,
             ],

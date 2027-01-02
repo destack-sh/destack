@@ -10,7 +10,6 @@ import {
     Match,
     omit,
     onCleanup,
-    Outlet,
     PanelOutlet,
     Show,
     Switch,
@@ -27,6 +26,7 @@ import {
     LocationState,
     usePrincipals,
     usePageEntry,
+    PeekNavigation,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
 import { presence } from "@destack/object";
@@ -60,6 +60,7 @@ import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { FramePane } from "./pane.tsx";
+import { FramePeekControls, FrameRoute, useFramePeek } from "./peek.tsx";
 import { PageTitleContext, PageTitleState } from "../page/index.ts";
 import { touch } from "../position/index.ts";
 import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
@@ -157,17 +158,8 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // read the room of the shell's controls
     const room = useRoom();
 
-    // link and open objects: on the view's own route, else Home's at the shell, none without either
-    const link = useLink(properties.view);
-    const navigation: ObjectNavigation = {
-        link: (reference) =>
-            host === null && properties.view.destination(reference) === undefined
-                ? undefined
-                : link.object(reference),
-        open: (reference, placement) => link.open(reference, placement),
-        enter: (reference) => link.enter(reference),
-        show: (location, placement) => link.show(location, placement),
-    };
+    // link and open objects
+    const navigation = useFrameNavigation(untrack(() => properties.view));
 
     // open the object a person is on in a tab, and star it, on a page and in its panels alike
     const actions = useActions();
@@ -234,10 +226,16 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                             styles.routes,
                                         ])}
                                     >
-                                        <Outlet
+                                        <FrameRoute
                                             view={properties.view}
                                             xstyle={styles.below(room("start"), room("end"))}
-                                        />
+                                        >
+                                            {(object) => (
+                                                <FrameNavigationRoot view={properties.view}>
+                                                    {object}
+                                                </FrameNavigationRoot>
+                                            )}
+                                        </FrameRoute>
                                     </div>
                                 </Match>
 
@@ -272,6 +270,35 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     );
 }
 
+/** Link and open objects on the view's own route, else at the shell, none without either. */
+function useFrameNavigation(view: View): ObjectNavigation {
+    const host = useHost();
+    const link = useLink(view);
+
+    return {
+        link: (reference) =>
+            host === null && view.destination(reference) === undefined
+                ? undefined
+                : link.object(reference),
+        open: (reference, placement) => link.open(reference, placement),
+        enter: (reference) => link.enter(reference),
+        show: (location, placement) => link.show(location, placement),
+    };
+}
+
+/** Link and open objects from the object beside the page. */
+function FrameNavigationRoot(properties: {
+    /** The view that shows the objects. */
+    readonly view: View;
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const navigation = useFrameNavigation(untrack(() => properties.view));
+
+    return (
+        <ObjectNavigationContext value={navigation}>{properties.children}</ObjectNavigationContext>
+    );
+}
+
 /** Read the room of the shell's controls over each end of a route's first row. */
 function useRoom(): (end: "start" | "end") => string {
     const inset = useHeaderInset();
@@ -282,9 +309,9 @@ function useRoom(): (end: "start" | "end") => string {
 
 /** Render a route's header in a frame: the start region's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
-    // toggle the regions outside a shell, where the page frames its panels itself
+    // toggle the regions of the page's own shell, from the header of the page alone
     const view = useFrame();
-    const isOwn = useHost() === null;
+    const isOwn = useHost() === null && useFramePeek() === null;
     const isToggled = isOwn && view.panels.some(({ region }) => region === "start");
     const room = useRoom();
 
@@ -298,6 +325,7 @@ export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
                 <FrameToggle />
             </Show>
             {properties.children}
+            <FramePeekControls />
             <Show when={isOwn}>
                 <FrameInspectorToggle />
             </Show>
@@ -362,16 +390,27 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const [layout, store] = useSetting(shell);
 
     // follow the page's entry, as a shell sends it to the panels of its tab
-    const { shown } = usePageEntry();
+    const { current, shown } = usePageEntry();
     const context = useView();
     const entry = createMemo(() => FrameNavigation.entry(shown(), untrack(context).root));
 
     return (
-        <Shell layout={layout()} place={entry().path} onLayoutChange={(next) => void store(next)}>
+        <Shell
+            layout={layout()}
+            place={entry().path}
+            isDivided={PeekNavigation.path(current().url) !== undefined}
+            onLayoutChange={(next) => void store(next)}
+        >
             {/* Routes */}
             <ShellContent>
                 <div {...style.attrs(text.sm, [surface.page, styles.routes])}>
-                    <Outlet view={properties.view} />
+                    <FrameRoute view={properties.view}>
+                        {(object) => (
+                            <FrameNavigationRoot view={properties.view}>
+                                {object}
+                            </FrameNavigationRoot>
+                        )}
+                    </FrameRoute>
                 </div>
             </ShellContent>
 
