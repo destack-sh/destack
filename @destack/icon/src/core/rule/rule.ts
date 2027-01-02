@@ -410,7 +410,6 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["smartphone-nfc", ["smartphone", "nfc"]],
     ["square-dashed-x-corner", ["square-dashed", "x"]],
     ["ticket-percent", ["ticket", "percent"]],
-    ["tickets-plane", ["tickets", "plane"]],
     ["cloud-backup", ["cloud", "rotate-ccw"]],
     ["hard-drive-download", ["hard-drive", "arrow-down"]],
     ["hard-drive-upload", ["hard-drive", "arrow-up"]],
@@ -979,7 +978,6 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
 const INSIDE_MARKS: readonly (readonly [name: string, readonly [base: string, mark: string]])[] = [
     ["paste-values", ["clipboard", "hash"]],
     ["paste-formula", ["clipboard", "sigma"]],
-    ["paste-format", ["clipboard", "paintbrush"]],
     ["paste-link", ["clipboard", "link"]],
     ["keycap-a", ["keycap", "letter-a"]],
     ["keycap-b", ["keycap", "letter-b"]],
@@ -1087,7 +1085,6 @@ const INSIDE_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["file-chart-pie", ["file", "chart-pie"]],
     ["file-exclamation-point", ["file", "exclamation-point"]],
     ["file-play", ["file", "play"]],
-    ["file-scan", ["file", "scan"]],
     ["file-signal", ["file", "signal"]],
     ["file-terminal", ["file", "terminal"]],
     ["file-type", ["file", "type"]],
