@@ -1,5 +1,6 @@
 /** The sheet's SVG symbols, one per line. */
 export const SYMBOLS = `
+<symbol id="additive-dissolve" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M4.0 6.5H20.0A1.25 1.25 0 0 1 21.25 7.75V16.25A1.25 1.25 0 0 1 20.0 17.5H4.0A1.25 1.25 0 0 1 2.75 16.25V7.75A1.25 1.25 0 0 1 4.0 6.5Z"/><path vector-effect="non-scaling-stroke" d="M2.75 6.5 21.25 17.5M2.75 17.5 21.25 6.5"/></symbol>
 <symbol id="ambient-occlusion" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M18.25 9A6.25 6.25 0 1 1 5.75 9A6.25 6.25 0 1 1 18.25 9Z"/><path vector-effect="non-scaling-stroke" d="M2.5 20.25H6M9 20.25H15M18 20.25H21.5"/><path vector-effect="non-scaling-stroke" d="M15.25 17.9A3.25 0.75 0 1 1 8.75 17.9A3.25 0.75 0 1 1 15.25 17.9Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="arrow-down-01" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6.5 4v16M3.5 17l3 3 3-3M17 3.5H17A2.5 2.5 0 0 1 19.5 6V8A2.5 2.5 0 0 1 17 10.5H17A2.5 2.5 0 0 1 14.5 8V6A2.5 2.5 0 0 1 17 3.5ZM15 15l2.5-1.5v7M15 20.5h5"/></symbol>
 <symbol id="audio-lines" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 10v4M7.5 6v12M11.5 3.5v17M15.5 8v8M19.5 10.5v3"/></symbol>
