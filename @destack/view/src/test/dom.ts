@@ -411,8 +411,10 @@ export async function changed(
     const { simulation, tab } = testWorld();
     const { clock } = tab;
     const timer = clock.setTimeout(() => {
-        const shown = JSON.stringify(element.textContent);
-        reject(new TypeError(`element is invalid after ${milliseconds} ms: shows ${shown}`));
+        const { textContent } = element;
+        reject(
+            new TypeError(`element is invalid after ${milliseconds} ms: shows '${textContent}'`),
+        );
     }, milliseconds);
     try {
         await simulation.wait(promise);
