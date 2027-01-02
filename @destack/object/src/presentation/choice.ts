@@ -39,8 +39,8 @@ export interface Choice {
     readonly identifier?: string | undefined;
     /** The object it is in. */
     readonly parent?: ObjectReference | undefined;
-    /** When a search's object last changed, in milliseconds since the epoch. */
-    readonly updatedAt?: number | undefined;
+    /** The time people read a search's object by, in milliseconds since the epoch. */
+    readonly time?: number | undefined;
     /** The values an object's card shows by field name, none for a plain value. */
     readonly card?: JsonObject | undefined;
     /** Whether an object's title reads untitled, as it has none of its own. */
@@ -184,7 +184,7 @@ export const Choice = {
         context: ActionContext,
         localization: Localization,
     ): Choice {
-        // read its parent, edit time and numbered identifier
+        // read its parent, time and numbered identifier
         const identifier =
             type.numbering === undefined || typeof row["number"] !== "number"
                 ? undefined
@@ -193,13 +193,13 @@ export const Choice = {
             row["parent"] === undefined || row["parent"] === null
                 ? undefined
                 : ObjectReference.parse(row["parent"]);
-        const updatedAt = row["updatedAt"];
+        const time = type.time(row, context.moment);
 
         return {
             ...Choice.object(reference, type.appearance(row, context, localization)),
             ...(excerpt === undefined ? {} : { excerpt }),
             ...(parent === undefined ? {} : { parent }),
-            ...(typeof updatedAt === "number" ? { updatedAt } : {}),
+            ...(time === undefined ? {} : { time }),
             ...(identifier === undefined ? {} : { identifier }),
             typeTitle: localization.capitalize(localization.render(type.title, { count: 1 })),
             typePlural: localization.capitalize(localization.render(type.title, { count: 2 })),
