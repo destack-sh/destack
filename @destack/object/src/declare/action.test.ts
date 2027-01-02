@@ -1380,6 +1380,19 @@ test("rename an attached file", () => {
     expect([name, localization.render(title)]).toEqual(["file.setName", "Rename"]);
 });
 
+test("delete a file by its parent", () => {
+    // read the call of a deletion whose key has the identifier and the parent
+    const call = present(file.action("delete").call, "the call of a file's deletion");
+    const { target, inputs, input } = call.describe();
+
+    // expect the selected files as its only input, each with its own parent
+    expect({ target, inputs: inputs.map(({ name }) => name), input }).toEqual({
+        target: "id",
+        inputs: ["id"],
+        input: { parent: { placeholder: "id.parent" } },
+    });
+});
+
 test("skip the setter of a hidden field", () => {
     // declare a guest with a hidden field
     const guest = defineObject(

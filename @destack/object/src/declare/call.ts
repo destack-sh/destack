@@ -237,10 +237,12 @@ export class ActionCall {
 
     /** Build the call of a method's own action: its objects, and every input it takes. */
     static of(object: ObjectType, method: string): ActionCall {
-        // take the selected objects where it acts on them, but find a keyed method's by its key
-        const { kind, target: acted, key } = object.method(method);
+        // take the selected objects where it acts on them, also by a key with their identifier,
+        //  but find those of any other key by its fields
+        const { kind, target: acted, key = [TARGET_FIELD] } = object.method(method);
         const isCreation = kind === "create";
-        const isTargeted = acted !== "scope" && key === undefined;
+        const isTargeted = acted !== "scope" && key.includes(TARGET_FIELD);
+        const keyed = isTargeted ? key.filter((name) => name !== TARGET_FIELD) : [];
         const target = new ActionInput({
             name: TARGET_FIELD,
             label: object.title,
@@ -270,11 +272,17 @@ export class ActionCall {
                     .filter(
                         ({ name }) =>
                             !Template.isReserved(name) &&
+                            !keyed.includes(name) &&
                             (!isCreation || object.fields[name]?.access?.write === undefined),
                     );
-                const input = Object.fromEntries(
-                    inputs.map(({ name }) => [name, new Variable(name)]),
-                );
+
+                // read the other fields of the key from each object
+                const input = Object.fromEntries([
+                    ...inputs.map(({ name }) => [name, new Variable(name)] as const),
+                    ...keyed.map(
+                        (name) => [name, new Variable(`${TARGET_FIELD}.${name}`)] as const,
+                    ),
+                ]);
 
                 return {
                     inputs: isTargeted ? [target, ...inputs] : inputs,
