@@ -206,17 +206,53 @@ test("read the Google client of the bridges", () => {
             "https://gmail.googleapis.com/gmail/v1/users/me",
             "https://www.googleapis.com/calendar/v3",
         ],
+        webhook: null,
         isPublic: true,
+    };
+    const topic = { GOOGLE_BRIDGE_TOPIC: "projects/example/topics/gmail" };
+    const reports = {
+        ...topic,
+        GOOGLE_BRIDGE_AUDIENCE: "reports",
+        GOOGLE_BRIDGE_SENDER: "push@example.iam.gserviceaccount.com",
     };
     expect([
         local.googleClient({}),
         local.googleClient({ ...id, ...secret }),
         production.googleClient({ ...id, ...secret }),
+        production.googleClient({ ...id, ...secret, ...reports })?.webhook,
     ]).toEqual([
         undefined,
         { ...whole, redirectUris: ["http://localhost:4100/connect"] },
         { ...whole, redirectUris: ["https://destack.app/connect"] },
+        {
+            signature: {
+                name: "jwt",
+                options: {
+                    issuer: "https://accounts.google.com",
+                    keys: "https://www.googleapis.com/oauth2/v3/certs",
+                    algorithms: ["RS256"],
+                    audience: "reports",
+                    claims: {
+                        email: "push@example.iam.gserviceaccount.com",
+                        email_verified: true,
+                    },
+                },
+            },
+            account: { pointer: "/message/data", inside: "/emailAddress" },
+            identity: {
+                url: "https://gmail.googleapis.com/gmail/v1/users/me/profile",
+                pointer: "/emailAddress",
+            },
+            target: "projects/example/topics/gmail",
+        },
     ]);
+
+    // refuse a part of the variables
+    expect(() => local.googleClient({ ...id, ...secret, ...topic })).toThrow(
+        new Error(
+            "webhook of the bridges is invalid: set all of 'GOOGLE_BRIDGE_TOPIC', 'GOOGLE_BRIDGE_AUDIENCE', 'GOOGLE_BRIDGE_SENDER'",
+        ),
+    );
     for (const half of [id, secret]) {
         expect(() => local.googleClient(half)).toThrow(
             new Error(
