@@ -2,4 +2,5 @@
     <path d="M6 9.5H2L4 14L2 18.5H8.5V16H6Z" data-fill="body"/>
     <path d="M18 9.5H22L20 14L22 18.5H15.5V16H18Z" data-fill="body"/>
     <path d="M6 7H18V16H6Z" data-fill="body"/>
+    <path d="M6 9.5V16M18 9.5V16" data-fill="cut"/>
 </svg>

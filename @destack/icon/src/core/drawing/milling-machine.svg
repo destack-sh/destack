@@ -3,5 +3,6 @@
     <path d="M8 4H18V9H8Z" data-fill="body"/>
     <path d="M13.75 9V14"/>
     <path d="M8 17H20.5V21.5H8Z" data-fill="body"/>
+    <path d="M8 4V9M8 17V21.5" data-fill="cut"/>
     <path d="M11.9 9H15.6V11.5H11.9Z" fill="currentColor" stroke="none"/>
 </svg>

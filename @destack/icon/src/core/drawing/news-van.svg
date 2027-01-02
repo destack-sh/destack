@@ -1,9 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
     <path d="M2.5 10.5H15V18.5H2.5Z" data-fill="body"/>
     <path d="M15 12.5H18.75L21.5 15.5V18.5H15Z" data-fill="body"/>
-    <path d="M5.1 18.75A1.9 1.9 0 1 1 8.9 18.75A1.9 1.9 0 1 1 5.1 18.75Z" data-fill="body"/>
-    <path d="M15.35 18.75A1.9 1.9 0 1 1 19.15 18.75A1.9 1.9 0 1 1 15.35 18.75Z" data-fill="body"/>
+    <path d="M5.1 18.75A1.9 1.9 0 1 1 8.9 18.75A1.9 1.9 0 1 1 5.1 18.75Z" data-fill="apart"/>
+    <path d="M15.35 18.75A1.9 1.9 0 1 1 19.15 18.75A1.9 1.9 0 1 1 15.35 18.75Z" data-fill="apart"/>
     <path d="M7.5 10.5V7.5"/>
     <path d="M4 2.5A5.2 5.2 0 0 0 11.5 7.25Z" data-fill="body"/>
+    <path d="M15 12.5V18.5" data-fill="cut"/>
     <path d="M7.75 4.9L10.75 2.25"/>
 </svg>

@@ -2,4 +2,5 @@
     <path d="M12 2C14.75 4.25 16 6.75 14.5 9.75L9.5 9.75C8.25 7.25 10.75 5.5 12 2Z" data-fill="body"/>
     <path d="M7.5 9.75L16.5 9.75L14.75 13.5L9.25 13.5L7.5 9.75Z" data-fill="body"/>
     <path d="M9.9 13.5L14.1 13.5L13 22L11 22L9.9 13.5Z" data-fill="body"/>
+    <path d="M8 9.75H16M9.25 13.5H14.75" data-fill="cut"/>
 </svg>
