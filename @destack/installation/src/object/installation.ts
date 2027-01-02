@@ -258,6 +258,9 @@ const WAITS: Readonly<Record<string, Message>> = {
     WaitingForSettings: t`Some settings of the app are missing.`,
 };
 
+/** What the plan of a rollout changes, written out as fields for clients without the export. */
+const InstallationChanges = schema.object(AccessChanges.shape);
+
 /** What a machine deploys installations on. */
 export const InstallationMachine = schema.object({
     /** The names of its runtimes, in preference order. */
@@ -376,7 +379,7 @@ export const installation = defineObject(
             /** The digest of the joined plan the installation asks to roll out. */
             rollout: field.string(Digest).optional().hidden(),
             /** What the plan of the rollout lets it do and deletes, as its approver reads it. */
-            changes: field.json(AccessChanges).optional().hidden(),
+            changes: field.json(InstallationChanges).optional().hidden(),
             /** The directories granted to the package's `files` ability, each with its access. */
             directories: field
                 .json(schema.array(DirectoryGrant))
