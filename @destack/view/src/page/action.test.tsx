@@ -2966,6 +2966,74 @@ test("offer the actions the caller may run", async () => {
     expect(listed).toEqual(["reload", "memo.print", "memo.delete"]);
 });
 
+test("delete a selected object by its key", async () => {
+    // keep notes in a trash, on a board the person opens
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+            traits: [trashable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const [client] = await openBoards({ note });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // open one note as the page's own, and select another in a part
+    const first = await client.note.create({});
+    const second = await client.note.create({});
+    const give = (id: string, placed: (reference: ObjectReference) => Place) => {
+        const part = document.createElement("section");
+        document.body.append(part);
+        onTestFinished(() => part.remove());
+        const reference = note.policy.reference(client.$scope, id);
+        actions.place(() => placed(reference), part);
+
+        return part;
+    };
+    const open = give(first.id, (reference) => Place.current(reference));
+    const row = give(second.id, (reference) => Place.selected([reference]));
+
+    // press the key on each
+    const press = (target: Element) => {
+        const event = new KeyboardEvent("keydown", { key: "Delete", bubbles: true });
+        Object.defineProperty(event, "target", { value: target });
+
+        return actions.press(event);
+    };
+    const taken = { open: press(open), row: press(row) };
+    const left = async () => {
+        const live = client.$collection(note).findMany({}).subscribe();
+        const rows = await live.read();
+        await live.close();
+
+        return rows.map(({ id }) => id);
+    };
+
+    // expect the selected note deleted, and the open one left
+    expect(taken).toEqual({ open: false, row: true });
+    await expect.poll(left).toEqual([first.id]);
+});
+
 test("ask for the fields the caller may write", async () => {
     // keep a memo its owner edits, but whose level a permission nobody has guards
     const memo = defineObject(

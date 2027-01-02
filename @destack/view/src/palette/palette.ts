@@ -155,7 +155,7 @@ export class Palette {
 
             // start the one that applies, else open the palette at the first
             if (actions !== undefined && running.length > 0) {
-                actions.startBindings(running, focus);
+                actions.startBindings(running, focus, actions.actions(focus));
             } else {
                 this.open(focus, completed[0]?.action);
             }

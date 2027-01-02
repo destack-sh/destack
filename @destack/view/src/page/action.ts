@@ -3040,7 +3040,12 @@ export class ActionRegistry {
         const isEscape = event.key === "Escape" && focus !== null;
         const layer = isEscape ? openLayerOf(focus) : undefined;
         const around = [part, layer].filter((each) => each !== undefined);
-        const bindings = this.actions(focus).flatMap((action) => {
+        const offered = this.actions(focus);
+
+        // bind the methods of the objects with the focus, but of none the pointer only rests on
+        const methods = isLooseTarget(event.target) ? [] : this.#methods(focus, offered);
+        const bound = [...offered, ...methods];
+        const bindings = bound.flatMap((action) => {
             // take one handled in the part, where its focus may be
             const key = DeclarationReference.key(action.reference);
             const handler = this.#find(key, focus, path)?.element;
@@ -3066,7 +3071,7 @@ export class ActionRegistry {
             const [binding] = completed;
             const own = completed.filter((each) => !forwarding.includes(each));
             if (own.length > 0) {
-                this.startBindings(own, focus);
+                this.startBindings(own, focus, bound);
             } else if (binding !== undefined) {
                 forwarded?.run(binding);
             }
@@ -3127,11 +3132,45 @@ export class ActionRegistry {
         return true;
     }
 
+    /** List the methods with keys of the objects selected at an element, none offered already. */
+    #methods(element: Element | null, offered: readonly Action[]): Action[] {
+        // take the types of the selected objects, as a menu lists their methods,
+        //  but no current one, such as the object of an open page
+        const references = Place.selection(this.places(element));
+        const clients = [...(this.#host?.clients.values() ?? [])];
+        const types = new Map(
+            clients.flatMap((client) =>
+                client.$objects.value
+                    .filter((type) => references.some((each) => type.isTypeOf(each)))
+                    .map((type) => [ObjectTypeReference.key(type.typeReference), { type, client }]),
+            ),
+        );
+
+        // leave out what the page offers already, and every change on an ended page
+        return [...types.values()].flatMap(({ type, client }) =>
+            type
+                .actions([], offered, client.$context())
+                .filter(
+                    (action) =>
+                        action.keybindings.length > 0 &&
+                        !offered.includes(action) &&
+                        !this.isRefused(action),
+                ),
+        );
+    }
+
     /** Start the first of the actions on one key that applies to the objects at an element. */
-    startBindings(bindings: readonly Keybinding[], element: Element | null): void {
+    startBindings(
+        bindings: readonly Keybinding[],
+        element: Element | null,
+        actions: readonly Action[],
+    ): void {
         // take the actions, the innermost first
         const bound = bindings.flatMap((binding) => {
-            const action = this.find(binding.action);
+            const key = DeclarationReference.key(binding.action);
+            const action = actions.find(
+                ({ reference }) => DeclarationReference.key(reference) === key,
+            );
 
             return action === undefined ? [] : [{ action, input: binding.input }];
         });
