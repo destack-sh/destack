@@ -2768,6 +2768,58 @@ test("synchronize changes in both directions", async () => {
     });
 });
 
+test("record the app and the person as authors", async () => {
+    // follow an item
+    const { running, connect, settle, simulation, objects, api, ada, scope, parent } = await open();
+    await using _ = running;
+    const given = { key: "a", isLocked: false };
+    api.set("a", { ...given, values: { title: "One", notes: "", topic: "Work" }, version: 1 });
+    await connect();
+    const { entry: entries, agenda: agendas } = ada.client(agendaPackage);
+    const readAuthors = async () => {
+        const { createdBy, updatedBy } = nth(await entries.findMany({ scope }), 0);
+
+        return [createdBy?.id, updatedBy?.id];
+    };
+    const imported = await readAuthors();
+
+    // change the item as the person, then at the provider
+    const one = nth(await entries.findMany({ scope }), 0);
+    const target = { spaceId: scope, id: one.id, revision: one.revision };
+    await entries.update({ ...target, topic: "Home" });
+    const changed = await readAuthors();
+    await settle();
+    const sent = present(api.get("a"), "the item");
+    const values = { ...sent.values, topic: "Travel" };
+    api.set("a", { ...sent, values, version: sent.version + 1 });
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+
+    // expect the app as the author of its changes only, and the person's agenda
+    const revisions = await objects.database
+        .snapshot()
+        .read(history.table)
+        .findMany({ where: { parent: { id: one.id } }, orderBy: { startedAt: "asc" } });
+    const followed = (await agendas.findMany({ scope })).find(({ id }) => id === parent.id);
+    expect({
+        imported,
+        changed,
+        updated: await readAuthors(),
+        revisions: revisions.map(({ fields, caller }) => [fields["topic"]?.after, caller.id]),
+        agenda: followed?.createdBy?.id,
+    }).toEqual({
+        imported: [APP, APP],
+        changed: [APP, ADA],
+        updated: [APP, APP],
+        revisions: [
+            ["Work", APP],
+            ["Home", ADA],
+            ["Travel", APP],
+        ],
+        agenda: ADA,
+    });
+});
+
 test("delete no items with their agenda", async () => {
     // follow five items
     const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
