@@ -506,6 +506,9 @@ export function PanelMenuSkeleton(
     });
 }
 
+/** The place of a button at the end of an entry. */
+export const menuActionStyle = styles.menuAction;
+
 /** Render an action's button at the end of an entry, such as one that adds a sub-entry. */
 export function PanelMenuAction<Inputs extends ActionInputs>(
     properties: ActionButtonProperties<Inputs>,

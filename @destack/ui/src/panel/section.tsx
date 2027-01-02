@@ -212,7 +212,7 @@ export function PanelSection(properties: PanelSectionProperties): JSX.Element {
 }
 
 /** Render the button that adds to a section, a menu where there are several ways. */
-function PanelAddButton(properties: {
+export function PanelAddButton(properties: {
     /** The action, or several to pick from. */
     readonly add: Action | readonly Action[];
     /** The icon. */

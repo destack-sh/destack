@@ -1,4 +1,4 @@
-import { type Layout, ObjectRow, type ObjectType, Place } from "@destack/object";
+import { type Action, type Layout, ObjectRow, type ObjectType, Place } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, weight } from "@destack/theme/tokens.stylex";
@@ -33,7 +33,7 @@ import { useFrame } from "../frame/context.ts";
 import { Icon } from "../icon/index.ts";
 import { useFold } from "./group.tsx";
 import {
-    PanelMenuAction,
+    menuActionStyle,
     PanelMenuButton,
     PanelMenuFold,
     PanelMenuHeading,
@@ -43,6 +43,7 @@ import {
     PanelMenuSubItem,
 } from "./panel.tsx";
 import { PanelMenuEnd } from "./end.tsx";
+import { PanelAddButton } from "./section.tsx";
 import { LineText } from "../line-text/index.ts";
 
 /** The styles of a listing. */
@@ -76,6 +77,8 @@ export function usePanelMenuListing(): PanelMenuListingState {
 export function PanelMenuListing(properties: {
     /** The type the row lists. */
     readonly type: ObjectType;
+    /** The ways to add an object, the type's creation by default. */
+    readonly add?: readonly Action[];
     /** What stands below the type's layouts, such as its objects. */
     readonly children?: JSX.Element;
 }): JSX.Element {
@@ -110,6 +113,7 @@ export function PanelMenuListing(properties: {
                             title={title()}
                             isOpen={isOpen()}
                             onOpenChange={open}
+                            add={properties.add}
                         />
                     </PanelMenuSortableHeader>
                     <Show when={isOpen()}>
@@ -257,12 +261,14 @@ function PanelMenuListingHeading(properties: {
     readonly isOpen: boolean;
     /** Fold what stands below, or open it. */
     readonly onOpenChange: (isOpen: boolean) => void;
+    /** The ways to add an object, the type's creation by default. */
+    readonly add: readonly Action[] | undefined;
 }): JSX.Element {
     // read the listing's route
     const { type, badge } = usePanelMenuListing();
     const view = useFrame();
     const route = present(view.listing(type), `the listing of '${type.name}'`);
-    const creation = type.creation();
+    const add = () => properties.add ?? type.creation();
     const link = useLink(view);
     const [location] = useLocation(view);
 
@@ -293,8 +299,8 @@ function PanelMenuListingHeading(properties: {
                 isOpen={properties.isOpen}
                 onOpenChange={properties.onOpenChange}
             />
-            <Show when={creation}>
-                {(action) => <PanelMenuAction action={action()} icon="plus" />}
+            <Show when={add()}>
+                {(ways) => <PanelAddButton add={ways()} icon="plus" xstyle={menuActionStyle} />}
             </Show>
         </PanelMenuHeading>
     );
@@ -321,6 +327,8 @@ export function usePanelMenuObjects(): Accessor<readonly ObjectRow[]> &
 export function PanelMenuObjects(properties: {
     /** Render the checkbox in place of an object's icon, its icon by default. */
     readonly check?: (row: Accessor<ObjectRow>) => JSX.Element;
+    /** Render the mark after an object's title, such as of a running import, none by default. */
+    readonly mark?: (row: Accessor<ObjectRow>) => JSX.Element;
     /** Render the action at the end of an object's row, none by default. */
     readonly children?: (row: Accessor<ObjectRow>) => JSX.Element;
 }): JSX.Element {
@@ -357,6 +365,7 @@ export function PanelMenuObjects(properties: {
                                 <ObjectRowIcon object={type} row={row()} />
                             </Show>
                             <LineText text={appearance(row()).title} />
+                            {properties.mark?.(row)}
                             <PanelMenuEnd
                                 presences={presences().get(row().id) ?? []}
                                 badge={shell?.badges()[row().id]}
