@@ -9,6 +9,18 @@ final class Page: UIViewController {
     /// WebKit's code of a load that a policy ended, WebKitErrorFrameLoadInterruptedByPolicyChange.
     private static let loadInterrupted = 102
 
+    /// Waits until a view draws, whose body is empty before.
+    private static let content = """
+        const isView = document.getElementById("destack-view") !== null;
+        const isShown = () =>
+            !isView || document.body.matches(":has(> :not([data-sprite], :empty))");
+        await new Promise((resolve) => {
+            const observer = new MutationObserver(() => isShown() && resolve());
+            observer.observe(document, { childList: true, subtree: true });
+            isShown() && resolve();
+        });
+        """
+
     /// The screen, which opens the page's sessions.
     private weak var screen: Screen?
 
@@ -241,9 +253,23 @@ extension Page: WKNavigationDelegate {
         return response.canShowMIMEType && !isAttachment ? .allow : .download
     }
 
-    /// Show a page that loaded.
+    /// Show a page that loaded, once the page has content.
     func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
-        cover = nil
+        Task {
+            // leave the cover to the next page when a load replaced this one
+            do {
+                _ = try await web.callAsyncJavaScript(Page.content, contentWorld: .defaultClient)
+            } catch {
+                log.info("left a page that had no content")
+
+                return
+            }
+
+            // keep the cover of a failure
+            if case .loading = cover {
+                cover = nil
+            }
+        }
         if let url = web.url {
             screen?.finish(url, on: self)
         }
