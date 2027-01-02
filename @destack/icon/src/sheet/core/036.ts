@@ -1,5 +1,6 @@
 /** The sheet's SVG symbols, one per line. */
 export const SYMBOLS = `
+<symbol id="all-mail" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 13.5H8L9.5 15.75H14.5L16 13.5H21.5V19.5A1.5 1.5 0 0 1 20 21H4A1.5 1.5 0 0 1 2.5 19.5Z"/><path vector-effect="non-scaling-stroke" d="M2.5 10.5V9A1 1 0 0 1 3.5 8H7.75L9.25 10.25H14.75L16.25 8H20.5A1 1 0 0 1 21.5 9V10.5M5 5V3H19V5"/></symbol>
 <symbol id="alpha-clip" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M8.75 6A2.75 2.75 0 1 1 3.25 6A2.75 2.75 0 1 1 8.75 6ZM8.75 18A2.75 2.75 0 1 1 3.25 18A2.75 2.75 0 1 1 8.75 18ZM8.37 7.4L20.5 17M8.37 16.6L20.5 7"/></symbol>
 <symbol id="analog-stick" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M20.5 12A8.5 8.5 0 1 1 3.5 12A8.5 8.5 0 1 1 20.5 12Z"/><path vector-effect="non-scaling-stroke" d="M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12ZM9.5 12A2.5 2.5 0 0 1 12 9.5"/></symbol>
 <symbol id="arrow-up-from-line" viewBox="0 0 24 24"><g transform="matrix(1 0 0 -1 0 24)"><path vector-effect="non-scaling-stroke" d="M5.5 3.5h13M12 7.5v13M8 16.5l4 4 4-4"/></g></symbol>
