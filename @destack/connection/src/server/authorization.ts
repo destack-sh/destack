@@ -19,6 +19,7 @@ import {
 } from "../object/integration.ts";
 import { AuthorizationRequest, authorizationRequest } from "../object/authorization-request.ts";
 import {
+    EXPIRED,
     ACCOUNT_DEFINITION,
     type AuthorizationGrant,
     type AuthorizationPage,
@@ -324,11 +325,13 @@ export class ConnectionAuthorization {
             refuseError(parameters);
             const issued = await this.#tokens.issuer(context, target.integration);
             const subject = await issued.installation(parameters);
+            const provider = await ConnectionCredential.find(context, target.integration);
 
             return {
                 request: request.id,
                 connection: target.id,
                 subject,
+                title: target.title ?? provider.title,
                 scopes: request.scopes,
             };
         }
@@ -670,7 +673,7 @@ export class ConnectionAuthorization {
         }
         // wait for a person to restart after an expired device code
         else if (error === "expired_token") {
-            return { status: "unknown", reason: "Expired", message };
+            return { status: "unknown", reason: EXPIRED, message };
         }
         // fail any other refusal
         else {

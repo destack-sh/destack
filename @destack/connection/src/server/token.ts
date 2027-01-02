@@ -45,6 +45,7 @@ import {
 import { REPORT_ID, REPORT_TOKEN } from "../object/loan.ts";
 import { IssuedInstallation, Issuer } from "../object/issuer.ts";
 import {
+    EXPIRED,
     ACCESS_TOKEN_TYPE,
     AUTHORIZED,
     Connection,
@@ -656,15 +657,19 @@ export class ConnectionCredential {
     ): Promise<{
         /** The token. */
         readonly token: Token;
-        /** The account, empty for a token without one. */
+        /** The account, with its provider's title alone for a token without one. */
         readonly account: Partial<TokenIdentity>;
         /** The connection of the account. */
         readonly id: Connection["id"];
     }> {
-        // return a token without an account
+        // title a token without an account by its provider once
         const { identity, ...token } = issued;
-        if (identity === undefined) {
+        if (identity === undefined && row.title !== null) {
             return { token, account: {}, id: row.id };
+        } else if (identity === undefined) {
+            const { integration: provider } = await this.integration(runner, row.integration);
+
+            return { token, account: { title: provider.title }, id: row.id };
         }
 
         // refuse another account than the first one
@@ -795,7 +800,7 @@ export class ConnectionCredential {
                 await this.observe(
                     runner,
                     row,
-                    { status: "unknown", reason: "Expired", message },
+                    { status: "unknown", reason: EXPIRED, message },
                     { expiresAt: null },
                 );
             }
