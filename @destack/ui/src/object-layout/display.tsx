@@ -130,6 +130,7 @@ import {
     ObjectListGroupTitle,
     ObjectListGroupTotal,
     ObjectListItem,
+    ObjectListItemActions,
     ObjectListItemAvatar,
     ObjectListItemByline,
     ObjectListItemContent,
@@ -861,6 +862,11 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                     {columns?.()}
                 </TableColumnContext>
             </ObjectListItemContent>
+
+            {/* Actions that the layout lists */}
+            <Show when={display.query.layout().actions}>
+                {(names) => <ObjectListItemActions item={properties.item} names={names()} />}
+            </Show>
         </ObjectListItem>
     );
 }

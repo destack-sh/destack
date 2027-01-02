@@ -16,6 +16,7 @@ import {
     type ObjectFieldValueProperties,
     useValueType,
 } from "../value-field/index.ts";
+import { cellMarker } from "../grid-list/marker.stylex.ts";
 import { contentMarker, endMarker } from "./marker.stylex.ts";
 
 /** The words of a value, which hide before the value does. */
@@ -26,6 +27,9 @@ const BYLINE = ":has(> [data-slot=object-list-item-byline])";
 
 /** A row of an object the person has not read. */
 const UNREAD = ":has(> [data-slot=object-list-item-unread])";
+
+/** A row that shows its actions over its end. */
+const ACTING = ":is(:hover, :focus-visible):has([data-slot=object-list-item-actions])";
 
 /** The second value of a row and later ones. */
 const SECOND =
@@ -182,6 +186,14 @@ const styles = style.create({
             [`${THIRD}:not(:has(${LABEL}))`]: { default: null, [THIRD_WORDS]: "none" },
             [`${FOURTH}:not(:has(${LABEL}))`]: { default: null, [FOURTH_WORDS]: "none" },
             [`${FIFTH}:not(:has(${LABEL}))`]: { default: null, [FIFTH_WORDS]: "none" },
+        },
+        // leave the line to the actions, which would cut a value
+        visibility: {
+            default: null,
+            [style.when.ancestor(ACTING, cellMarker)]: {
+                default: null,
+                [STACKED]: { default: "hidden", [media.pointerCoarse]: null },
+            },
         },
         // ignore taps on the second line
         pointerEvents: {

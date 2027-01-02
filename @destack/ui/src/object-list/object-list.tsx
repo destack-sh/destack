@@ -89,6 +89,7 @@ import { ObjectGroupTitle } from "../object-group/index.ts";
 import { Value } from "../value-field/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { bandMarker, contentMarker, controlMarker } from "./marker.stylex.ts";
+import { RowContext } from "./actions.tsx";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
 
@@ -1082,15 +1083,28 @@ export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.El
     const item = useContext(ItemContext);
     const isPeeked = () => item?.isPeeked === true;
 
+    // find the row once the person points at it or focuses it
+    const [row, setRow] = createSignal<Element | null>(null, { ownedWrite: true });
+    const reached = {
+        onPointerEnter: (event: PointerEvent & { readonly currentTarget: Element }) => {
+            if (event.pointerType !== "touch") {
+                setRow(event.currentTarget);
+            }
+        },
+        onFocusIn: (event: FocusEvent & { readonly currentTarget: Element }) => {
+            setRow(event.currentTarget);
+        },
+    };
+
     return (
         <GridListCell
-            {...rest}
+            {...mergeProperties(rest, reached)}
             {...useObjectDraggable()}
             aria-current={isPeeked() ? "true" : undefined}
             xstyle={[styles.item, isPeeked() && state.selected, swipe.style(), properties.xstyle]}
         >
             <ActionSwipeMark swipe={swipe} />
-            {properties.children}
+            <RowContext value={row}>{properties.children}</RowContext>
         </GridListCell>
     );
 }
