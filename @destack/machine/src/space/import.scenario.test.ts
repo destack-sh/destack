@@ -1,7 +1,7 @@
 import { principal, Role } from "@destack/access";
 import { sudo } from "@destack/account/authentication";
 import { space } from "@destack/account/object";
-import { and, eq, inArray, TABLE } from "@destack/db";
+import { and, eq, inArray, sql, TABLE } from "@destack/db";
 import { BuildError } from "@destack/build/error";
 import { BlobStore, DatabaseHandle } from "@destack/db/database";
 import type { Event } from "@destack/event";
@@ -36,6 +36,7 @@ const ENDED = {
     ready: "true",
     omitted: [
         ["secret", "token", 1],
+        ["secret", "diary pin", 3],
         ["share", "Shared", 1],
     ],
 };
@@ -200,7 +201,7 @@ test("import the space of another person", async () => {
     const { fixture: target } = await openHome(fixture, "bob@example.org");
     expect(await importFile(target, file)).toEqual(ENDED);
 
-    // give the diary to its new owner, with its encrypted value
+    // give the diary and its value to the new owner
     const bob = target.owner.subject.id;
     expect(await diariesOf(target)).toEqual(diariesFor(bob));
     const asGuest = target.person(guest).client(journal);
@@ -341,6 +342,60 @@ test("import a file twice", async () => {
         ["backup", "revert"],
         ["backup", "update"],
     ]);
+});
+
+test("import a file into its own space", async () => {
+    // change the values of a diary after the export
+    const { source, file } = await openSource();
+    const { diary } = journal.objects;
+    const before = await diariesOf(source);
+    await source.database.transaction(async (transaction) => {
+        await transaction
+            .update(diary.table)
+            .set({ secret: "red", pin: "5678" })
+            .where(eq(diary.table.title, "Mine"));
+    });
+
+    // take only the value in the file
+    await importFile(source, file);
+    expect(await diariesOf(source)).toEqual(
+        before.map(([title, secret, pin, ...owner]) => [
+            title,
+            secret,
+            title === "Mine" ? "5678" : pin,
+            ...owner,
+        ]),
+    );
+});
+
+test("leave a value that the app does not restore", async () => {
+    // write a file while the app restores the pins
+    const { source } = await openSource();
+    const { diary } = journal.objects;
+    const { sqlName } = diary.table[TABLE];
+    const restorePin = async (restored: object) => {
+        await source.database.run(
+            sql`UPDATE "__destack_state" SET state = json_set(state, '$.sensitive', json(${JSON.stringify(restored)})) WHERE "table" = ${sqlName}`,
+        );
+    };
+    await restorePin({ secret: "all", pin: "all" });
+    const before = await diariesOf(source);
+    const file = await exportSpace(source);
+
+    // import the file while the app restores only secrets
+    await restorePin({ secret: "all" });
+    await source.database.transaction(async (transaction) => {
+        await transaction.update(diary.table).set({ secret: "red", pin: "5678" });
+    });
+    await importFile(source, file);
+    expect(await diariesOf(source)).toEqual(
+        before.map(([title, secret, _pin, ...owner]) => [title, secret, "5678", ...owner]),
+    );
+
+    // take the pins of the same file once the app restores them again
+    await restorePin({ secret: "all", pin: "all" });
+    await importFile(source, file);
+    expect(await diariesOf(source)).toEqual(before);
 });
 
 test("import the favorites of two people", async () => {
@@ -1061,7 +1116,12 @@ async function openSource() {
         ["Of an agent", agent],
         ["Of a contact", contact],
     ] as const) {
-        const written = await diaries.create({ spaceId: source.id, title, secret: "blue" });
+        const written = await diaries.create({
+            spaceId: source.id,
+            title,
+            secret: "blue",
+            pin: "1234",
+        });
         const {
             packageId: ownerPackageId,
             type: ownerType,
@@ -1095,17 +1155,23 @@ async function openSource() {
     return { fixture, source, guest, agent, file };
 }
 
-/** Read who owns each diary and its encrypted value, in order. */
+/** Read who owns each diary and its encrypted values, in order. */
 async function diariesOf({ database }: TestSpace): Promise<unknown[][]> {
     const { table } = journal.objects.diary;
     const rows = await database.select().from(table).orderBy(table.createdAt);
 
-    return rows.map((row) => [row.title, row.secret, row.ownerType, row.ownerId]);
+    return rows.map((row) => [row.title, row.secret, row.pin, row.ownerType, row.ownerId]);
 }
 
 /** Write the diaries that a person owns after an import. */
-function diariesFor(id: string): string[][] {
-    return ["Mine", "Of an agent", "Of a contact"].map((title) => [title, "blue", "user", id]);
+function diariesFor(id: string): unknown[][] {
+    return ["Mine", "Of an agent", "Of a contact"].map((title) => [
+        title,
+        "blue",
+        null,
+        "user",
+        id,
+    ]);
 }
 
 /** Count the entries of each list. */
