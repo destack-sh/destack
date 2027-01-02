@@ -713,6 +713,40 @@ test("ask again for a release with the same plan", async () => {
     });
 });
 
+test("ask again for a release after an earlier one", async () => {
+    // approve a release asking to read the space
+    const { fixture, approve, build, id, first } = await followNotes();
+    await fixture.publish(await build([main, requesting(READING)], "2026.12.3"));
+    await fixture.simulation.idle();
+    await approve(id);
+    const approved = await readHeld(fixture, id);
+
+    // run the first release again, then follow the channel back
+    const select = async (source: object.Installation["source"]) => {
+        await installations(fixture).update({ scope: ids.space, id, source });
+
+        return await readHeld(fixture, id);
+    };
+    const earlier = await select({ kind: "release", version: "2026.12.2" });
+    const held = await select({ kind: "channel", channel: "latest" });
+    const requests = await fixture.database.select().from(grantRequest.table);
+
+    // approve it a second time
+    await approve(id);
+    const again = await readHeld(fixture, id);
+
+    // expect a second question, as the earlier release gave the access back
+    expect({
+        causes: [approved.cause, earlier.cause, again.cause],
+        held,
+        states: requests.map((each) => each.state).toSorted(),
+    }).toEqual({
+        causes: [null, null, null],
+        held: waitingAt(first),
+        states: ["approved", "open"],
+    });
+});
+
 test("ask again over the question of an earlier engine", async () => {
     // wait on a release, its question bound to the plan alone as an earlier engine wrote it
     const { fixture, build, id, first } = await followNotes();

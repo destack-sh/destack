@@ -238,8 +238,7 @@ export class Rollout {
         const isRejected = current.some((row) => row.state === "rejected");
         const isGranted = !isRejected && current.some((row) => row.state === "approved");
         if (digest !== undefined && isGranted) {
-            const delegator = principal.space.reference(Scope.universe.id, target.scope);
-            const chain = { subject: delegator, actors: [installer] };
+            const chain = { subject: this.delegator, actors: [installer] };
             const caller = await Grant.chain(call, chain, call.now);
             await call.mutate(AccessContext.of(caller, call.now), [
                 installation.call("apply", {
@@ -320,12 +319,12 @@ export class Rollout {
 
     /** Find the rejection of the waiting plan, which stands until the plan changes. */
     async findRejection(
-        view: Pick<Snapshot, "read">,
+        context: Pick<MethodCall, "read" | "now">,
         crypto: Pick<Crypto, "digest">,
     ): Promise<FamilyError<"PLAN_BLOCKED"> | undefined> {
         // find a rejected request for the plan
         const digest = await Plan.digest(this.plan(), crypto);
-        const requests = await this.requests(view);
+        const requests = await this.requests(context);
         const isRejected = requests.some(
             (row) => row.state === "rejected" && this.#isAsking(row, digest),
         );
@@ -338,15 +337,27 @@ export class Rollout {
             : undefined;
     }
 
-    /** Read the rollout's grant requests, open, approved or rejected. */
-    async requests(reader: Pick<Snapshot, "read">): Promise<GrantRequest["row"][]> {
-        return reader.read(grantRequest.table).findMany({
+    /** Read the rollout's grant requests: open, rejected, or approved with the grant still live. */
+    async requests(context: Pick<MethodCall, "read" | "now">): Promise<GrantRequest["row"][]> {
+        // read the requests
+        const requests = await context.read(grantRequest.table).findMany({
             where: {
                 scope: this.target.scope,
                 parent: { ...installation.typeReference, id: this.target.id },
                 state: { in: ["open", "approved", "rejected"] },
             },
         });
+
+        // leave out an approved one once a deploy replaced its grant
+        const parties = { delegator: this.delegator, delegate: this.installer };
+        const live = await Grant.find(context, parties, context.now);
+        const granted = new Set(live?.permissions.map(({ where }) => canonicalize(where ?? {})));
+
+        return requests.filter(
+            ({ state, permissions }) =>
+                state !== "approved" ||
+                permissions.every(({ where }) => granted.has(canonicalize(where ?? {}))),
+        );
     }
 
     /** Bind a plan's grant to the version now: a release, or any build, as each save makes one. */
@@ -376,20 +387,25 @@ export class Rollout {
 
     /** Find the approval of a plan's request and its state, absent before the request opens. */
     async find(
-        reader: Pick<Snapshot, "read">,
+        context: Pick<MethodCall, "read" | "now">,
         digest: string,
     ): Promise<InstallationPlan["approval"]> {
         // find the plan's one request, then the approval it asks
-        const requests = await this.requests(reader);
+        const requests = await this.requests(context);
         const request = requests.find((row) => this.#isAsking(row, digest));
         const found =
             request === undefined
                 ? undefined
-                : await reader.read(approval.table).findFirst({
+                : await context.read(approval.table).findFirst({
                       where: { scope: this.target.scope, parent: { id: request.id } },
                   });
 
         return found === undefined ? null : { id: found.id, state: found.state };
+    }
+
+    /** The space, which grants what the installation asks. */
+    get delegator(): Subject {
+        return principal.space.reference(Scope.universe.id, this.target.scope);
     }
 
     /** The principal the installation acts as. */
