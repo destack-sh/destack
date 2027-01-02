@@ -26,6 +26,8 @@ export default defineServer(bridgePackage, (context) => {
             await Provider.lease(...given),
         run: present(run, "the runs of a space's store"),
         webhook,
+        report: async (...given: Parameters<typeof Provider.report>) =>
+            await Provider.report(...given),
     };
 
     return {

@@ -73,9 +73,10 @@ import {
     SOURCE_KIND,
     SourceDescription,
     type Write,
+    type WatchInput,
 } from "../declare/index.ts";
 import { Creation, source, record } from "../object/index.ts";
-import { WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
+import { CLIENT_INTERVAL, WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
 import bridgePackage from "../package.ts";
 import { RecordFile, defineRecord, RecordKey } from "../record/index.ts";
 import { controlSource } from "./control.ts";
@@ -542,6 +543,23 @@ const items = defineCollection(
     FILES,
 );
 
+/** The items of an account whose client reports the changes. */
+const sharedItems = defineCollection(
+    {
+        name: "shared",
+        records: [EventRecord],
+        account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+        interval: { minutes: 15 },
+        cursor: schema.string(),
+        paths: ["/watch"],
+    },
+    (method) => ({ list: method.list(), watch: method.watch({ by: "client" }) }),
+    FILES,
+);
+
+/** The target of the client's webhook. */
+const TOPIC = "projects/example/topics/items";
+
 /** An item of the API. */
 const ApiItem = schema.object({
     key: schema.string(),
@@ -577,6 +595,30 @@ const writeOf = ({ status, body }: ProviderResponse): Write => {
         throw new TypeError(`answer is invalid: status ${status}`);
     }
 };
+
+/** The code for shared items. */
+const handleShared = sharedItems.handle({
+    list: async (_input, { provider }) => {
+        const { body } = await provider.fetch("/items");
+
+        return {
+            records: schema.array(ApiItem).parse(JSON.parse(body)).map(entryOf),
+            deleted: "unlisted",
+            unreadable: [],
+            isCreatable: false,
+            next: { kind: "later", cursor: null },
+        };
+    },
+    watch: async ({ id, receiver }, { provider }) => {
+        const answer = await provider.fetch("/watch", {
+            method: "POST",
+            body: { id, url: receiver },
+        });
+        const { body } = provider.require("/watch", answer);
+
+        return { state: {}, endsAt: schema.number().parse(JSON.parse(body)) };
+    },
+});
 
 /** What a provider was asked to call. */
 const Watched = schema.object({ url: schema.string(), token: schema.string() });
@@ -622,8 +664,11 @@ const handleItems = items.handle({
                     : { kind: "page", cursor: next },
         };
     },
-    watch: async ({ id, url, token }, { provider }) => {
-        const answer = await provider.fetch("/watch", { method: "POST", body: { id, url, token } });
+    watch: async ({ id, receiver, token }, { provider }) => {
+        const answer = await provider.fetch("/watch", {
+            method: "POST",
+            body: { id, url: receiver, token },
+        });
         const { body } = provider.require("/watch", answer);
 
         return { state: { id }, endsAt: schema.number().parse(JSON.parse(body)) };
@@ -877,13 +922,15 @@ async function run(
 
     // find the export
     const { subpath } = reference;
-    const handle = subpath.includes("item")
-        ? handleItems
-        : subpath.includes("letter")
-          ? handleLetters
-          : subpath.includes("chat")
-            ? handleChats
-            : handleEvents;
+    const handle = subpath.includes("shared")
+        ? handleShared
+        : subpath.includes("item")
+          ? handleItems
+          : subpath.includes("letter")
+            ? handleLetters
+            : subpath.includes("chat")
+              ? handleChats
+              : handleEvents;
 
     return await handle(value, async (name, given) => {
         const answer = await present(imports[name], `the import ${name}`)(given, signal);
@@ -1204,6 +1251,12 @@ async function open() {
         missed: { readonly key: string; listings: number } | undefined;
         /** Whether the provider can call the space. */
         isReached: boolean;
+        /** The target of the client's webhook, null for a client without one. */
+        target: string | null;
+        /** Whether the home of the account answers a watch. */
+        isAway: boolean;
+        /** Where the home of the account reports changes. */
+        reported: Pick<WatchInput, "receiver" | "token"> | undefined;
         /** The number of watches made. */
         made: number;
         /** The number of watches to refuse. */
@@ -1231,6 +1284,9 @@ async function open() {
         isExpired: false,
         missed: undefined,
         isReached: false,
+        target: TOPIC,
+        isAway: false,
+        reported: undefined,
         made: 0,
         refusals: 0,
         watches: new Map(),
@@ -1403,6 +1459,12 @@ async function open() {
         {
             owner: FILES.package,
             kind: COLLECTION_KIND,
+            name: "shared",
+            description: sharedItems.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND,
             name: "letter",
             description: letters.description,
         },
@@ -1462,6 +1524,15 @@ async function open() {
         webhook: {
             address: async (...given) =>
                 lost.isReached ? await webhook.address(...given) : undefined,
+            loanAddress: async (id) => await webhook.loanAddress(id),
+        },
+        report: async (_store, _loan, address) => {
+            if (lost.isAway) {
+                throw CallError.http("BAD_GATEWAY", { message: "the home is away" });
+            }
+            lost.reported = lost.target === null ? undefined : address;
+
+            return await Promise.resolve(lost.target);
         },
         run: async (_packageId, reference, input, imports) => {
             if (!served.isInstalled) {
@@ -1488,7 +1559,9 @@ async function open() {
         tables: [...stored.tables],
         scopes: [space.reference(Scope.universe.id, HOME)],
         packages: [
-            connectionPackage,
+            Package.of(PackageVersion.of(connectionPackage), {
+                objects: Object.values(connectionPackage.objects),
+            }),
             Package.of(PackageVersion.of(objectPackage), {
                 objects: [...Object.values(objectPackage.objects), installation],
             }),
@@ -2312,6 +2385,7 @@ test("list installed providers", async () => {
             [
                 ["event", true],
                 ["item", false],
+                ["shared", false],
                 ["letter", false],
                 ["chat", false],
             ],
@@ -4279,6 +4353,113 @@ test("refuse a report without the token", async () => {
         free: WAKE_BURST + 1,
         quiet: WAKE_BURST + 1,
         ended: 404,
+    });
+});
+
+test("list after each report of a client", async () => {
+    // watch an account, whose client reports before the watch is stored
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope, read } =
+        await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect(ADA, "shared");
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const wait = (await read()).wait;
+    const watched = [...lost.watches.values()];
+    const { receiver, token } = present(lost.reported, "the receiver of the reports");
+
+    // send reports to the bridge's mount
+    const server = objects.server(bridgePackage);
+    const { path } = present(PackageMount.parse(new URL(receiver).pathname), "the mount");
+    const report = async (sent: string, to = path) => {
+        const request = new Request(`https://bridge.test${to}`, {
+            method: "POST",
+            headers: { "connection-report-id": "1", "connection-report-token": sent },
+        });
+        const response = await simulation.wait(server.fetch(request));
+        await response.body?.cancel();
+
+        return response.status;
+    };
+    const { pages } = lost;
+    const refused = [
+        await report("0".repeat(64)),
+        await report(token, path.replace(LOAN.id, OTHER_LOAN.id)),
+    ];
+
+    // list after each of many reports, beyond the burst of a webhook
+    const listed: number[] = [];
+    for (let sent = 0; sent < WAKE_BURST + 5; sent += 1) {
+        put(api, [`b${sent}`]);
+        await report(token);
+        await settle();
+        listed.push(lost.pages - pages);
+    }
+    const entries = (await read()).entries.length;
+
+    // list once more after reports during a listing
+    const before = lost.pages;
+    lost.onPage = async () => {
+        lost.onPage = undefined;
+        await simulation.wait(simulation.clock.sleep(1));
+        await report(token);
+        await report(token);
+    };
+    await report(token);
+    await settle();
+    const during = lost.pages - before;
+
+    // renew the watch each day, and refuse reports once the source ended
+    const made = lost.made;
+    await simulation.jump(simulation.clock.now() + 25 * HOUR);
+    await settle();
+    const renewed = lost.made - made;
+    await sources.unfollow({ spaceId: scope, id });
+    await settle();
+    expect({
+        path,
+        wait,
+        watched,
+        refused,
+        listed,
+        entries,
+        during,
+        renewed,
+        ended: await report(token),
+    }).toEqual({
+        path: `/webhooks/loan/${LOAN.id}`,
+        wait: CLIENT_INTERVAL / MINUTE,
+        watched: [{ url: TOPIC }],
+        refused: [401, 401],
+        listed: listed.map((_each, sent) => sent + 1),
+        entries: WAKE_BURST + 6,
+        during: 2,
+        renewed: 1,
+        ended: 404,
+    });
+});
+
+test("list as planned without reports of a client", async () => {
+    // connect through a client without a webhook
+    const { running, connect, settle, simulation, lost, read } = await open();
+    await using _ = running;
+    lost.target = null;
+    await connect(ADA, "shared");
+    const without = { made: lost.made, wait: (await read()).wait };
+
+    // ask again a day later, while the home is away and once the home is back
+    Object.assign(lost, { target: TOPIC, isAway: true });
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    const away = { made: lost.made, synced: (await read()).synced };
+    lost.isAway = false;
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    expect({ without, away, back: lost.made }).toEqual({
+        without: { made: 0, wait: 15 },
+        away: { made: 0, synced: ["true", "Synced"] },
+        back: 1,
     });
 });
 

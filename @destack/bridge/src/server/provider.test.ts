@@ -87,7 +87,11 @@ test("read files at the origin of a public address only", async () => {
                 telemetry,
                 run: async () => await Promise.resolve({ ...answer, path }),
                 lease: async () => await Promise.reject(new Error("address is public")),
-                webhook: { address: async () => await Promise.resolve(undefined) },
+                webhook: {
+                    address: async () => await Promise.resolve(undefined),
+                    loanAddress: async () => await Promise.resolve(undefined),
+                },
+                report: async () => await Promise.resolve(null),
             },
             { packageId: FILES, name: "event" },
             "https://files.example.org",
@@ -122,11 +126,16 @@ test("lease an account for its person, app and bridge only", async () => {
         packages: [
             objectPackage,
             defineServer(connectionPackage, {
+                mounts: { webhooks: async () => await Promise.resolve(new Response()) },
                 objects: {
                     loan: {
                         methods: {
                             lease: {
                                 prepare: async () => await Promise.resolve(LEASE),
+                                handle: async (call) => await Promise.resolve(call.prepared),
+                            },
+                            watch: {
+                                prepare: async () => await Promise.resolve({ target: null }),
                                 handle: async (call) => await Promise.resolve(call.prepared),
                             },
                         },

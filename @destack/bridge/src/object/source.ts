@@ -65,13 +65,16 @@ export const WAKE_INTERVAL = 5 * 60_000;
 /** The listings that reports start at once, enough for a new email every minute over 25 minutes. */
 export const WAKE_BURST = 20;
 
-/** What wakes a source: an open view or a report of its provider. */
-const SourceCause = schema.enum(["poll", "report"]);
-/** What wakes a source: an open view or a report of its provider. */
+/** What wakes a source: an open view, its provider, or the client that its account uses. */
+const SourceCause = schema.enum(["poll", "report", "client"]);
+/** What wakes a source: an open view, its provider, or the client that its account uses. */
 export type SourceCause = schema.Infer<typeof SourceCause>;
 
 /** The shortest time between two listings of a watched source. */
 export const WATCHED_INTERVAL = 6 * 60 * 60_000;
+
+/** The shortest time between two listings of a source that a client watches: 48 a day. */
+export const CLIENT_INTERVAL = 30 * 60_000;
 
 /** The appearance of a provider. */
 export const ProviderAppearance = ObjectAppearance.schema.pick({ icon: true, color: true }).extend({

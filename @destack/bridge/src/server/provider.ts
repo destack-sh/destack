@@ -21,7 +21,7 @@ import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
 import { packageObject } from "@destack/registry/object";
-import { type Call, type ObjectReference, Scope, Subject } from "@destack/sync";
+import { type Call, type ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import {
     ANSWER,
     BatchAnswer,
@@ -74,6 +74,9 @@ const { account: publisher } = accountPackage.objects;
 /** The most rows of a page. */
 const PAGE = { limit: MAX_PAGE_LIMIT };
 
+/** The answer to a watch of a loan. */
+const LoanTarget = schema.looseObject({ target: schema.string().nullable() });
+
 /** The environment that connects to providers. */
 export interface ProviderEnvironment {
     /** The network. */
@@ -89,7 +92,9 @@ export interface ProviderEnvironment {
     /** Lease the account of a loan. */
     readonly lease: typeof Provider.lease;
     /** The webhooks that providers call after changes. */
-    readonly webhook: Pick<SourceWebhook, "address">;
+    readonly webhook: Pick<SourceWebhook, "address" | "loanAddress">;
+    /** Report the changes of a lent account to an address. */
+    readonly report: typeof Provider.report;
 }
 
 /** A collection of an installed bridge. */
@@ -741,6 +746,23 @@ export class Provider {
         }
 
         return found;
+    }
+
+    /** Report the changes of a lent account to an address, returning the target, null for none. */
+    static async report(
+        store: ObjectStore,
+        { scope, id }: Pick<Loan, "scope" | "id">,
+        address: Pick<WatchInput, "receiver" | "token">,
+    ): Promise<string | null> {
+        // watch the loan as the sources
+        const mutation = {
+            id: RequestId.create(store.environment),
+            calls: [loan.call("watch", { scope, id, ...address })],
+        };
+        const caller = store.as(source, store.clock.now());
+        const [answer] = await store.mutate(caller, mutation);
+
+        return LoanTarget.parse(answer).target;
     }
 
     /** Lease the account of a loan for a collection. */
