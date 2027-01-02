@@ -603,7 +603,7 @@ test("read a stored bundle back whole", async () => {
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const image = await platform(store, VIEW, crypto);
     const linked = await new BuildLinker(store, "release").link("browser", [image], "static");
-    await store.prune();
+    await store.prune(0);
     const read = await BuildBundle.read(linked.digest, store);
     const again = await new BuildLinker(store, "release").link("browser", [image], "static");
 
@@ -716,7 +716,7 @@ test("keep a cached bundle whole across a prune", async () => {
         [await platform(store, VIEW, crypto)],
         "static",
     );
-    await store.prune();
+    await store.prune(0);
     const server = { ...VIEW, "server/index.js": "export const port = 80;\n" };
     const reused = await new BuildLinker(store, "release").link(
         "browser",

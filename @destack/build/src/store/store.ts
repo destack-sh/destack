@@ -1685,9 +1685,15 @@ export class BuildStore<
         return await this.blobs.size();
     }
 
-    /** Delete what nothing retains. */
-    async prune(): Promise<void> {
-        await this.blobs.collect(0);
+    /** Delete what nothing retains past a grace window. */
+    async prune(grace: number): Promise<void> {
+        await this.blobs.collect(grace);
+    }
+
+    /** Expire unused cache entries and prune unretained builds past grace. */
+    async collect(): Promise<void> {
+        await this.cache.expire();
+        await this.prune(this.blobs.graceMilliseconds);
     }
 
     /** Delete the directories of dropped builds, none for a store without directories. */

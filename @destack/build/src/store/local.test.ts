@@ -194,7 +194,7 @@ test("evict a build with its pooled copy and its tree", async () => {
     await environment.files.mkdir(tree, { recursive: true });
 
     // evict to the size of one build
-    await store.cache.evict(size);
+    await store.cache.evict(size, 0);
     expect({
         stored: [await store.contains(older), await store.contains(newer)],
         pooled: (await environment.files.readDirectory(store.builds)).map(({ name }) => name),
@@ -266,7 +266,7 @@ test("evict what the last run alone wrote before what every run uses", async () 
 
     // evict to just below both
     await using store = await LocalBuildStore.open(directory, environment);
-    await store.cache.evict((await store.size()) - 1);
+    await store.cache.evict((await store.size()) - 1, 0);
     expect({
         every: (await store.cache.get(keys.every))?.kind,
         once: (await store.cache.get(keys.once))?.kind,
@@ -288,7 +288,7 @@ test("release every lease when nothing may stay", async () => {
     const leased = await store.blobs.leases(1);
 
     // evict to nothing, which releases and deletes them all
-    await store.cache.evict(0);
+    await store.cache.evict(0, 0);
     expect({
         leased: leased.length,
         after: await store.blobs.leases(1),
@@ -1104,7 +1104,7 @@ test("keep realized trees across a prune", async () => {
     const root = await store.put(await written("export const app = 1;", crypto, ANSWER));
     await store.tree(BuildImage.of(root, { [root]: {} }), "bun");
     const before = await files.readDirectory(store.realized);
-    await store.prune();
+    await store.prune(0);
 
     // keep the one record, as its directories still stand
     const after = await files.readDirectory(store.realized);
@@ -1653,7 +1653,7 @@ test("drop a pooled build's files with its tree", async () => {
     const before = await store.has([module.digest]);
 
     // evict everything, then refuse to place the dropped file
-    await store.cache.evict(0);
+    await store.cache.evict(0, 0);
     const destination = join(await store.makeTemporaryDirectory("placed-"), "answer.ts");
     const refused = await refusal(store.place([{ file: module, destination }]));
     expect({
@@ -1836,6 +1836,85 @@ test("sync the database at checkpoints alone", async () => {
 
     // expect 1, SQLite's number for NORMAL
     expect(await store.blobs.database.all(sql`PRAGMA synchronous`)).toEqual([{ synchronous: 1 }]);
+});
+
+test("collect unretained builds", async () => {
+    // store builds to drop, keep for an open tab, run now, and keep as a revision
+    await using simulation = testSimulation();
+    const environment = simulation.environment("host");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("live-collect-");
+    await using store = await LocalBuildStore.open(directory, environment);
+    const publish = async (label: string) => {
+        const digest = await store.put(await written(`export const v = "${label}";\n`, crypto));
+        const reader = await store.contents(digest);
+        await store.pool(reader);
+        await files.mkdir(join(store.trees, digest), { recursive: true });
+
+        return digest;
+    };
+    const dropped = await publish("dropped");
+    const opened = await publish("opened");
+    const current = await publish("current");
+    const kept = await publish("kept");
+
+    // retain the current build, the build an open tab still reads, and a kept revision
+    await store.retain("space:test", new Set([current, opened, kept]));
+
+    // upload a build with no root yet and collect immediately within grace
+    const uploading = await publish("uploading");
+    await store.collect();
+    expect(await store.has([dropped, opened, current, kept, uploading])).toEqual([
+        true,
+        true,
+        true,
+        true,
+        true,
+    ]);
+
+    // advance past lease and grace, rooting the uploaded build, and collect again
+    await store.retain("space:test", new Set([uploading, current, opened, kept]));
+    await simulation.jump(
+        simulation.clock.now() + WEEK_MILLISECONDS + store.blobs.graceMilliseconds + 1,
+    );
+    await store.collect();
+    // run one more collect after the grace window from the first unreferenced mark
+    await simulation.jump(simulation.clock.now() + store.blobs.graceMilliseconds + 1);
+    await store.collect();
+
+    // expect retained builds to load and the dropped build gone from rows, files, pool and trees
+    expect(await store.has([dropped, opened, current, kept, uploading])).toEqual([
+        false,
+        true,
+        true,
+        true,
+        true,
+    ]);
+    expect(await store.get(opened)).toBeDefined();
+    expect(await store.get(current)).toBeDefined();
+    expect(await store.get(kept)).toBeDefined();
+    expect(await store.get(uploading)).toBeDefined();
+    expect(await store.contains(dropped)).toBe(false);
+    expect(
+        await store.blobs.database.all(
+            sql`SELECT digest FROM destack__db__blob WHERE digest = ${dropped}`,
+        ),
+    ).toEqual([]);
+    expect(await files.exists(join(store.directory, "files", dropped))).toBe(false);
+    expect(await files.exists(join(store.builds, dropped))).toBe(false);
+    expect(await files.exists(join(store.trees, dropped))).toBe(false);
+
+    // verify an unrooted upload stays at 30 minutes and is removed after 61 minutes past lease
+    const unrooted = await store.put(await written('export const v = "upload";\n', crypto));
+    await simulation.jump(simulation.clock.now() + 30 * 60_000);
+    await store.collect();
+    expect(await store.contains(unrooted)).toBe(true);
+    await simulation.jump(simulation.clock.now() + WEEK_MILLISECONDS + 1);
+    await store.collect();
+    expect(await store.contains(unrooted)).toBe(true);
+    await simulation.jump(simulation.clock.now() + 61 * 60_000);
+    await store.collect();
+    expect(await store.contains(unrooted)).toBe(false);
 });
 
 test("share a build pool beside shared trees", async () => {

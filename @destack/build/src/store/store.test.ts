@@ -1813,7 +1813,7 @@ test("evict least recently used", async () => {
 
     // evict down to the size of the rooted and the newest build's blobs
     const fitting = (await blobsSize(store, [rooted, newer])) + 1;
-    await store.cache.evict(fitting);
+    await store.cache.evict(fitting, 0);
     expect({
         stored: await Promise.all(builds.map((digest) => store.contains(digest))),
         isFitting: (await store.blobs.size()) <= fitting,

@@ -224,13 +224,15 @@ export class BuildCache implements TransformCache {
         };
     }
 
-    /** Evict the least recently used entries and leases until the store fits, while alone. */
-    evict(maxBytes: number): Promise<void> {
-        return this.#store.scope.span("destack.build.evict", {}, () => this.#evict(maxBytes));
+    /** Evict the least recently used entries and leases until the store fits. */
+    evict(maxBytes: number, grace: number): Promise<void> {
+        return this.#store.scope.span("destack.build.evict", {}, () =>
+            this.#evict(maxBytes, grace),
+        );
     }
 
     /** Release what the oldest entries used, a share as large as the excess, until it fits. */
-    async #evict(maxBytes: number): Promise<void> {
+    async #evict(maxBytes: number, grace: number): Promise<void> {
         for (
             let size = await this.#store.size();
             size > maxBytes;
@@ -260,8 +262,11 @@ export class BuildCache implements TransformCache {
                 await this.#store.blobs.release(leased);
             }
 
-            // delete what nothing retains at once, as no other process reads the store
-            await this.#store.prune();
+            // prune unretained builds past grace and stop after one pass while grace holds freed blobs
+            await this.#store.prune(grace);
+            if (grace > 0) {
+                return;
+            }
         }
     }
 }

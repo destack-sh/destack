@@ -1164,8 +1164,8 @@ export class LocalBuildStore
 
         // drop the unused cache entries and fit the size, then delete what nothing retains
         await this.cache.expire();
-        await this.cache.evict(maxBytes);
-        await this.prune();
+        await this.cache.evict(maxBytes, 0);
+        await this.prune(0);
 
         // delete the layers listing a build the store no longer has
         const layers = join(this.directory, LAYERS_DIRECTORY);
@@ -1249,19 +1249,30 @@ export class LocalBuildStore
         return (await this.blobs.size()) + Number(present(pooled, "the pool's total").bytes);
     }
 
-    /** Delete what nothing retains, with the trees and pooled copies of dropped builds. */
-    override async prune(): Promise<void> {
+    /** Delete what nothing retains past grace, with the dropped builds' trees and pooled copies. */
+    override async prune(grace: number): Promise<void> {
         // delete the blobs nothing retains, then the directories
-        await super.prune();
+        await super.prune(grace);
         await this.clean();
 
-        // delete the records that interrupted writes left
-        const { files } = this.environment;
-        for (const name of await LocalBuildStore.#entries(this.realized, files)) {
-            if (!name.endsWith(RECORD_EXTENSION)) {
-                await this.#removeRecord(name);
+        // delete partial realized records when no grace is kept
+        if (grace === 0) {
+            const { files } = this.environment;
+            for (const name of await LocalBuildStore.#entries(this.realized, files)) {
+                if (!name.endsWith(RECORD_EXTENSION)) {
+                    await this.#removeRecord(name);
+                }
             }
         }
+    }
+
+    /** Expire cached entries, evict past the budget, and prune unretained builds past grace. */
+    override async collect(): Promise<void> {
+        // expire cached entries, evict past budget, and prune unretained builds past grace
+        const grace = this.blobs.graceMilliseconds;
+        await this.cache.expire();
+        await this.cache.evict(MAX_BYTES, grace);
+        await this.prune(grace);
     }
 
     /** Delete the trees and pooled copies of dropped builds, also while builds are written. */
