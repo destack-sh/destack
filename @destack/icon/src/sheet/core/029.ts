@@ -133,5 +133,6 @@ export const SYMBOLS = `
 <symbol id="watch-again" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M5.5 6.5A8.5 8.5 0 1 1 3.5 12M5.5 2.75V6.75H9.5"/><path vector-effect="non-scaling-stroke" d="M9.81 8.75L15.5 12L9.81 15.25Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="waveform-triangle" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12H5.5L8.75 6 15.25 18 18.5 12H21.5"/></symbol>
 <symbol id="weave" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M7 3V6M7 10.5V16.5M7 20V21M12 3V11M12 15.5V21M17 3V6M17 10.5V16.5M17 20V21M3 8.25H9.5M14.5 8.25H21M3 13.25H4.5M9.25 13.25H14.75M19.5 13.25H21M3 18.25H9.5M14.5 18.25H21"/></symbol>
+<symbol id="white-noise" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 9V15M4.9 5V17M7.3 10V20M9.7 3.5V14M12.1 8V19.5M14.5 4.5V16M16.9 9.5V21M19.3 5.5V13.5M21.7 9V17"/></symbol>
 <symbol id="window" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M5 3H19V20.5H5Z"/><path vector-effect="non-scaling-stroke" d="M12 3V20.5M5 11.75H19"/><path vector-effect="non-scaling-stroke" d="M2.75 20.5H21.25"/></symbol>
 `;
