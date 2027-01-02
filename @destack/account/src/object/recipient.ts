@@ -1,4 +1,5 @@
 import { present, schema, TimeZone } from "@destack/schema";
+import type { UniverseOrigin } from "../address/address.ts";
 import { LocaleTag } from "@destack/locale";
 import type { Client } from "./client.ts";
 import type { Session } from "./session.ts";
@@ -40,6 +41,15 @@ const RecipientSchema = schema.object({
     timeZone: TimeZone,
     /** The language and region the person reads. */
     locale: LocaleTag,
+    /** What emails to the person link. */
+    links: schema.object({
+        /** The universe's origin, below which every object has a permanent link. */
+        origin: schema.url(),
+        /** The page of the person's notification settings. */
+        settings: schema.url(),
+        /** The platform's icon. */
+        icon: schema.url(),
+    }),
 });
 /** Where a person receives notifications beyond an inbox, and in which language. */
 export const Recipient = Object.assign(RecipientSchema, {
@@ -48,6 +58,7 @@ export const Recipient = Object.assign(RecipientSchema, {
         person: Pick<User, "email" | "emailVerified" | "timeZone" | "locale">,
         clients: readonly Pick<Client, "id" | "kind" | "push" | "revokedAt">[],
         sessions: readonly Pick<Session, "client">[],
+        universe: UniverseOrigin,
     ): Recipient {
         const live = clients.filter((client) => client.revokedAt === null);
         const clientIds = new Set(sessions.map(({ client }) => client?.id));
@@ -62,6 +73,11 @@ export const Recipient = Object.assign(RecipientSchema, {
             ...(person.emailVerified && person.email !== null ? { email: person.email } : {}),
             timeZone: present(person.timeZone, "the person's time zone"),
             locale: person.locale,
+            links: {
+                origin: universe.origin,
+                settings: universe.page("notificationSettings").href,
+                icon: new URL("/icon.png", universe.url(universe.domains.site)).href,
+            },
         };
     },
 });
