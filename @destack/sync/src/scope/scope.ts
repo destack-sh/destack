@@ -36,7 +36,7 @@ const UNIVERSE_ROW: RowImage<typeof scopeTable> = {
     movedTo: null,
 };
 
-/** The most scopes a read lists in one condition, half of the 1,000 terms that a condition may have. */
+/** The most scopes one condition lists, half of the 1,000 terms a condition may have. */
 const BATCH_SCOPES = 500;
 
 /** The SQL name of the scope table. */
