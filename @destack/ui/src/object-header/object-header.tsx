@@ -39,7 +39,7 @@ import {
 import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectDetailLines, ObjectDetails } from "../object-properties/index.ts";
 import { contentOr } from "../render/index.ts";
-import { margin } from "../shell/bands.stylex.ts";
+import { bleed } from "../page/bleed.stylex.ts";
 import { createNarrow } from "../position/index.ts";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { ObjectReference } from "@destack/sync";
@@ -101,7 +101,7 @@ const styles = style.create({
         marginInlineStart: `calc(-1 * ${space[2]})`,
         // fit the button into the page's padding
         marginBlockEnd: {
-            default: `min(${space[2]}, ${margin.block} - ${size[1]})`,
+            default: `min(${space[2]}, ${bleed.block} - ${size[1]})`,
             [style.when.ancestor(COVERED, headerMarker)]: 0,
         },
     },
@@ -117,7 +117,7 @@ const styles = style.create({
         marginBlockEnd: {
             default: 0,
             [media.hover]: {
-                default: `min(${space[2]}, ${margin.block} - ${size[1]})`,
+                default: `min(${space[2]}, ${bleed.block} - ${size[1]})`,
                 [style.when.ancestor(COVERED, headerMarker)]: 0,
             },
         },

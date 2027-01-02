@@ -3,7 +3,7 @@ import { media } from "@destack/style/media.stylex";
 import { TextEditorGroup } from "../text-editor/group.tsx";
 import { text } from "@destack/theme/text";
 import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
-import { bar, margin } from "../shell/bands.stylex.ts";
+import { bar, pane } from "../shell/bands.stylex.ts";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -17,6 +17,7 @@ import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/a
 import { ScrollerContext } from "../scroll-area/scroller.ts";
 import { createScrollLine, scrollLine } from "../position/index.ts";
 import { bleed } from "./bleed.stylex.ts";
+import { blockMargin } from "./margin.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
 /** The widths of a page's column. */
@@ -115,7 +116,7 @@ const styles = style.create({
         boxSizing: "border-box",
         width: width.inspector,
         overflow: "auto",
-        paddingBlock: margin.block,
+        paddingBlock: bleed.block,
         paddingInline: bar.inset,
         // draw the edge
         borderInlineStartWidth: stroke.border,
@@ -207,6 +208,7 @@ export const PageMain = defineComponent({
                 {...{ [ANCHOR_SCROLLER]: "" }}
                 ref={[setScroller, createScrollLine()]}
                 {...style.attrs(
+                    blockMargin.pane,
                     styles.main,
                     scrollLine.start,
                     properties.margin === "list" && styles.list,
@@ -249,7 +251,7 @@ export function PageBleed(properties: PageElementProperties<HTMLDivElement>): JS
 
 /** Render a column beside a page's main content. */
 export function PageAside(properties: PageElementProperties): JSX.Element {
-    return renderElement("aside", "page-aside", properties, styles.aside);
+    return renderElement("aside", "page-aside", properties, [blockMargin.pane, styles.aside]);
 }
 
 /** Render a page's cover, icon, title and description. */

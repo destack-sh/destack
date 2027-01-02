@@ -11,14 +11,12 @@ export const bar = defineConsts({
     end: "calc(var(--destack-space-2) + var(--destack-space-row-inset) - (var(--destack-size-1) - var(--destack-icon-base)) / 2)",
 });
 
-/** The room around a document's column: 32px in a pane of 600px, 48px from 800px. */
-export const margin = defineConsts({
-    /** The room above and below the column. */
-    block: "clamp(var(--destack-space-5), 8cqw - 1rem, var(--destack-space-8))",
-    /** The least room beside the column, where a finger takes the lines themselves. */
-    touch: "clamp(var(--destack-space-2) + var(--destack-space-row-inset), 8cqw - 1rem, var(--destack-space-8))",
-    /** The least room beside the column where a pointer hovers, which fits a line's grip. */
-    hover: "clamp(var(--destack-space-6), 8cqw - 1rem, var(--destack-space-8))",
+/** The widths of a pane from which a page gets more room. */
+export const pane = defineConsts({
+    /** A pane as wide as a tablet held upright. */
+    medium: "@container (600px <= width < 800px)",
+    /** A pane as wide as a small window. */
+    wide: "@container (width >= 800px)",
 });
 
 /**
