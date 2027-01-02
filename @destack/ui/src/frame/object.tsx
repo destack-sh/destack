@@ -1,6 +1,7 @@
 import { type ObjectRow, type ObjectType, toggleFavorite } from "@destack/object";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
+import { state } from "@destack/theme/state";
 import { swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, usePageWindow } from "@destack/view";
 import { copyLink, useShell } from "@destack/view/frame";
@@ -12,7 +13,7 @@ import { FramePresence } from "./frame.tsx";
 
 /** The styles of an object's actions. */
 const styles = style.create({
-    // color the star of a favorite
+    // show a favorite by its star alone
     star: { color: { default: null, ":is([aria-pressed=true])": swatch.yellowMark } },
 });
 
@@ -50,7 +51,7 @@ export function FrameObjectActions(properties: FrameObjectActionsProperties): JS
                     variant="ghost"
                     size="sm"
                     isIconOnly
-                    xstyle={styles.star}
+                    xstyle={[state.hover, styles.star]}
                 />
             </Show>
             <ActionMenuButton />
