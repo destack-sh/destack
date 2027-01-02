@@ -46,8 +46,8 @@ export interface LetterheadOptions {
     readonly title: string;
     /** The public address of the icon, a picture of at least 84 pixels a side, absent for none. */
     readonly icon?: URL;
-    /** What the footer links: the sender's page, or the page that stops the sender's emails. */
-    readonly footer: { readonly kind: "page" | "stop"; readonly url: URL };
+    /** What the footer links: the sender's page, the person's settings, or the page to stop. */
+    readonly footer: { readonly kind: "page" | "settings" | "stop"; readonly url: URL };
 }
 
 /** The header and the footer of a sender's emails. */
@@ -104,6 +104,12 @@ export class Letterhead {
         const { kind, url } = footer;
         if (kind === "page") {
             return { text: url.href, html: closing(link(url, url.host)) };
+        }
+        // link the person's settings
+        else if (kind === "settings") {
+            const settings = localization.render(t.context("title")`Notification settings`);
+
+            return { text: `${settings}:\n${url.href}`, html: closing(link(url, settings)) };
         }
 
         // name the platform, and link the page that stops the sender's emails

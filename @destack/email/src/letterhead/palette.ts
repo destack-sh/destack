@@ -10,12 +10,16 @@ export interface MailColors {
     readonly muted: string;
     /** The lines. */
     readonly line: string;
+    /** A button. */
+    readonly solid: string;
+    /** The text on a button. */
+    readonly solidText: string;
 }
 
 /**
  * The colors of an email by day and by night.
  *
- * They are the background, foreground, mutedForeground and border of `destackTheme`.
+ * They are the background, foreground, mutedForeground, border and solid of `destackTheme`.
  * The sky is that of @destack/ui at noon and at night.
  * Gmail reads neither variables nor oklch(), so they are hexadecimal.
  */
@@ -26,6 +30,8 @@ export const MAIL_PALETTE: Readonly<Record<"light" | "dark", MailColors>> = {
         text: "#262321",
         muted: "#67635e",
         line: "#e6e4e2",
+        solid: "#c75222",
+        solidText: "#ffffff",
     },
     dark: {
         sky: ["#18172b", "#0d1f30", "#16304a", "#22405c"],
@@ -33,6 +39,8 @@ export const MAIL_PALETTE: Readonly<Record<"light" | "dark", MailColors>> = {
         text: "#f2ece1",
         muted: "#bfbbb6",
         line: "#383734",
+        solid: "#c75222",
+        solidText: "#ffffff",
     },
 };
 
