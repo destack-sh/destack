@@ -174,9 +174,9 @@ test("read the types that the layouts of a type follow", () => {
             storage: "local",
             fields: { text: field.string().optional() },
             access: { permissions: { read: through("parent", "read") } },
-            traits: [nested({ in: page, delete: "cascade" })],
+            traits: [nested({ in: page, delete: "cascade", add: "write" })],
         },
-        (method) => ({ create: method.create({ permission: "write" }) }),
+        (method) => ({ create: method.create({ permission: "read" }) }),
     );
 
     // expect the comments beside the pages
