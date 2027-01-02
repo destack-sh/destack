@@ -47,7 +47,7 @@ export const sectionNarrow = defineScenario({
                     <SectionCount>1/3</SectionCount>
                     <SectionActions>
                         <Button variant="ghost" size="sm">
-                            <Icon icon="list-filter" />
+                            <Icon icon="funnel" />
                             Filter
                         </Button>
                         <Button variant="ghost" size="sm">

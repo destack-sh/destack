@@ -147,7 +147,7 @@ function ViewsHeader(
                 </Tabs>
                 <HeaderActions>
                     <Button variant="ghost" size="sm">
-                        <Icon icon="list-filter" />
+                        <Icon icon="funnel" />
                         Filter
                     </Button>
                     <DropdownMenu>
@@ -156,7 +156,7 @@ function ViewsHeader(
                                 <Button {...attributes} variant="ghost" size="sm" />
                             )}
                         >
-                            <Icon icon="settings-2" />
+                            <Icon icon="sliders-horizontal" />
                             Display
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
