@@ -87,6 +87,35 @@ test("read scopes below", async () => {
     ]).toEqual([["space", "hall", "room", "desk"], ["desk"]]);
 });
 
+test("read thousands of scopes", async () => {
+    // nest more scopes in a space than one condition may list, with one below each
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation, tables: [Scope.table] });
+    const numbers = Array.from({ length: 1200 }, (_, index) => String(index).padStart(4, "0"));
+    const rooms = numbers.map((number) => `room-${number}`);
+    const desks = numbers.map((number) => `desk-${number}`);
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .insert(Scope.table)
+                .values([
+                    folder("space", Scope.universe.id, []),
+                    ...rooms.map((room) => folder(room, "space", ["space"])),
+                    ...desks.map((desk, index) =>
+                        folder(desk, rooms[index] ?? "", [rooms[index] ?? "", "space"]),
+                    ),
+                ]),
+    );
+
+    // read them from above and by identifier
+    const snapshot = database.snapshot();
+    const read = await Scope.read(snapshot, rooms);
+    expect({
+        below: await Scope.subtree(snapshot, "space"),
+        read: read.map((row) => row.scope),
+    }).toEqual({ below: ["space", ...rooms, ...desks], read: rooms });
+});
+
 test("place a scope in its chain", () => {
     // read enclosure from the space's row alone
     const space = folder("space", "account", ["account"]);
