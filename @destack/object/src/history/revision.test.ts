@@ -724,6 +724,61 @@ test("revert a board's cards after compaction", async () => {
     });
 });
 
+test("record the times of older changes", async () => {
+    // change the objects of a board an hour after the start, with the times of each change
+    const { call, at, environment, store } = await servePages();
+    await at(60 * MINUTE);
+    const alice = userContext(users.alice, spaceId, { environment }).access();
+    const change = async (one: Call, [createdAt, updatedAt]: readonly [number, number]) => {
+        const times = { createdAt: createdAt * MINUTE, updatedAt: updatedAt * MINUTE };
+        await store.mutate(alice, { id: RequestId.create(environment), calls: [one] }, { times });
+    };
+    const timesOf = (row: { readonly createdAt: number; readonly updatedAt: number }) => [
+        row.createdAt / MINUTE,
+        row.updatedAt / MINUTE,
+    ];
+
+    // create a board, a later card and an earlier goal
+    const id = Identifier.create("board", environment);
+    const parent = { id };
+    const scope = { spaceId };
+    await change(board.call("create", { ...scope, id, title: "Sprint" }), [10, 20]);
+    const read = async () => await call(board, "get", parent);
+    const created = timesOf(await read());
+    await change(card.call("create", { ...scope, board: parent, label: "One" }), [15, 30]);
+    const later = timesOf(await read());
+    await change(goal.call("create", { ...scope, parent, label: "Ship" }), [5, 6]);
+    const earlier = timesOf(await read());
+    const [one] = (await call(card, "list", {})).items;
+    const [aim] = (await call(goal, "list", {})).items;
+
+    // change the title earlier than the card, then in the future
+    await change(board.call("update", { ...scope, id, title: "March" }), [25, 25]);
+    const renamed = await read();
+    await change(board.call("update", { ...scope, id, title: "April" }), [90, 90]);
+    const { items } = await call(revision, "list", { where: { parent } });
+    expect({
+        created,
+        later,
+        earlier,
+        children: [one, aim].map((row) => timesOf(present(row, "a child"))),
+        renamed: [renamed.title, ...timesOf(renamed)],
+        future: timesOf(await read()),
+        sessions: items.map(({ startedAt }) => startedAt / MINUTE),
+    }).toEqual({
+        created: [10, 20],
+        later: [10, 30],
+        earlier: [10, 30],
+        children: [
+            [15, 30],
+            [5, 6],
+        ],
+        renamed: ["March", 10, 30],
+        future: [10, 60],
+        sessions: [60, 60],
+    });
+});
+
 test("end the revisions of one transaction together", () => {
     // start two at once, then a later one
     const ids = ["a", "b", "c"].map((digit) =>

@@ -195,6 +195,14 @@ interface Authors {
     readonly updatedBy: Subject | null;
 }
 
+/** When the changes of a call happened, in UTC epoch milliseconds. */
+export interface RecordTimes {
+    /** When the objects it creates were created. */
+    readonly createdAt: number;
+    /** When the objects it writes last changed. */
+    readonly updatedAt: number;
+}
+
 /** One call of a method, served or predicted, typed by its method's declaration. */
 export class MethodCall<
     Configuration extends MethodConfiguration = MethodConfiguration,
@@ -246,6 +254,8 @@ export class MethodCall<
     readonly author: Caller["subject"];
     /** Who created and last changed the object a creation writes, its author when absent. */
     readonly authors?: Authors;
+    /** When the call's changes happened, its time unless they are older. */
+    readonly times: RecordTimes;
     /** The fields the call was made of, which replicates change. */
     readonly #fields: MethodCallOptions<Configuration, Prepared, Id, Target>;
 
@@ -275,6 +285,14 @@ export class MethodCall<
         this.relations = fields.relations;
         this.replicas = fields.replicas;
         this.#location = fields.location;
+
+        // limit the times of the changes to the call's time
+        const { now } = this;
+        const { createdAt, updatedAt } = fields.times ?? { createdAt: now, updatedAt: now };
+        this.times = {
+            createdAt: Math.min(now, createdAt),
+            updatedAt: Math.min(now, updatedAt),
+        };
 
         // take the present optional fields
         if (fields.idempotencyKey !== undefined) {
@@ -628,6 +646,7 @@ export class MethodCall<
         return this.with({
             caller,
             author: caller.subject,
+            times: { createdAt: this.now, updatedAt: this.now },
             location: { ...location, authorization },
         });
     }
@@ -1547,6 +1566,11 @@ export class MethodCall<
         return Table.complete(this.object.table, written);
     }
 
+    /** Check whether the changes are older ones, from before an object's last change. */
+    isBefore(updatedAt: number): boolean {
+        return this.times.updatedAt < this.now && this.times.updatedAt < updatedAt;
+    }
+
     /** Stamp changes with the next revision, time and author, advancing a controlled generation. */
     revised(
         this: MethodCall<{ readonly table: Table }, unknown>,
@@ -1561,11 +1585,13 @@ export class MethodCall<
         return this.#stamped({ ...changes, ...generation });
     }
 
-    /** Stamp changes with the target's next revision, the call's time and its author. */
+    /** Stamp changes with the target's next revision, their time and their author. */
     #stamped(changes: Readonly<Record<string, unknown>>): Row {
-        // stamp the next revision, and the time and author where the table records them
+        // read the columns, and whether the target has a later change than this one
         const target = RowRevision.parse(this.target);
         const columns = this.object.table[TABLE].columns;
+        const updatedAt = schema.number().safeParse(Row.parse(this.target)["updatedAt"]).data;
+        const isEarlier = updatedAt !== undefined && this.isBefore(updatedAt);
 
         // stamp the time of each state the changes move
         const moved = this.object.stamps(changes, this.target, this.now);
@@ -1574,8 +1600,10 @@ export class MethodCall<
             ...changes,
             ...moved,
             revision: target.revision + 1,
-            ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
-            ...(Object.hasOwn(columns, "updatedById")
+            ...(!isEarlier && Object.hasOwn(columns, "updatedAt")
+                ? { updatedAt: this.times.updatedAt }
+                : {}),
+            ...(!isEarlier && Object.hasOwn(columns, "updatedById")
                 ? {
                       updatedBy: this.author === undefined ? null : Subject.object(this.author),
                   }
@@ -2981,8 +3009,8 @@ export class MethodCall<
             ...times,
             ...(object.storage === "ephemeral" ? { writerId: this.writerId } : {}),
             ...callers,
-            ...(isCreatedTimed ? { createdAt: this.now } : {}),
-            ...(isUpdatedTimed ? { updatedAt: this.now } : {}),
+            ...(isCreatedTimed ? { createdAt: this.times.createdAt } : {}),
+            ...(isUpdatedTimed ? { updatedAt: this.times.updatedAt } : {}),
             ...(isAuthored
                 ? (this.authors ?? {
                       createdBy: Subject.object(this.author),
@@ -3511,6 +3539,8 @@ export type MethodCallOptions<
 > & {
     /** Who the call's changes are recorded as, its caller when absent. */
     readonly author?: Subject;
+    /** When the call's changes happened, its time when absent. */
+    readonly times?: RecordTimes;
     /** The input, which a creation's or update's hook may extend by any field it writes. */
     readonly input: InputValueOf<Configuration> &
         (OptionOf<Configuration, "kind", MethodKind> extends "create" | "update"

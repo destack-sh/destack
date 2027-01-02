@@ -155,6 +155,7 @@ import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import {
     MethodCall,
     type QueryHome,
+    type RecordTimes,
     RowRevision,
     type ResultsOf,
     type Run,
@@ -358,6 +359,8 @@ type MutationRun = {
     readonly manager?: Manager;
     /** Who the changes are recorded as, the caller when absent. */
     readonly author?: Subject;
+    /** When the changes happened, the time of the call when absent. */
+    readonly times?: RecordTimes;
     /** Whether the calls waited in a device's queue. */
     readonly isQueued: boolean;
     /** The watermarks the calls' request observes. */
@@ -424,6 +427,8 @@ export interface MutateOptions {
     readonly manager?: Manager;
     /** Who the changes are recorded as, such as a source's app, the caller when absent. */
     readonly author?: Subject;
+    /** When the changes happened, the time of the call when absent. */
+    readonly times?: RecordTimes;
     /** The watermarks the calls' request observes. */
     readonly observed?: Bookmark;
     /** Take the names of the tables the calls wrote, once committed here for the first time. */
@@ -464,6 +469,8 @@ type CallOptions = {
     readonly manager?: Manager;
     /** Who the changes are recorded as, the caller when absent. */
     readonly author?: Subject;
+    /** When the changes happened, the time of the call when absent. */
+    readonly times?: RecordTimes;
     /** Whether the call waited in a device's queue. */
     readonly isQueued?: boolean;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
@@ -3739,6 +3746,7 @@ export class ObjectStore {
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
             ...(options.author === undefined ? {} : { author: options.author }),
+            ...(options.times === undefined ? {} : { times: options.times }),
         };
         const results: unknown[] = [];
         for (const entry of mutation.calls) {
@@ -3850,6 +3858,7 @@ export class ObjectStore {
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
             ...(options.author === undefined ? {} : { author: options.author }),
+            ...(options.times === undefined ? {} : { times: options.times }),
             ...(options.observed === undefined ? {} : { observed: options.observed }),
             isQueued: options.isQueued === true,
             after: options.after ?? [],
@@ -4063,6 +4072,7 @@ export class ObjectStore {
                 ...(call.expansion === undefined ? {} : { expansion: call.expansion }),
                 ...(run.component === undefined ? {} : { component: run.component }),
                 ...(run.author === undefined ? {} : { author: run.author }),
+                ...(run.times === undefined ? {} : { times: run.times }),
                 isQueued: run.isQueued,
                 requestId: run.request.requestId,
                 request: ObjectStore.#callRequest(run, index),
@@ -5889,7 +5899,10 @@ export class ObjectStore {
         name: string,
         input: JsonObject,
         caller: AccessContext,
-        options: Pick<CallOptions, "as" | "author" | "expansion" | "requestId" | "parentId"> = {},
+        options: Pick<
+            CallOptions,
+            "as" | "author" | "times" | "expansion" | "requestId" | "parentId"
+        > = {},
     ): Promise<{
         context: MethodCall;
         method: Method;
@@ -5979,6 +5992,7 @@ export class ObjectStore {
             prepared: undefined,
             caller: acting,
             ...(options.author === undefined ? {} : { author: options.author }),
+            ...(options.times === undefined ? {} : { times: options.times }),
             ...(options.expansion === undefined ? {} : { expansion: options.expansion }),
             ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
             location: execution,
@@ -6808,7 +6822,7 @@ export class ObjectStore {
         options: CallOptions,
     ): Run {
         // pass the call's options down as the nested calls' parent
-        const { writerId, requestId, component, steps, author } = options;
+        const { writerId, requestId, component, steps, author, times } = options;
         const cascaded: CallOptions = {
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
@@ -6818,9 +6832,12 @@ export class ObjectStore {
         const recorded = steps === undefined ? cascaded : { ...cascaded, steps };
 
         return async (entry, caller, effect, code, manager) => {
-            // keep the author in the calls the method makes as its caller
+            // keep the author and the times in the calls the method makes as its caller
             const isOwn = Caller.key(caller) === Caller.key(parent.caller);
-            const authored = author === undefined || !isOwn ? {} : { author };
+            const authored = {
+                ...(author === undefined || !isOwn ? {} : { author }),
+                ...(times === undefined || !isOwn ? {} : { times }),
+            };
 
             // refuse an elevated inverse of an undo from a queue
             const isUndoing = parent.method.kind === "undo";
@@ -7308,14 +7325,17 @@ export class ObjectStore {
 
     /** Stamp an owner edited through its related objects, once a minute for each person. */
     static async #stamp(owner: ObjectType, context: MethodCall, before: Row): Promise<void> {
-        // leave an owner whose table records no edits, or which the person edited just now
+        // leave an owner whose table records no edits, or which has a recent or later one
         const stamped = RowStamp.safeParse(before).data;
         const author = present(context.author, "the author of a tracked change");
         const isAuthored = stamped?.updatedById !== undefined;
+        const { updatedAt } = context.times;
         const isRecent =
             stamped !== undefined &&
-            stamped.updatedAt > context.now - STAMP_MILLISECONDS &&
-            (!isAuthored || stamped.updatedById === author.id);
+            stamped.updatedAt > updatedAt - STAMP_MILLISECONDS &&
+            (!isAuthored ||
+                stamped.updatedById === author.id ||
+                context.isBefore(stamped.updatedAt));
         if (stamped === undefined || isRecent) {
             return;
         }
@@ -7324,7 +7344,7 @@ export class ObjectStore {
         const after = Row.parse({
             ...before,
             revision: RowRevision.parse(before).revision + 1,
-            updatedAt: context.now,
+            updatedAt,
             ...(isAuthored ? { updatedBy: Subject.object(author) } : {}),
         });
         await context.write({ table: owner.table, before, after });
