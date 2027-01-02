@@ -76,15 +76,14 @@ export class ObjectDescriptionCache {
     async describe(scope: string, signal?: AbortSignal): Promise<StoreDescription> {
         // return the stored description once per worker open, while refreshing behind it
         const address = this.#address("stores", scope);
-        const cached = await this.#read(address);
+        const cached = await this.#read(address, StoreDescription);
         if (
             cached !== undefined &&
             !this.#stored.has(address.href) &&
             !this.#refreshing.has(scope)
         ) {
-            const description = StoreDescription.parse(cached);
             this.#stored.set(address.href, JSON.stringify(cached));
-            this.#digests.set(scope, description.digest);
+            this.#digests.set(scope, cached.digest);
             const pending = this.#refreshStore(scope, address, cached);
             this.#tasks.run(async (running) => {
                 try {
@@ -97,7 +96,7 @@ export class ObjectDescriptionCache {
                 }
             });
 
-            return description;
+            return cached;
         }
 
         // join or start the shared server refresh, letting this caller abort independently
@@ -137,7 +136,11 @@ export class ObjectDescriptionCache {
     }
 
     /** Read a scope's store description from the server, falling back to storage in an outage. */
-    #refreshStore(scope: string, address: URL, cached: unknown): Promise<StoreDescription> {
+    #refreshStore(
+        scope: string,
+        address: URL,
+        cached: StoreDescription | undefined,
+    ): Promise<StoreDescription> {
         // run the shared fetch on the cache's signal so one caller aborting does not fail joiners
         const pending = (async () => {
             // read from the server
@@ -154,10 +157,9 @@ export class ObjectDescriptionCache {
             if (!isOutage || cached === undefined) {
                 throw answered.reason;
             }
-            const fallback = StoreDescription.parse(cached);
-            this.#digests.set(scope, fallback.digest);
+            this.#digests.set(scope, cached.digest);
 
-            return fallback;
+            return cached;
         })().finally(() => {
             this.#refreshing.delete(scope);
         });
@@ -289,14 +291,13 @@ export class ObjectDescriptionCache {
     /** Read the stored store description digest of a scope, absent before the first describe. */
     async #storedDigest(scope: string): Promise<string | undefined> {
         // read the stored store description and cache its digest
-        const cached = await this.#read(this.#address("stores", scope));
+        const cached = await this.#read(this.#address("stores", scope), StoreDescription);
         if (cached === undefined) {
             return undefined;
         }
-        const { digest } = StoreDescription.parse(cached);
-        this.#digests.set(scope, digest);
+        this.#digests.set(scope, cached.digest);
 
-        return digest;
+        return cached.digest;
     }
 
     /** Read the stored type record of a scope once from storage, reusing it in memory after. */
@@ -306,11 +307,10 @@ export class ObjectDescriptionCache {
         if (cached !== undefined) {
             return cached ?? undefined;
         }
-        const stored = await this.#read(this.#address("types", scope));
-        const parsed = stored === undefined ? null : StoredTypes.parse(stored);
-        this.#types.set(scope, parsed);
+        const stored = await this.#read(this.#address("types", scope), StoredTypes);
+        this.#types.set(scope, stored ?? null);
 
-        return parsed ?? undefined;
+        return stored;
     }
 
     /** Read from the server, failing at once in an outage until the connection is back. */
@@ -329,11 +329,25 @@ export class ObjectDescriptionCache {
         return answered;
     }
 
-    /** Read a stored value. */
-    async #read(address: URL): Promise<unknown> {
+    /** Read a stored value, absent for one that another engine stored in another shape. */
+    async #read<Value>(address: URL, shape: schema.Schema<Value>): Promise<Value | undefined> {
+        // read the stored text
         const cache = await this.#storage.cache(CACHE_NAMES.description);
+        const stored = await cache.match(address.href);
+        if (stored === undefined) {
+            return undefined;
+        }
 
-        return await (await cache.match(address.href))?.json();
+        // read it in the shape of this engine
+        const { data, error } = shape.safeParse(await stored.json());
+        if (error !== undefined) {
+            this.#scope.log.info("destack.client.description.unsupported", {
+                "url.path": address.pathname,
+                "exception.message": error.message,
+            });
+        }
+
+        return data;
     }
 
     /** Store a value unless the stored text is the same. */

@@ -91,6 +91,7 @@ import type { ObjectReplica } from "../client/replica.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { BrowserDevice } from "./browser.ts";
 import { ObjectDescriptionCache } from "./description.ts";
+import { CACHE_NAMES } from "../replica/cache.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
 import { broadcastChannel } from "@destack/db/channel";
@@ -2276,6 +2277,37 @@ test("forget a removed type offline", async () => {
     // expect the one type offline
     types.mockRejectedValue(ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable"));
     expect(await descriptions.types(spaceId)).toEqual([first]);
+});
+
+test("describe a store again over a description of another shape", async () => {
+    // store the descriptions of a store and its types
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const read = async () => {
+        const descriptions = new ObjectDescriptionCache(remote, person, environment);
+        const store = await descriptions.describe(spaceId);
+        const types = await descriptions.types(spaceId);
+        await descriptions.close();
+
+        return { store, types };
+    };
+    const described = await read();
+
+    // write each as an engine with another shape does
+    const cache = await environment.storage.cache(CACHE_NAMES.description);
+    const stored = await cache.keys();
+    for (const { url } of stored) {
+        await cache.put(url, Response.json({ shape: "other" }));
+    }
+
+    expect({ stored: stored.length, again: await read() }).toEqual({
+        stored: 2,
+        again: described,
+    });
 });
 
 test("join concurrent type reads on the full answer before filtering known types", async () => {
