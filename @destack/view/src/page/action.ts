@@ -3508,13 +3508,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>>,
     ): Promise<void> {
         const stop = this.preview(action, element, given);
-        try {
-            await this.run(action, element, given);
-        } catch (error: unknown) {
-            this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error);
-        } finally {
-            stop?.();
-        }
+        await this.attempt(action, element, given).finally(stop);
     }
 
     /** Run an action as a person does from a control, showing them where it fails. */
@@ -3524,9 +3518,29 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
         trigger: Element | null = null,
     ): void {
-        void this.run(action, element, given, trigger).catch((error: unknown) =>
-            this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error),
+        this.attempt(action, element, given, trigger).catch((error: unknown) =>
+            globalThis.reportError(error),
         );
+    }
+
+    /**
+     * Run an action from a control with a next step, showing the person where it fails.
+     *
+     * Return the result of each call, absent once it fails or the person cancels.
+     */
+    async attempt<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>> = {},
+        trigger: Element | null = null,
+    ): Promise<readonly unknown[] | undefined> {
+        try {
+            return await this.run(action, element, given, trigger);
+        } catch (error: unknown) {
+            this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error);
+
+            return undefined;
+        }
     }
 
     /**
