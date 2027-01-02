@@ -4428,6 +4428,29 @@ test("list a source without a watch", async () => {
     });
 });
 
+test("watch again after an update", async () => {
+    // refuse a watch, then accept one after an update
+    const { running, connect, lost, read, update } = await open();
+    await using _ = running;
+    lost.isReached = true;
+    lost.refusals = 1;
+    await connect();
+    const refused = lost.watches.size;
+    await update(agenda.package);
+    const accepted = [...lost.watches.keys()];
+
+    // leave a watch that works
+    await update(agenda.package);
+    const { synced } = await read();
+    expect({ refused, accepted, left: [...lost.watches.keys()], made: lost.made, synced }).toEqual({
+        refused: 0,
+        accepted: [expect.any(String)],
+        left: accepted,
+        made: 1,
+        synced: ["true", "Synced"],
+    });
+});
+
 test("watch the next account", async () => {
     // watch an account, then disconnect it
     const { running, connect, settle, lost, ada, scope, read } = await open();

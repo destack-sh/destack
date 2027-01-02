@@ -277,12 +277,16 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
                         [definition, collection].some((each) => each.packageId === packageId),
                     );
 
-                    // list them now
-                    const calls = outdated
-                        .filter((row) => row.dueAt === null || row.dueAt > dueAt)
-                        .map((row) =>
-                            Report.call(source, row, { fields: { dueAt } }, SYNCED_CONDITION),
-                        );
+                    // list them now, and try a refused watch again
+                    const calls = outdated.map((row) => {
+                        const isRefused = row.watch !== null && row.watch.state === null;
+                        const fields = {
+                            dueAt: Math.min(row.dueAt ?? dueAt, dueAt),
+                            ...(isRefused ? { watch: null } : {}),
+                        };
+
+                        return Report.call(source, row, { fields }, SYNCED_CONDITION);
+                    });
                     if (calls.length > 0) {
                         await mutate(calls);
                     }
