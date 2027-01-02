@@ -73,10 +73,10 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
     end: "panel-right",
 };
 
-/** The width of a window's regions beside its content, in rem: the rail, the sidebar, the inspector. */
-const REGIONS_WIDTH = 50;
+/** The width around the content, in rem: 4 of the rail, 16 of the sidebar, 24 of the inspector. */
+const CHROME_WIDTH = 44;
 /** The least width of a column of the content, in rem: a list with its titles in one line. */
-const COLUMN_WIDTH = 25;
+const COLUMN_WIDTH = 28;
 
 /** The least width of a region beside the content, which fits a property's name and value. */
 const LEAST = "12rem";
@@ -468,7 +468,7 @@ export class ShellState {
         this.size = size;
         const columns = createMemo(() => properties.columns ?? 1);
         const isFitting = createMemo(() =>
-            createMediaQuery(`(width >= ${String(REGIONS_WIDTH + columns() * COLUMN_WIDTH)}rem)`),
+            createMediaQuery(`(width >= ${String(CHROME_WIDTH + columns() * COLUMN_WIDTH)}rem)`),
         );
         this.#isCrowded = () => columns() > 1 && !isFitting()();
         this.sheet = sheet;
