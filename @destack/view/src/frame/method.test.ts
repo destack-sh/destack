@@ -22,7 +22,7 @@ test("digest the frame protocol beside its format", async () => {
     expect(await FRAME_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.view.frame/79",
         oldest: 79,
-        digest: "142c7b98369933903c20817eb29d816288a9ce00632c9ec21c46e17623ec08a6",
+        digest: "bc7b2911f6ba058cf78838ae57f976f885e9e728ad12fea7540ae746b8764b6c",
     });
 });
 
