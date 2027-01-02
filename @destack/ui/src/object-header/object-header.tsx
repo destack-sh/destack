@@ -59,6 +59,7 @@ import {
     type PageElementProperties,
 } from "../page/index.ts";
 import { Button } from "../button/index.ts";
+import { useFramePeek } from "../frame/peek.tsx";
 import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -332,8 +333,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 ObjectReference.isSame(each, reference()),
             ),
     );
-    const isDetailed = () => isOwn() && !isDocument && !pageWindow.isInspecting();
-    const details = createMemo(() => (isDetailed() ? reference() : null), {
+    const isBeside = useFramePeek() !== null;
+    const isDetailed = () => !isDocument && (isBeside || (isOwn() && !pageWindow.isInspecting()));
+    const details = createMemo(() => (isOwn() && isDetailed() ? reference() : null), {
         equals: (one, other) => ObjectReference.isSame(one ?? undefined, other ?? undefined),
     });
     createEffect(
