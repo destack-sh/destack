@@ -628,27 +628,35 @@ export interface ObjectCardRecencyProperties {
     readonly readAt?: number | undefined;
 }
 
-/** Render when the person last opened the object, else a pencil and when it changed since. */
+/** Render the time of the object, else when the person opened it, or a pencil and its last edit. */
 export function ObjectCardRecency(properties: ObjectCardRecencyProperties): JSX.Element {
-    // read when it changed, which some types do not keep
+    // read its time, the last edit where the type declares none
     const card = useObjectCard();
     const locale = useLocale();
-    const updatedAt = () => {
-        const value = card.object().row["updatedAt"];
+    const { clock } = useEnvironment();
+    const time = () => {
+        const { type, row } = card.object();
 
-        return typeof value === "number" ? value : undefined;
+        return type.time(row, { now: clock.now(), timeZone: locale().timeZone });
     };
-    const isChanged = () => (updatedAt() ?? 0) > (properties.readAt ?? 0);
-    const sentence = (when: string) =>
-        locale().render(
+    const isOwn = () => card.object().type.presentation.time !== undefined;
+    const isChanged = () => !isOwn() && (time() ?? 0) > (properties.readAt ?? 0);
+    const sentence = (when: string) => {
+        // write an own time alone, else what happened then
+        if (isOwn()) {
+            return when;
+        }
+
+        return locale().render(
             isChanged()
                 ? t.context("label")`Edited ${argument("when")}`
                 : t.context("label")`Opened ${argument("when")}`,
             { when },
         );
+    };
 
     return (
-        <Show when={isChanged() ? updatedAt() : properties.readAt}>
+        <Show when={isOwn() || isChanged() ? time() : properties.readAt}>
             {(at) => (
                 <RelativeTime
                     value={at()}
