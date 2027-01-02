@@ -536,3 +536,17 @@ test("fail a send the node refuses", async () => {
         'frame is invalid: ✖ Unrecognized keys: "scope", "id"\n  → at send.types[0]',
     ]);
 });
+
+test("send queued declare once when a node starts serving", async () => {
+    // queue a declare before any node serves
+    const { party, heard, notify, serve } = openParty();
+    const packageId = PackageId.parse("package-01996ab0-0000-7000-8000-00000000c0de");
+    const declaring = party.declare("inbox", [{ packageId, type: "note" }], []);
+
+    // start serving and answer the single declare
+    serve("node-1");
+    await expect.poll(() => heard).toEqual(["declare"]);
+    notify("tab", { kind: "answer", to: "tab", id: 0, value: [] });
+    await expect(declaring).resolves.toEqual([]);
+    expect(heard).toEqual(["declare"]);
+});

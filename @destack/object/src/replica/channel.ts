@@ -457,6 +457,7 @@ export class ObjectChannel implements ObjectRemote {
             readonly scope: string;
             readonly type: sync.ObjectTypeReference;
             readonly answer: Promise<ObjectDescription[]>;
+            isSettled: boolean;
         }
     >();
     /** The scopes' parent chains, by scope and target. */
@@ -590,7 +591,16 @@ export class ObjectChannel implements ObjectRemote {
                 types: lacking.map(([, type]) => type),
                 known: [...known],
             })
-                .then((answer) => schema.array(ObjectDescription).parse(answer))
+                .then((answer) => {
+                    for (const [key] of lacking) {
+                        const entry = this.#declared.get(key);
+                        if (entry !== undefined) {
+                            entry.isSettled = true;
+                        }
+                    }
+
+                    return schema.array(ObjectDescription).parse(answer);
+                })
                 .catch((error: unknown) => {
                     for (const [key] of lacking) {
                         this.#declared.delete(key);
@@ -598,7 +608,7 @@ export class ObjectChannel implements ObjectRemote {
                     throw error;
                 });
             for (const [key, type] of lacking) {
-                this.#declared.set(key, { scope, type, answer: asked });
+                this.#declared.set(key, { scope, type, answer: asked, isSettled: false });
             }
         }
 
@@ -1524,9 +1534,12 @@ export class ObjectChannel implements ObjectRemote {
         this.#serving.resolve();
         this.#serving = serving;
 
-        // declare the types at a new node, then send the open ones again
+        // declare settled types at a new node, then send the open ones again
         if (isNew) {
-            const scopes = Map.groupBy(this.#declared.values(), ({ scope }) => scope);
+            const scopes = Map.groupBy(
+                [...this.#declared.values()].filter(({ isSettled }) => isSettled),
+                ({ scope }) => scope,
+            );
             for (const [scope, declared] of scopes) {
                 const id = this.#next;
                 this.#next += 1;
