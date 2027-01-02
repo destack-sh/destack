@@ -1631,7 +1631,6 @@ export const UNFILLED = [
     "stairs-arrow-down-left",
     "stairs-arrow-up-right",
     "stairs-spiral",
-    "stakeholder",
     "standard-deviation",
     "star-half",
     "star-of-david",

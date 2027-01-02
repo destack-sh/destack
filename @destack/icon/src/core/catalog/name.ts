@@ -9438,6 +9438,7 @@ export const FILL_ICON_NAMES = [
     "fill/stained-glass",
     "fill/stairs",
     "fill/stairs-plan",
+    "fill/stakeholder",
     "fill/stamina",
     "fill/stamp",
     "fill/stamp-check",
