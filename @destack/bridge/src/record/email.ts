@@ -38,6 +38,8 @@ export const EmailRecord = defineRecord({
         html: schema.string().exactOptional(),
         /** The files at the provider. */
         attachments: schema.array(RecordFile).exactOptional(),
+        /** Whether it has files besides those that the HTML shows, derived from the files. */
+        hasFiles: schema.boolean().exactOptional(),
         /** The Message-ID of the email it replies to. */
         inReplyTo: schema.string().exactOptional(),
         /** The Message-IDs of the earlier emails in the conversation, oldest first. */
@@ -52,5 +54,8 @@ export const EmailRecord = defineRecord({
         locale: LocaleTag.exactOptional(),
         /** Whether somebody read it in the mailbox. */
         isRead: schema.boolean(),
+    }),
+    derive: ({ attachments = [] }) => ({
+        hasFiles: attachments.some(({ contentId }) => contentId === undefined),
     }),
 });
