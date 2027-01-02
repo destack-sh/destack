@@ -25,6 +25,20 @@ export function describeObject(object: ObjectType): ObjectDescription {
         );
     }
 
+    // refuse a sensitive member of a field, as encryption is for the whole field
+    const [member] =
+        Object.entries(object.table[TABLE].columns).find(
+            ([, { definition }]) =>
+                definition.classification !== "sensitive" &&
+                new schema.Redaction(definition.json).isSecret,
+        ) ?? [];
+    if (member !== undefined) {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `field '${member}' of object '${object.name}' is invalid: has a sensitive member, which requires a sensitive field`,
+        );
+    }
+
     // refuse a sensitive value that a space's file lacks and an import needs
     const [name] =
         Object.entries(object.fields).find(

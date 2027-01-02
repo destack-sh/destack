@@ -300,6 +300,22 @@ test("refuse a required value that a file lacks", () => {
     expect(accepted.map((type) => describeObject(type).name)).toEqual(["login", "login", "login"]);
 });
 
+test("refuse a sensitive member of a field", () => {
+    // refuse it in a field that is not sensitive
+    const member = schema.object({ code: schema.sensitive(schema.string()) });
+    expect(() => describeObject(login(field.json(member)))).toThrow(
+        "field 'password' of object 'login' is invalid: has a sensitive member, which requires a sensitive field",
+    );
+
+    // accept it in a sensitive one, and personal data
+    const personal = schema.object({ name: schema.sensitive(schema.string(), "personal") });
+    const accepted = [
+        login(field.json(member).sensitive("randomized", { restore: "all" })),
+        login(field.json(personal)),
+    ];
+    expect(accepted.map((type) => describeObject(type).name)).toEqual(["login", "login"]);
+});
+
 test("describe the files a type accepts", () => {
     // declare a type with files beside one without
     const report = defineObject(
