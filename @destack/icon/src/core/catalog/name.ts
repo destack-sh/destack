@@ -6791,7 +6791,6 @@ export const FILL_ICON_NAMES = [
     "fill/development-board",
     "fill/diagram-flow-horizontal",
     "fill/diagram-flow-vertical",
-    "fill/diagram-sankey",
     "fill/dialogue-tree",
     "fill/dialpad",
     "fill/diameter",

@@ -536,6 +536,7 @@ export const UNFILLED = [
     "depth-map",
     "details",
     "dharma-wheel",
+    "diagram-sankey",
     "diff",
     "differential-pair",
     "digit-0",
