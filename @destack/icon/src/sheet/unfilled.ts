@@ -1930,6 +1930,7 @@ export const UNFILLED = [
     "waves-ladder",
     "waves-vertical",
     "wavetable",
+    "weather-vane",
     "weave",
     "webhook",
     "webhook-off",
