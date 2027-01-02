@@ -88,8 +88,9 @@ const MARKS: Readonly<Record<string, string>> = {
         '<path d="M5 16.5C7 14.5 6.5 11.5 6.5 9.5A5.5 5.5 0 0 1 17.5 9.5C17.5 11.5 17 14.5 19 16.5ZM9 20.5H15"/>',
     "users-small":
         '<path d="M12.5 8A3.75 3.75 0 1 1 5 8A3.75 3.75 0 1 1 12.5 8ZM2.5 20C3 16 5.5 14.5 8.75 14.5S14.5 16 15 20M16 4.5A3.75 3.75 0 0 1 16 11.5M18.5 15C20 16 20.75 17.5 21 20"/>',
-    "cake-small": '<path d="M4 20V12H20V20ZM8 12V5.5M16 12V5.5"/>',
-    "map-pin-small": '<path d="M12 21C7 15.5 5 13 5 10A7 7 0 0 1 19 10C19 13 17 15.5 12 21Z"/>',
+    "cake-small": '<path d="M5 19V12.5H19V19ZM9 12.5V7.5M15 12.5V7.5"/>',
+    "map-pin-small":
+        '<path d="M12 20.5C8 15.5 6.5 13.5 6.5 11A5.5 5.5 0 0 1 17.5 11C17.5 13.5 16 15.5 12 20.5Z"/>',
     "bug-small":
         '<path d="M7.5 13A4.5 5.5 0 1 0 16.5 13A4.5 5.5 0 1 0 7.5 13M3 8.5L8 10.75M21 8.5L16 10.75M3 19L8 16M21 19L16 16M12 7.5V3.5"/>',
     "dollar-small":
@@ -114,6 +115,10 @@ const MARKS: Readonly<Record<string, string>> = {
     "moon-small":
         '<path d="M10 3.5A9 9 0 1 0 20.5 14A7.25 7.25 0 0 1 10 3.5Z" fill="currentColor" stroke="none"/>',
     "paperclip-small": '<path d="M7 9V15.5A4.75 4.75 0 0 0 16.5 15.5V7A3 3 0 0 0 10.5 7V14.5"/>',
+    "heart-small":
+        '<path d="M12 20L4 11.75A4.75 4.75 0 0 1 12 6.5A4.75 4.75 0 0 1 20 11.75Z" fill="currentColor" stroke="none"/>',
+    "video-small":
+        '<path d="M4 7.5H14.5V17H4Z"/><path d="M16 12.25L21 7.5V17Z" fill="currentColor" stroke="none"/>',
     "repeat-small":
         '<path d="M5 11V8.5H16.5M13.5 5L17 8.5L13.5 12M19 13V16.5H7.5M10.5 13L7 16.5L10.5 20"/>',
     "bookmark-small":
@@ -829,19 +834,19 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["task-archive", ["task", "archive-small"]],
     ["task-tag", ["task", "tag-small"]],
     ["target-check", ["target", "check"]],
-    ["mail-heart", ["mail", "heart"]],
+    ["mail-heart", ["mail", "heart-small"]],
     ["mail-bell", ["mail", "bell-small"]],
     ["mail-link", ["mail", "link"]],
     ["mail-user", ["mail", "user"]],
     ["mail-download", ["mail", "download"]],
     ["calendar-bell", ["calendar", "bell-small"]],
     ["calendar-link", ["calendar", "link"]],
-    ["calendar-video", ["calendar", "video"]],
+    ["calendar-video", ["calendar", "video-small"]],
     ["calendar-map-pin", ["calendar", "map-pin-small"]],
     ["calendar-sun", ["calendar", "sun"]],
-    ["calendar-moon", ["calendar", "moon"]],
+    ["calendar-moon", ["calendar", "moon-small"]],
     ["calendar-users", ["calendar", "users-small"]],
-    ["calendar-repeat", ["calendar", "repeat"]],
+    ["calendar-repeat", ["calendar", "repeat-small"]],
     ["calendar-cake", ["calendar", "cake-small"]],
     ["calendar-dollar-sign", ["calendar", "dollar-small"]],
     ["clock-search", ["clock", "search"]],
