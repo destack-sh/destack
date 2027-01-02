@@ -37,6 +37,8 @@ export class DeviceCatalog {
     readonly #exported = ObjectTypePool.of([]);
     /** Extracted references per object type. */
     readonly #typeReferences = new WeakMap<ObjectType, readonly sync.ObjectTypeReference[]>();
+    /** The relation graph of the pool's current objects, cleared when types are added. */
+    #graph: RelationGraph | undefined;
     /** The device's database. */
     readonly #database: DatabaseConnection;
     /** The device's log. */
@@ -207,6 +209,7 @@ export class DeviceCatalog {
         if (descriptions.length === 0) {
             return [];
         }
+        this.#graph = undefined;
 
         return this.pool.declare(descriptions);
     }
@@ -221,6 +224,10 @@ export class DeviceCatalog {
 
     /** Add declared types, in place of those of the same references. */
     add(types: readonly ObjectType[]): void {
+        if (types.length === 0) {
+            return;
+        }
+        this.#graph = undefined;
         for (const type of types) {
             this.pool.add(type);
         }
@@ -253,16 +260,23 @@ export class DeviceCatalog {
             (type) => objects.get(sync.ObjectTypeReference.key(type.typeReference)) ?? type,
         );
 
-        return new RelationGraph([...objects.values()]).withRead(released);
+        return this.#relationGraph().withRead(released);
     }
 
     /** List the types among some with a layout that reads a type the catalog lacks. */
     incomplete(types: readonly ObjectType[]): ObjectType[] {
-        const graph = new RelationGraph([...this.pool.objects.values()]);
+        const graph = this.#relationGraph();
 
         return types.filter((type) =>
             RelationGraph.followed(type).some((via) => graph.find(type, via) === undefined),
         );
+    }
+
+    /** Build or reuse the relation graph of the pool's objects. */
+    #relationGraph(): RelationGraph {
+        this.#graph ??= new RelationGraph([...this.pool.objects.values()]);
+
+        return this.#graph;
     }
 
     /** List the types a scope's clients declared, by reference. */
@@ -458,7 +472,6 @@ export class DeviceCatalog {
         const missing = new Set<string>();
         const unread = new Set<string>();
         const pending = [...types];
-        let graph: RelationGraph | undefined;
         for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
             const key = sync.ObjectTypeReference.key(type.typeReference);
             if (listed.has(key)) {
@@ -488,7 +501,7 @@ export class DeviceCatalog {
                 ...RelationGraph.followed(type).map((via) => ({ via, absent: unread })),
             ];
             if (relations.length > 0) {
-                graph ??= new RelationGraph([...this.pool.objects.values()]);
+                const graph = this.#relationGraph();
                 for (const { via, absent } of relations) {
                     const related = graph.find(type, via)?.object;
                     if (related === undefined) {
