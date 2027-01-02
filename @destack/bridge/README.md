@@ -59,6 +59,7 @@ The package defines these record types.
 | ---------------- | ------------------------------------- |
 | `CalendarRecord` | a calendar: its name and time zone    |
 | `EventRecord`    | an event, after JSCalendar (RFC 8984) |
+| `AttendeeRecord` | a person invited to an event          |
 | `MailboxRecord`  | a mailbox: its address and its start  |
 | `ThreadRecord`   | a conversation in a mailbox           |
 | `EmailRecord`    | an email, after JMAP (RFC 8621)       |
