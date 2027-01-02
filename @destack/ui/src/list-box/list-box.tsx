@@ -3,6 +3,7 @@ import { state } from "@destack/theme/state";
 import { ChoiceCheck } from "../icon/index.ts";
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
@@ -94,7 +95,8 @@ const styles = style.create({
     heading: {
         display: "flex",
         alignItems: "center",
-        minHeight: size.row,
+        // fit the text on touch screens, as no finger aims at it
+        minHeight: { default: size.row, [media.pointerCoarse]: 0 },
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         color: color.mutedForeground,

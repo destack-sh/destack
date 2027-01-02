@@ -35,7 +35,7 @@ const PAGE_WIDTHS = {
     },
 };
 
-/** The room above a page's content: a document's, or a list's under a bar. */
+/** The room around a page's content. */
 const PAGE_MARGINS = {
     page: {
         title: t.context("option")`Page`,
@@ -75,17 +75,19 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
         overflow: "auto",
-        // stop short of a heading a person jumps to
+        // leave room above a linked heading
         scrollPaddingBlockStart: space[5],
         paddingBlock: margin.block,
         [bleed.margin]: { default: margin.touch, [media.hover]: margin.hover },
         paddingInline: bleed.margin,
         containerType: "inline-size",
     },
-    // start as close to a bar as a list's rows
-    list: { paddingBlockStart: space[2] },
-    // centre the column beside the aside at a readable width, with gaps between its children
-    //  as tall as the page, so an empty state stands in its middle
+    // align the rows with object lists
+    list: {
+        paddingBlockStart: space[2],
+        [bleed.margin]: `calc(${bar.inset} - ${space.rowInset})`,
+    },
+    // center the column
     column: {
         display: "flex",
         flexDirection: "column",
@@ -96,7 +98,7 @@ const styles = style.create({
         marginInline: "auto",
         [bleed.gutter]: `calc(max(0px, (100cqw - ${width.page}) / 2) + ${bleed.margin})`,
     },
-    // widen past the column to the main content's edges, keeping the column's edges as the inset
+    // widen to the edges of the page
     bleed: {
         display: "flex",
         flexDirection: "column",
@@ -104,7 +106,7 @@ const styles = style.create({
         marginInline: `calc(-1 * ${bleed.gutter})`,
         [bleed.inset]: bleed.gutter,
     },
-    // start the aside's first heading level with the main column's title
+    // place the aside beside the column
     aside: {
         display: "flex",
         flexDirection: "column",
@@ -115,28 +117,28 @@ const styles = style.create({
         overflow: "auto",
         paddingBlock: margin.block,
         paddingInline: bar.inset,
-        // draw the column's edge, as a sidebar draws its own
+        // draw the edge
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
     },
-    // widen the column to the window
+    // widen the column to the page
     wide: {
         maxWidth: "none",
         [bleed.gutter]: bleed.margin,
     },
-    // narrow the column to a form's rows
+    // narrow the column to a form
     form: {
         maxWidth: width.form,
         [bleed.gutter]: `calc(max(0px, (100cqw - ${width.form}) / 2) + ${bleed.margin})`,
     },
-    // stack the cover, icon, title and description, with the controls at the start
+    // stack the parts of the header
     header: {
         display: "grid",
         justifyItems: "start",
         gap: space[2],
     },
-    // draw a banner as wide as the header, as tall as a third of the screen as documents do
+    // fill the width with the banner
     cover: {
         justifySelf: "stretch",
         display: "block",
@@ -148,13 +150,13 @@ const styles = style.create({
     focus: (focus: number) => ({
         objectPosition: `center ${String(focus * 100)}%`,
     }),
-    // keep the icon at its own size, as a grid would stretch it, its icons at a page icon's size
+    // enlarge the icon
     icon: {
         [icons.size]: icon.xl,
         display: "flex",
         justifySelf: "start",
     },
-    // stretch the title and description to the header's width
+    // fill the width with the text
     title: {
         justifySelf: "stretch",
         margin: 0,
@@ -175,12 +177,12 @@ export type PageElementProperties<Element extends HTMLElement = HTMLElement> = O
 > &
     ElementProperties;
 
-/** Render the room below a page's header: its main content, then its aside. */
+/** Render a page's main content and aside. */
 export function Page(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "page", properties, styles.page);
 }
 
-/** Render a page's document as a centred, scrolling column of page or form width. */
+/** Render a page's main content as a scrolling column. */
 export const PageMain = defineComponent({
     name: "pageMain",
     properties: PAGE_MAIN_PROPERTIES,
@@ -190,13 +192,13 @@ export const PageMain = defineComponent({
             typeof PAGE_MAIN_PROPERTIES
         >,
     ): JSX.Element {
-        // share the scrolling element with the lists inside
+        // share the scrolling element
         const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
             ownedWrite: true,
         });
         const rest = omit(properties, "width", "margin");
 
-        // keep where the page is scrolled to in its entry
+        // restore the scroll position
         const reveals = useEntryScroll(scroller);
 
         return (
@@ -240,17 +242,17 @@ export const PageMain = defineComponent({
 /** The properties of a page's document, the native element's attributes included. */
 export type PageMainProperties = ComponentProperties<typeof PageMain>;
 
-/** Render full-bleed content, such as a board, across the page's width, in line with its column. */
+/** Render content across the whole page, such as a board. */
 export function PageBleed(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "page-bleed", properties, styles.bleed);
 }
 
-/** Render the column beside a page's main content, such as the properties of its object. */
+/** Render a column beside a page's main content. */
 export function PageAside(properties: PageElementProperties): JSX.Element {
     return renderElement("aside", "page-aside", properties, styles.aside);
 }
 
-/** Render a page's head: its cover, icon, title and description, in that order. */
+/** Render a page's cover, icon, title and description. */
 export function PageHeader(properties: PageElementProperties): JSX.Element {
     return renderElement("header", "page-header", properties, styles.header);
 }
@@ -287,12 +289,12 @@ export function PageIcon(properties: PageElementProperties<HTMLDivElement>): JSX
     return renderElement("div", "page-icon", properties, styles.icon);
 }
 
-/** Render a page's title, its one top heading. */
+/** Render a page's title as the top heading. */
 export function PageTitle(properties: PageElementProperties<HTMLHeadingElement>): JSX.Element {
     return renderElement("h1", "page-title", properties, [text.title, styles.title]);
 }
 
-/** Render what a page is about, under its title. */
+/** Render a page's description. */
 export function PageDescription(properties: PageElementProperties<HTMLDivElement>): JSX.Element {
     return renderElement("div", "page-description", properties, styles.description);
 }

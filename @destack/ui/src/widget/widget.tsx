@@ -247,6 +247,8 @@ const styles = style.create({
             content: "none",
         },
     },
+    // center the loader on the whole widget
+    loading: { position: "absolute", inset: 0 },
     // center the mark of a failure
     failure: {
         display: "grid",
@@ -2139,7 +2141,11 @@ export function WidgetEmpty(properties: WidgetEmptyProperties): JSX.Element {
     const isTall = () => item.size().rows >= PICTURE_ROWS;
 
     return (
-        <Empty ref={setEmpty} status={properties.status} xstyle={styles.empty}>
+        <Empty
+            ref={setEmpty}
+            status={properties.status}
+            xstyle={[styles.empty, properties.status === "pending" && styles.loading]}
+        >
             <EmptyHeader xstyle={isTall() ? undefined : styles.line}>
                 <Show when={isTall()} fallback={<Icon icon={properties.icon} />}>
                     <EmptyMedia xstyle={styles.picture}>
