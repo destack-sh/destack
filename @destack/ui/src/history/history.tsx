@@ -797,8 +797,10 @@ function HistoryBanner(): JSX.Element {
     const action = history.object.reverter();
     const restore = async (element: HTMLElement, at: LogPosition) => {
         // restore, then show the object as it stands
-        await actions.run(action, element, { at });
-        history.open(false);
+        const results = await actions.attempt(action, element, { at });
+        if (results !== undefined) {
+            history.open(false);
+        }
     };
 
     // tell the time of an old version, nothing at the current one
