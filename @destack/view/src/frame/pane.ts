@@ -417,6 +417,15 @@ export const PaneLayout = {
         return shapeOf(layout.root);
     },
 
+    /** Count the columns of the panes side by side, each pane as wide as its own count. */
+    columns(layout: PaneLayout, columnsOf: (pane: PaneLeaf) => number): number {
+        // count the pane that covers the others alone
+        const covering =
+            layout.maximized === undefined ? undefined : PaneLayout.pane(layout, layout.maximized);
+
+        return countColumns(covering ?? layout.root, columnsOf);
+    },
+
     /** List the trees of panes, the one on top last. */
     trees(layout: PaneLayout): readonly PaneTree[] {
         // put those side by side under the floats
@@ -784,6 +793,18 @@ function isBefore(side: PaneSide): boolean {
 /** Read even shares of a number of parts. */
 function evenSizes(count: number): readonly number[] {
     return Array.from({ length: count }, () => 1 / count);
+}
+
+/** Count the columns of a tree: those of its parts in a row together, in a stack the most. */
+function countColumns(node: PaneNode, columnsOf: (pane: PaneLeaf) => number): number {
+    if (node.kind === "leaf") {
+        return columnsOf(node);
+    }
+    const counts = node.children.map((child) => countColumns(child, columnsOf));
+
+    return node.direction === "horizontal"
+        ? counts.reduce((total, count) => total + count, 0)
+        : Math.max(...counts);
 }
 
 /** List the panes of a node in the order they are read. */

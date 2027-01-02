@@ -238,6 +238,20 @@ test("maximize and follow", () => {
     ]);
 });
 
+test("count the columns side by side", () => {
+    // split a row's second pane into a stack, and cover the others with its first
+    const row = PaneLayout.of(["a"], ["b", "c"]);
+    const stack = PaneLayout.move(row, "c", beside(row, "b", "bottom"));
+    const covered = PaneLayout.maximize(stack, PaneLayout.paneOf(stack, "a")?.id ?? "");
+
+    // count two columns in the pane of c, and one in the others
+    const counts = [PaneLayout.of(["a"]), row, stack, covered].map((each) =>
+        PaneLayout.columns(each, (pane) => (PaneLayout.selected(pane)?.value === "c" ? 2 : 1)),
+    );
+
+    expect(counts).toEqual([1, 2, 3, 1]);
+});
+
 /** The verbs the invariant test steps by, in the order it draws them. */
 const VERBS = ["open", "close", "merge", "swap", "dock", "maximize", "place"];
 
