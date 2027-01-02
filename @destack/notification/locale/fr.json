@@ -60,6 +60,12 @@
             "locations": ["src/object/reminder.ts"],
             "translation": "Me le rappeler"
         },
+        "1b8bhtt6e2r89": {
+            "source": "Open inbox",
+            "context": "action",
+            "locations": ["src/server/mail.ts"],
+            "translation": "Ouvrir la boîte de réception"
+        },
         "1bftcecmqehvm": {
             "source": "Quiet hours",
             "context": "title",
@@ -165,6 +171,12 @@
                 "* {{{$count} demandes d’accès}}"
             ]
         },
+        "1oowtgrqulo5t": {
+            "source": "Open",
+            "context": "action",
+            "locations": ["src/server/mail.ts"],
+            "translation": "Ouvrir"
+        },
         "1oqev2w9c16ax": {
             "source": "Email",
             "context": "title",
@@ -263,6 +275,11 @@
             "locations": ["src/object/thread.ts"],
             "translation": "Commentaires"
         },
+        "2575ljs7jjovs": {
+            "source": "{$event} in {$space}",
+            "locations": ["src/server/mail.ts"],
+            "translation": "{$event} dans {$space}"
+        },
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
@@ -290,6 +307,12 @@
             "context": "title",
             "locations": ["src/object/reminder.ts"],
             "translation": "Rappels"
+        },
+        "2cjw4o8l609o9": {
+            "source": "Review",
+            "context": "action",
+            "locations": ["src/server/mail.ts"],
+            "translation": "Examiner"
         },
         "2ed9lhxuugx3o": {
             "source": [
@@ -392,12 +415,6 @@
             "source": "You can edit",
             "locations": ["src/server/notice.ts"],
             "translation": "Tu peux modifier"
-        },
-        "31sl1zn720dlu": {
-            "source": "Scheduled summary",
-            "context": "title",
-            "locations": ["src/server/summary.ts"],
-            "translation": "Résumé planifié"
         },
         "321k3hr7q0p6a": {
             "source": [
@@ -516,6 +533,16 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Heures du résumé"
         },
+        "3sjgsa702p2nm": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} notification}}",
+                "* {{{$count} notifications}}"
+            ],
+            "locations": ["src/server/mail.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} notification}} * {{{$count} notifications}}"
+        },
         "3su5phwk62k6": {
             "source": [
                 ".input {$count :number}",
@@ -618,10 +645,10 @@
                 "* {{{$count} modifications}}"
             ]
         },
-        "kpmx1ii359ff": {
-            "source": "{$notification} · {$count} more",
-            "locations": ["src/server/summary.ts"],
-            "translation": "{$notification} · {$count} de plus"
+        "ia6090r2wulo": {
+            "source": "{$event} · {$count} more",
+            "locations": ["src/server/mail.ts"],
+            "translation": "{$event} · {$count} de plus"
         },
         "kz7ox4xtekg6": {
             "source": "{$actor} shared this with you",

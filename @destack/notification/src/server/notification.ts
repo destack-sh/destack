@@ -16,11 +16,11 @@ import {
 import { Duration, type Identifier, nth, present, schema } from "@destack/schema";
 import { Recipient, Settings } from "../message/index.ts";
 import { Banner } from "../notification/banner.ts";
-import { NotificationContent } from "../notification/content.ts";
 import { InboxEntry } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
+import { NotificationMail } from "./mail.ts";
 import { createMessage } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
@@ -186,11 +186,14 @@ async function deliver(
     // send what goes out now
     const sends = routes.filter(({ decision }) => decision.action === "send");
     const source = notification.reference(context.scope, row.id);
+    const banner = Banner.of(row, entry.notice);
+    const isMailed = sends.some(({ to }) => to.channel === "email");
+    const mail = isMailed ? await NotificationMail.open(context, recipient, server) : undefined;
     const contents = {
         // write the content of each channel
         desktop: undefined,
-        email: NotificationContent.of(entry.notice).email(),
-        push: Banner.push(Banner.of(row, entry.notice), Duration.seconds(server.pushTtl)),
+        email: await mail?.write(banner, entry.notice),
+        push: Banner.push(banner, Duration.seconds(server.pushTtl)),
     };
     for (const { to } of sends) {
         await createMessage(context, to, contents[to.channel], source);

@@ -319,6 +319,25 @@ export class NotificationServer {
                         : NotificationServer.#received(related, home);
                 },
             }),
+            // follow each of those spaces itself, whose title emails show
+            Shape.per(relationship, {
+                reads: [account.table, relationship.table],
+                parameters: (view, home) => NotificationServer.#home(view, home),
+                where: (home) => NotificationServer.#personal(home),
+                shape: async (row, home) => {
+                    const related = NotificationServer.#relatedSpace(row.object);
+
+                    return home === undefined || related === undefined || related === home.space
+                        ? undefined
+                        : {
+                              scope: Scope.universe.id,
+                              queries: [
+                                  space.query({ scope: EVERY_SCOPE, where: { id: related } }),
+                              ],
+                              subject: home.person,
+                          };
+                },
+            }),
             // follow the spaces of an account the person relates to, decided for the person
             Shape.per(relationship, {
                 reads: [account.table, relationship.table],
@@ -447,12 +466,12 @@ export class NotificationServer {
     }
 
     /** Read the space a relationship's object is or lives in, absent outside spaces. */
-    static #relatedSpace(object: ObjectReference): string | undefined {
+    static #relatedSpace(object: ObjectReference): Identifier<"space"> | undefined {
         // take a space object, else a space its object lives in
         if (space.identifies(object.id)) {
-            return object.id;
+            return space.identifier(object.id);
         } else if (space.identifies(object.scope)) {
-            return object.scope;
+            return space.identifier(object.scope);
         }
 
         return undefined;

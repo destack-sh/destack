@@ -1,3 +1,4 @@
+import { ObjectPermalink } from "@destack/account/address";
 import { Role } from "@destack/access";
 import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
@@ -194,6 +195,18 @@ export class TestNotification implements AsyncDisposable {
             dave: fields.space.person(fields.people.dave),
             erin: fields.space.person(fields.people.erin),
         };
+    }
+
+    /** Link an object at the universe, as emails do. */
+    static link(object: ObjectReference): string {
+        return `https://universe.test${ObjectPermalink.of(object)}`;
+    }
+
+    /** Write the text of an email to a person, on the letterhead of the platform. */
+    static letter(paragraphs: readonly string[], settings = "Notification settings"): string {
+        const footer = `--\n${settings}:\nhttps://destack.test/notification-settings`;
+
+        return ["Destack", ...paragraphs, footer].join("\n\n");
     }
 
     /** Serve the space with its people's homes, mails answering in turn. */

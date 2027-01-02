@@ -2,7 +2,7 @@ import { type Content, PUSH_DATA_BYTES } from "@destack/message/object";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { INTERRUPTION_LEVELS, type InterruptionLevel, type Notice } from "../object/notice.ts";
-import { Notification } from "../object/notification.ts";
+import { Notification, notification } from "../object/notification.ts";
 import { NotificationAction, NotificationContent } from "./content.ts";
 
 /** How urgently each interruption level's push goes out, as RFC 8030's urgencies. */
@@ -47,22 +47,33 @@ const bannerSchema = schema.object({
 export const Banner = Object.assign(bannerSchema, {
     /** Write the banner of a notification. */
     of(
-        notification: Pick<Notification, "id" | "scope">,
+        row: Pick<Notification, "id" | "scope">,
         notice: Pick<
             Notice,
-            "id" | "scope" | "host" | "change" | "title" | "body" | "interruption" | "actions"
+            | "id"
+            | "scope"
+            | "host"
+            | "reason"
+            | "change"
+            | "title"
+            | "body"
+            | "interruption"
+            | "actions"
         >,
     ): Banner {
         const { title, object, body } = NotificationContent.of(notice);
 
         return {
             // identify the notification and its notice
-            id: notification.id,
-            scope: schema.identifier("space").parse(notification.scope),
+            id: row.id,
+            scope: schema.identifier("space").parse(row.scope),
             notice: { scope: notice.scope, id: notice.id },
 
-            // open the object
-            object: notice.host,
+            // open a request in the inbox, which has its answers, and anything else at its object
+            object:
+                notice.reason === "requested"
+                    ? notification.reference(row.scope, row.id)
+                    : notice.host,
 
             // write the texts and the actions
             title,

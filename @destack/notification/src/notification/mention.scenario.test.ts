@@ -1,3 +1,4 @@
+import { eq } from "@destack/db";
 import { Contact, Role } from "@destack/access";
 import { nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -445,7 +446,7 @@ test("follow owned spaces", async () => {
     });
     const owner = await follows();
 
-    // follow the space and her personal account's spaces as its guest, then the account's spaces and their notices as their owner
+    // follow the space, its title and her personal account's spaces as its guest, then the account's spaces and their notices as their owner
     const notices = (spaceId: string) => [
         spaceId,
         {
@@ -456,9 +457,14 @@ test("follow owned spaces", async () => {
     ];
     const personal = Account.personal(recipientId);
     expect({ guest, owner }).toEqual({
-        guest: sorted([accountSpaces(personal), notices(fixture.scope.spaceId)]),
+        guest: sorted([
+            accountSpaces(personal),
+            oneSpace(fixture.scope.spaceId),
+            notices(fixture.scope.spaceId),
+        ]),
         owner: sorted([
             accountSpaces(personal),
+            oneSpace(fixture.scope.spaceId),
             accountSpaces(fixture.space.account),
             notices(Account.home(fixture.space.account)),
             notices(fixture.scope.spaceId),
@@ -466,16 +472,65 @@ test("follow owned spaces", async () => {
     });
 });
 
+test("follow a space until its guest leaves", async () => {
+    await using fixture = await TestNotification.open();
+    const { space: home } = await fixture.home("erin");
+    const read = async () => {
+        await fixture.simulation.idle();
+        const rows = await home.database
+            .select()
+            .from(space.table)
+            .where(eq(space.table.id, fixture.scope.spaceId));
+
+        // keep the fields erin may read
+        return rows.map((row) =>
+            Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)),
+        );
+    };
+    const guest = await read();
+
+    // end erin's relation to the space
+    const [related] = await home.database
+        .select({ id: relationship.table.id })
+        .from(relationship.table)
+        .where(eq(relationship.table.objectId, fixture.scope.spaceId));
+    await fixture.space.owner.client(objectPackage).relationship.delete({
+        scope: fixture.space.account,
+        id: present(related, "erin's relation").id,
+    });
+    const stranger = await read();
+
+    // expect the title and looks of the space, then nothing
+    expect({ guest, stranger }).toEqual({
+        guest: [
+            {
+                id: fixture.scope.spaceId,
+                scope: fixture.space.account,
+                name: "space",
+                title: "space",
+                color: "red",
+                revision: 5,
+            },
+        ],
+        stranger: [],
+    });
+});
+
 /** Follow the spaces of an account at the universe. */
 function accountSpaces(accountId: string): unknown[] {
+    return universeSpaces({ scope: accountId });
+}
+
+/** Follow one space at the universe. */
+function oneSpace(spaceId: string): unknown[] {
+    return universeSpaces({ id: spaceId });
+}
+
+/** Follow some spaces at the universe. */
+function universeSpaces(where: { readonly scope: string } | { readonly id: string }): unknown[] {
     return [
         Scope.universe.id,
-        {
-            object: "space",
-            package: space.package.id,
-            scope: EVERY_SCOPE,
-            where: { scope: accountId },
-        },
+        { object: "space", package: space.package.id, scope: EVERY_SCOPE, where },
     ];
 }
 
@@ -620,7 +675,19 @@ test("deliver mentions", async () => {
         )),
     ]).toEqual([
         1,
-        [["bob@example.test", "Draft: alice mentioned you", "@bob, see the draft", "string"]],
+        [
+            [
+                "bob@example.test",
+                "Draft · alice mentioned you",
+                TestNotification.letter([
+                    "alice mentioned you in space",
+                    "Draft",
+                    "@bob, see the draft",
+                    `Open:\n${TestNotification.link(document.reference(fixture.scope.spaceId, draft.id))}`,
+                ]),
+                "string",
+            ],
+        ],
         ["desktop", "push"],
         ["desktop", "email", "push"],
     ]);
