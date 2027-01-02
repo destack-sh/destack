@@ -105,6 +105,7 @@ import {
 } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { createScrollLine, scrollLine, touchLines } from "../position/index.ts";
+import { SkeletonText } from "../skeleton/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
@@ -249,7 +250,17 @@ export function InspectorHeader(properties: {
             <For
                 each={properties.objects.length === 1 ? found() : []}
                 keyed={(object) => object.row.id}
-                fallback={<HeaderTitle>{title()}</HeaderTitle>}
+                fallback={
+                    <HeaderTitle>
+                        {/* Count, once a single object is read or missing */}
+                        <Show
+                            when={properties.objects.length !== 1 || found.isComplete()}
+                            fallback={<SkeletonText />}
+                        >
+                            {title()}
+                        </Show>
+                    </HeaderTitle>
+                }
             >
                 {(object) => <InspectorTitle object={object()} />}
             </For>
