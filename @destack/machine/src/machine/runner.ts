@@ -82,7 +82,9 @@ export class MachineRunner {
             return [];
         }
         const runner = Subject.object(principal.machine.reference(Scope.universe.id, machineId));
-        const queries = [job.query({ scope: EVERY_SCOPE, where: { runner } })];
+        const queries = [
+            job.query({ scope: EVERY_SCOPE, where: { runner, completedAt: { isNull: true } } }),
+        ];
 
         return [
             // follow the jobs in each space the machine serves
@@ -155,86 +157,88 @@ export class MachineRunner {
         }
 
         // run until ended elsewhere, recording output or failure and removing the working directory
-        await Reconciliation.runUntil(
-            reconciliation,
-            async () => {
-                const replicated = await this.#machine.database
-                    .snapshot()
-                    .read(job.table)
-                    .findFirst({ where: { id: row.id } });
+        const directory = this.#context.environment.files.join(this.#directory, row.id);
+        const releaseJob = this.#machine.trackRunningJob(spaceId);
+        let isAborted = false;
+        try {
+            // refuse an unknown job handler name
+            const handler = this.#jobs[row.function];
+            if (handler === undefined) {
+                throw MachineError.of("FUNCTION_NOT_FOUND", `function '${row.function}' not found`);
+            }
+            const output = await Reconciliation.runUntil(
+                reconciliation,
+                async () => {
+                    const replicated = await this.#machine.database
+                        .snapshot()
+                        .read(job.table)
+                        .findFirst({ where: { id: row.id } });
 
-                return replicated !== undefined && replicated.completedAt === null
-                    ? undefined
-                    : MachineError.of("STEP_CANCELLED", `job '${row.id}' was cancelled`);
-            },
-            async (signal) => {
-                const directory = this.#context.environment.files.join(this.#directory, row.id);
-                const releaseJob = this.#machine.trackRunningJob(spaceId);
-                try {
-                    // refuse an unknown job handler name
-                    const handler = this.#jobs[row.function];
-                    if (handler === undefined) {
-                        throw MachineError.of(
-                            "FUNCTION_NOT_FOUND",
-                            `function '${row.function}' not found`,
-                        );
-                    }
-                    const output = await handler(row.input, {
-                        ...this.#context,
-                        machine: this.#machine,
-                        scope: spaceId,
-                        directory,
-                        signal,
-                        call: (call) =>
-                            callJob("forward", { call: schema.jsonObject().parse(call) }),
-                        consent: (subject) =>
-                            this.#machine.consent(subject, spaceId, store, signal),
-                    });
-                    await callJob("complete", { output });
-                } catch (error) {
-                    // leave aborted jobs open, and retry jobs whose space is unavailable
-                    if (signal.aborted || CallError.of(error)?.code === "SERVICE_UNAVAILABLE") {
-                        throw error;
-                    }
-
-                    // record failure telemetry and fail the job in its space
-                    const failure = Failure.of(error);
-                    const scope = TelemetryScope.of(
-                        import.meta.destack.package,
-                        this.#context.environment.telemetry,
-                    );
-                    const attributes = {
-                        "destack.step.id": row.id,
-                        "destack.space.id": spaceId,
-                    };
-
-                    // record an undeclared failure with its stack
-                    if (!Failure.isDeclared(error)) {
-                        scope.captureException(error, {
-                            tags: { "destack.step.function": row.function },
-                            attributes,
+                    return replicated !== undefined && replicated.completedAt === null
+                        ? undefined
+                        : MachineError.of("STEP_CANCELLED", `job '${row.id}' was cancelled`);
+                },
+                async (signal) => {
+                    try {
+                        return await handler(row.input, {
+                            ...this.#context,
+                            machine: this.#machine,
+                            scope: spaceId,
+                            directory,
+                            signal,
+                            call: (call) =>
+                                callJob("forward", { call: schema.jsonObject().parse(call) }),
+                            consent: (subject) =>
+                                this.#machine.consent(subject, spaceId, store, signal),
                         });
+                    } finally {
+                        isAborted = signal.aborted;
                     }
-                    // log a declared failure with its causes
-                    else {
-                        const causes = Failure.causes(error).slice(1);
-                        scope.log.warn("destack.step.failed", {
-                            ...attributes,
-                            "destack.step.function": row.function,
-                            "error.type": failure.code,
-                            "error.message": failure.message,
-                            [SPAN_CAUSE_ATTRIBUTE]: causes.map((each) => each.message),
-                        });
-                    }
-                    await callJob("fail", { failure });
-                } finally {
-                    releaseJob();
-                    await this.#context.environment.files.remove(directory, {
-                        recursive: true,
-                        force: true,
-                    });
-                }
-            },
-        );
+                },
+            );
+            await callJob("complete", { output });
+        } catch (error) {
+            // leave aborted jobs open, and retry jobs whose space is unavailable
+            if (isAborted || CallError.of(error)?.code === "SERVICE_UNAVAILABLE") {
+                throw error;
+            }
+
+            // record failure telemetry and fail the job in its space
+            const failure = Failure.of(error);
+            const scope = TelemetryScope.of(
+                import.meta.destack.package,
+                this.#context.environment.telemetry,
+            );
+            const attributes = {
+                "destack.step.id": row.id,
+                "destack.space.id": spaceId,
+            };
+
+            // record an undeclared failure with its stack
+            if (!Failure.isDeclared(error)) {
+                scope.captureException(error, {
+                    tags: { "destack.step.function": row.function },
+                    attributes,
+                });
+            }
+            // log a declared failure with its causes
+            else {
+                const causes = Failure.causes(error).slice(1);
+                scope.log.warn("destack.step.failed", {
+                    ...attributes,
+                    "destack.step.function": row.function,
+                    "error.type": failure.code,
+                    "error.message": failure.message,
+                    [SPAN_CAUSE_ATTRIBUTE]: causes.map((each) => each.message),
+                });
+            }
+            await callJob("fail", { failure });
+        } finally {
+            releaseJob();
+            await this.#context.environment.files.remove(directory, {
+                recursive: true,
+                force: true,
+            });
+        }
     }
 }
