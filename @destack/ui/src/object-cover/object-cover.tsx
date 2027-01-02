@@ -351,7 +351,7 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
         event() !== undefined ||
         Presentation.progress(properties.object.type.presentation, properties.object.row) !==
             undefined ||
-        [state(), person(), date()].some((name) => name !== undefined);
+        [state(), date()].some((name) => name !== undefined);
     const others = () =>
         facts().filter((name) => name !== state() && name !== person() && name !== date());
     const fields = () => (
@@ -572,11 +572,12 @@ function ObjectCoverContent(properties: {
 
     // replace a repeated title by the description
     const description = () => {
+        // compare the titles
         const shown = appearance();
+        const { title } = properties;
+        const isRepeated = title !== undefined && shown?.title.endsWith(title) === true;
 
-        return shown !== undefined && shown.title === properties.title
-            ? shown.description
-            : undefined;
+        return isRepeated ? shown?.description : undefined;
     };
 
     return (
