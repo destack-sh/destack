@@ -147,7 +147,6 @@ export const UNFILLED = [
     "azerbaijani-manat",
     "back",
     "background-attachment",
-    "background-blur",
     "background-mask",
     "background-position",
     "backlog",

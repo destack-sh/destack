@@ -6354,6 +6354,7 @@ export const FILL_ICON_NAMES = [
     "fill/baby-carriage",
     "fill/backface",
     "fill/backgammon",
+    "fill/background-blur",
     "fill/background-image",
     "fill/background-repeat",
     "fill/background-size",
