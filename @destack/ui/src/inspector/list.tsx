@@ -89,6 +89,8 @@ export class InspectorListState {
     readonly layout: Accessor<Layout>;
     /** The name of that layout. */
     readonly name: Accessor<string>;
+    /** The filter in the page's address. */
+    readonly filter: Accessor<JsonCondition>;
     /** The lifecycle phase the list shows, undefined for the live objects. */
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects the filter leaves. */
@@ -101,6 +103,7 @@ export class InspectorListState {
         this.object = object;
         this.catalog = new LayoutCatalog(object);
         this.list = list;
+        this.filter = createMemo(() => this.catalog.readFilter(location().query.filter));
         this.phase = () => location().query.phase;
         this.layout = createMemo(() => {
             const [first] = this.catalog.layouts();
@@ -119,7 +122,7 @@ export class InspectorListState {
 
             return client.object.totals({
                 layout: { ...ungrouped, totals: {} },
-                ...this.where(list().filter),
+                ...this.where(this.filter()),
             });
         });
         this.count = createDeferred(() => totals().count());
@@ -242,7 +245,7 @@ function InspectorListEmpty(properties: {
 }): JSX.Element {
     const state = useInspectorList();
     const isEmpty = () =>
-        state.count() === 0 && Object.keys(state.list().filter).length === 0 && properties.isShown;
+        state.count() === 0 && Object.keys(state.filter()).length === 0 && properties.isShown;
 
     return (
         <Show when={isEmpty()}>
@@ -251,25 +254,25 @@ function InspectorListEmpty(properties: {
     );
 }
 
-/** Share a list with the parts inside, each change of its filter made in the page's entry. */
+/** Share a list with the parts inside. */
 function InspectorListRoot(properties: {
     /** The list. */
     readonly state: InspectorListState;
     /** The parts. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // filter the list in the page's entry
+    // filter the list in the page's address
     const { state } = properties;
     const relations = useObjectRelations(() => state.object);
-    const { change } = useLocationState();
+    const [, navigate] = useLocation(useFrame());
     const filter = (condition: JsonCondition) =>
-        change({ list: LocationList.filtered(state.list(), condition) });
+        navigate({ query: { filter: untrack(() => state.catalog.writeFilter(condition)) } });
 
     return (
         <InspectorListContext value={state}>
             <ObjectFilter
                 filters={state.object.filters(state.catalog.active(), relations())}
-                value={state.list().filter}
+                value={state.filter()}
                 onValueChange={filter}
             >
                 {properties.children}
@@ -508,7 +511,7 @@ function ListActivity(): JSX.Element {
     const changed = useQuery(() =>
         client.object.findMany({
             layout: state.layout(),
-            ...state.where(state.list().filter, { [revision.plural]: REVISION_TIMELINE }),
+            ...state.where(state.filter(), { [revision.plural]: REVISION_TIMELINE }),
             orderBy: { updatedAt: "desc" },
             limit: FEW_CHANGED,
         }),
