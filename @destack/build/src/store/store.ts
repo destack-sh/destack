@@ -1400,13 +1400,18 @@ export class BuildStore<
                 .onConflictDoNothing();
         });
 
-        // refuse a path another writer attached a different file at
+        // refuse a path another writer attached a different file at, except a graph or source map
         await Promise.all(
             entries.map(async ([subject, files]) => {
                 const recorded = new Map(
                     (await this.attachments(subject)).map((file) => [file.path, file.digest]),
                 );
-                const conflict = files.find((file) => recorded.get(file.path) !== file.digest);
+                const conflict = files.find(
+                    (file) =>
+                        !file.path.startsWith(GRAPH_PREFIX) &&
+                        !BuildStore.isMapPath(file.path) &&
+                        recorded.get(file.path) !== file.digest,
+                );
                 if (conflict !== undefined) {
                     throw BuildError.of(
                         "ATTACHMENT_CONFLICT",
@@ -1417,7 +1422,11 @@ export class BuildStore<
         );
     }
 
-    /** Store a build's graph: each module's file, all attached together at its module's path. */
+    /**
+     * Store a build's graph: each module's file, all attached together at its module's path.
+     *
+     * The first file at each path stands: sources differing in comments or tests make one build.
+     */
     async attachGraph(subject: Digest, modules: readonly graph.Module[]): Promise<void> {
         // encode each module's file, then attach them at once
         const { crypto } = this.environment;
@@ -1519,7 +1528,11 @@ export class BuildStore<
         return path.startsWith(MAP_PREFIX);
     }
 
-    /** Store a build's source maps, each attached at its generated file's path. */
+    /**
+     * Store a build's source maps, each attached at its generated file's path.
+     *
+     * The first map at each path stands: sources differing in comments make one build.
+     */
     async attachMaps(
         subject: Digest,
         maps: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,

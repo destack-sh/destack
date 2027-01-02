@@ -498,15 +498,7 @@ test("pull graphs once", async () => {
     const build = await written(SOURCES, environment.crypto);
     const manifest = await forge.store.put(build);
     await local.store.put(build);
-    const module = graph.Module.of({
-        path: "src/answer.ts",
-        digest: Digest.parse("a".repeat(64)),
-        imports: [],
-        exports: [],
-        declarations: [],
-        symbols: [],
-        edges: [],
-    });
+    const module = answerModule("a");
     await forge.store.attachGraph(manifest, [module]);
     const pulls: Digest[] = [];
     const store = new BuildStore({
@@ -543,6 +535,56 @@ test("pull graphs once", async () => {
         second: [module],
         pulls: [manifest, other],
         refused: ["NOT_FOUND", "GRAPH_NOT_FOUND", `graph of build '${other}' not found`],
+    });
+});
+
+/** Describe the module `src/answer.ts` with a digest of one repeated character. */
+function answerModule(character: string): graph.Module {
+    return graph.Module.of({
+        path: "src/answer.ts",
+        digest: Digest.parse(character.repeat(64)),
+        imports: [],
+        exports: [],
+        declarations: [],
+        symbols: [],
+        edges: [],
+    });
+}
+
+test("attach the first graph and maps of a build", async () => {
+    // store a build, and describe its module from two sources that make it
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using opened = await openStore(await temporary(environment.files), environment);
+    const { store } = opened;
+    const manifest = await store.put(await written(SOURCES, environment.crypto));
+    const first = answerModule("a");
+
+    // attach both graphs and both source maps, then two files at one other path
+    await store.attachGraph(manifest, [first]);
+    await store.attachGraph(manifest, [answerModule("b")]);
+    const attachMap = (text: string) =>
+        store.attachMaps(manifest, new Map([["answer.js", new TextEncoder().encode(text)]]));
+    await attachMap("first map");
+    await attachMap("second map");
+    const attach = (text: string) =>
+        store.attachBytes(manifest, [
+            { path: "note.txt", bytes: new TextEncoder().encode(text), mediaType: "text/plain" },
+        ]);
+    await attach("first");
+    const refused = await refusal(attach("second"));
+
+    // expect the first graph and map, and the second file refused
+    const maps = await store.maps(manifest);
+    const map = new TextDecoder().decode(await maps.get("answer.js")?.());
+    expect({ graph: await store.graph(manifest), map, refused }).toEqual({
+        graph: [first],
+        map: "first map",
+        refused: [
+            "CONFLICT",
+            "ATTACHMENT_CONFLICT",
+            `cannot attach attachment 'note.txt' to build '${manifest}': another file is attached there`,
+        ],
     });
 });
 
