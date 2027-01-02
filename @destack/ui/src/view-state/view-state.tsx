@@ -61,7 +61,7 @@ const styles = style.create({
     },
     page: { inlineSize: "100%" },
     // fill the height of its host
-    view: { minBlockSize: "100cqh" },
+    view: { blockSize: "100cqh" },
     planet: {
         inlineSize: "6.5rem",
         blockSize: "6.5rem",
