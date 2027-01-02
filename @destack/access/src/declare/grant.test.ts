@@ -238,15 +238,16 @@ test("keep every condition of one permission", () => {
 
     expect({
         setting: PermissionSet.only(set, setting),
-        missing: PermissionSet.only(set, { ...draft, name: "write" }),
+        other: PermissionSet.only(set, { ...draft, name: "write" }),
     }).toEqual({
         setting: {
             home: [
                 { permission: setting, where: own },
                 { permission: setting, where: placed },
             ],
+            space: [setting],
         },
-        missing: {},
+        other: { space: [{ ...draft, name: "write" }] },
     });
 });
 

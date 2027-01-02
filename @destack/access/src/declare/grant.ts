@@ -108,9 +108,9 @@ export const PermissionSet = Object.assign(permissionSetSchema, {
 
         return Object.fromEntries(
             PermissionScope.options.flatMap((scope) => {
-                // read the scope's entries of the permission, none of a wildcard
+                // read the scope's entries of the permission, which a wildcard asks too
                 const listed = set[scope] ?? [];
-                const entries = (listed === WILDCARD ? [] : listed).filter(isAsked);
+                const entries = listed === WILDCARD ? [permission] : listed.filter(isAsked);
 
                 return entries.length === 0 ? [] : [[scope, entries]];
             }),
