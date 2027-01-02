@@ -1526,6 +1526,139 @@ test("count a match the server lacks", async () => {
     await expect.poll(() => found.at(-1)).toEqual([["Travel", "Research"], { notebook: 2 }]);
 });
 
+test("count facets on the server", async () => {
+    // serve five notebooks so the space exceeds the search page limit
+    const { connect, connection, environment } = await serveNotes();
+    const server = connect(users.alice);
+    for (const name of ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]) {
+        await server.notebook.create({ spaceId, name });
+    }
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+
+    // search with limit 2 and facets enabled while online
+    const searched = client.$search("", { types: [notebook], limit: 2, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits).toHaveLength(2);
+    expect(result.facets?.["type"]).toEqual({ notebook: 5 });
+});
+
+test("count facets offline", async () => {
+    // create five notebooks locally without connecting to a server
+    const { connection, environment } = await serveNotes();
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    for (const name of ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]) {
+        await client.notebook.create({ name }).predicted;
+    }
+
+    // search offline with limit 2 and facets enabled
+    const searched = client.$search("", { types: [notebook], limit: 2, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits).toHaveLength(2);
+    expect(result.facets?.["type"]).toEqual({ notebook: 5 });
+});
+
+test("count facets of a local type", async () => {
+    // declare a type that the device alone stores
+    const { connection, environment } = await serveNotes();
+    const scratchpad = defineObject(
+        {
+            name: "scratchpad",
+            plural: "scratchpads",
+            title: t`${plural(argument("count"), { one: "scratchpad", other: "scratchpads" })}`,
+            scope: user,
+            storage: "local",
+            fields: {},
+            traits: [presentable()],
+        },
+        (method) => ({
+            create: method.create(),
+        }),
+    );
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, users.alice, { scratchpad });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { scratchpad },
+        scope: users.alice,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    for (let index = 0; index < 3; index++) {
+        await client.scratchpad.create({}).predicted;
+    }
+
+    // search the type with limit 1 and facets
+    const searched = client.$search("", { types: [scratchpad], limit: 1, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits).toHaveLength(1);
+    expect(result.facets?.["type"]).toEqual({ scratchpad: 3 });
+});
+
+test("find an object the device lacks", async () => {
+    // serve a notebook on the server while the online device declares only notes and holds no rows
+    const { connect, connection, environment } = await serveNotes();
+    await connect(users.alice).notebook.create({ spaceId, name: "Remote" });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+
+    // search without an explicit type list and receive the server's undeclared row and facets
+    const searched = client.$search("Remote", { limit: 5, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits.map((hit) => hit.row["name"])).toEqual(["Remote"]);
+    expect(result.facets?.["type"]).toEqual({ notebook: 1 });
+});
+
 test("relate a type in two scopes", async () => {
     // open a page over alice's own scope, and a tab of the space over it
     const simulation = testSimulation();

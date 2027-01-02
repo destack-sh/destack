@@ -2577,7 +2577,9 @@ export class DeviceReplica<
 
             // log how the scope searches
             const status = this.#connections.connection.value.status;
-            const isLocal = options.types?.length === 0 || status !== "online";
+            const isLocal =
+                status !== "online" ||
+                options.types?.every((type) => type.storage === "local") === true;
             this.#instruments.log.debug("destack.client.search", {
                 "destack.scope.id": this.$scope,
                 "destack.search.types": types.length,
@@ -2585,13 +2587,20 @@ export class DeviceReplica<
                 "destack.search.server": !isLocal,
             });
 
-            // search locally only for an empty type list or without the server
+            // search locally for types the device alone stores, or without the server
             if (isLocal) {
                 return this.#localSearch(text, resolved);
             }
 
-            // merge the server's hits across the space, corrected there, with those on the device
-            const local = this.#localSearch(text, { ...resolved, typos: "keep" });
+            // count facets here only for types the server does not search
+            const isServed = resolved.types.every(
+                (type) => type.storage !== "local" && type.isSearchable,
+            );
+            const local = this.#localSearch(text, {
+                ...resolved,
+                typos: "keep",
+                ...(isServed ? { facets: false } : {}),
+            });
 
             return this.#hybridSearch(local, text, options);
         });
