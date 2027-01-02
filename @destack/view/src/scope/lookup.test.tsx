@@ -1,14 +1,15 @@
 import { ViewMount } from "../page/context.ts";
 import { none, principal } from "@destack/access";
-import { t } from "@destack/locale";
+import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { space, user } from "@destack/account/object";
 import { defineObject, field, review } from "@destack/object";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { createRoot } from "solid-js";
 import { ViewContext } from "../declare/context.ts";
+import { ActionHost } from "../page/action.ts";
 import { ObjectLookup } from "./lookup.ts";
 
 /** The origin the test view reaches its stores below. */
@@ -211,4 +212,32 @@ test("reference an identifier without reading it", async () => {
     expect(await lookup.resolve(review, shared, signal)).toEqual(
         review.reference(Scope.universe.id, shared),
     );
+});
+
+test("list the principals again after a failure", async () => {
+    // fail the first read of the spaces' principals
+    const failure = new Error("connection closed");
+    const person = CONTEXT.user;
+    vi.spyOn(ActionHost.prototype, "groups").mockResolvedValue([]);
+    vi.spyOn(ActionHost.prototype, "principals")
+        .mockRejectedValueOnce(failure)
+        .mockResolvedValue(person === null ? [] : [person]);
+    const choose = vi.spyOn(ActionHost.prototype, "choices").mockResolvedValue([]);
+    onTestFinished(() => {
+        vi.restoreAllMocks();
+    });
+    const lookup = new ObjectLookup(
+        ViewMount.of({
+            context: CONTEXT,
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: never,
+        }),
+    );
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    await expect(lookup.principals(localization)).rejects.toBe(failure);
+
+    // title the principals of the second
+    await lookup.principals(localization);
+    expect(choose.mock.calls).toEqual([[[person], localization]]);
 });
