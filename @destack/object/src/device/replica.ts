@@ -3305,11 +3305,18 @@ export class DeviceReplica<
         signal.throwIfAborted();
         if (!(await isReady)) {
             await ready.catch((error: unknown) => {
-                const message = error instanceof Error ? error.message : String(error);
-                this.#instruments.log.warn("destack.client.query.refused", {
-                    ...attributes,
-                    "error.message": message,
-                });
+                // report a query that the page wrote wrong
+                if (DatabaseError.is(error, "QUERY_INVALID")) {
+                    this.#instruments.captureException(error, { attributes });
+                }
+                // log any other refusal
+                else {
+                    const message = error instanceof Error ? error.message : String(error);
+                    this.#instruments.log.warn("destack.client.query.refused", {
+                        ...attributes,
+                        "error.message": message,
+                    });
+                }
                 throw error;
             });
         }
