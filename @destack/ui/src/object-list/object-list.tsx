@@ -607,17 +607,6 @@ export class ObjectListState<Row extends ObjectRow> {
                             }
                         });
                     }
-
-                    // open the one after it, else the one before it, else none
-                    const isListed = (id: string) => ids.includes(id);
-                    const next =
-                        earlier.slice(index + 1).find(isListed) ??
-                        earlier.slice(0, index).findLast(isListed);
-                    if (next === undefined) {
-                        PeekNavigation.close(environment.navigation);
-                    } else {
-                        navigation.open(options.object.page(untrack(() => this.row(next))), "peek");
-                    }
                 },
             );
         }
