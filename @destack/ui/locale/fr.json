@@ -5533,6 +5533,11 @@
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "places"
         },
+        "2ui29hylxm9ti": {
+            "source": "No longer available",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "N’est plus disponible"
+        },
         "2ujiei0acqrta": {
             "source": "purple",
             "context": "option",

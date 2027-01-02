@@ -171,12 +171,15 @@ export function SyncStatus(): JSX.Element {
 
     // say why its home refused a change, by the failure's own words, else by its state
     const refusedRow = (change: FrameRefusal, count: number): StatusRow => {
+        // word a missing target for a change, as the state's title is a page's
         const { description, arguments: values } = actions.describe(change.error, []);
-        const state = ViewState.describe(ViewState.of(change.error));
+        const state = ViewState.of(change.error);
+        const title =
+            state === "not-found" ? t`No longer available` : ViewState.describe(state).title;
 
         return rowOf(
             change,
-            locale().render(description ?? state.title, description === null ? {} : values),
+            locale().render(description ?? title, description === null ? {} : values),
             { isDiscardable: true, count },
         );
     };

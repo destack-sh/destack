@@ -144,6 +144,31 @@ test("offer a reload after the device failed", async () => {
     ]);
 });
 
+test("say that what a change needs is gone", async () => {
+    // refuse a change by a missing target of a package the page does not have
+    const error = Failure.of(
+        new CallError("NOT_FOUND", {
+            reason: "SETTING_NOT_FOUND",
+            domain: "@destack/setting",
+            message: "setting not found",
+        }),
+    );
+    const refusal = { id: REFUSED, calls: [], error, title: t`New setting`, text: "" };
+    const { shown } = await renderStatuses({
+        push: { waiting: {}, refusals: [refusal], failing: null },
+    });
+
+    // expect the reason in a person's words
+    await expect.poll(shown).toEqual([
+        {
+            text: "1 change not saved",
+            icon: "triangle-exclamation-point",
+            tone: "danger",
+            rows: [{ ...row("New setting", REFUSED), detail: "No longer available" }],
+        },
+    ]);
+});
+
 test("discard and retry equal refusals", async () => {
     // refuse three changes alike, and one of another title
     const error = Failure.of(
