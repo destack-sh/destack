@@ -290,6 +290,13 @@ test("synchronize a space and its import", async () => {
         });
         await settle(target);
     };
+    const refresh = async (target: TestSpace) => {
+        const { source } = target.person(target.owner).client(bridgePackage);
+        for (const { id } of await source.findMany({ scope: target.id })) {
+            await source.refresh({ spaceId: target.id, id });
+        }
+        await settle(target);
+    };
     const ada = home.person(home.owner);
     const { connection: connections, loan: loans } = ada.client(connectionPackage);
     const scope = home.id;
@@ -367,7 +374,7 @@ test("synchronize a space and its import", async () => {
     // import it into another home, which asks for a sign-in
     const { fixture: copy } = await openHome(world, "bob@example.org");
     const omitted = await importSpace(copy, file);
-    await simulation.sleep(3_600_000);
+    await simulation.sleep(60_000);
     await settle(copy);
     const arrived = await read(copy);
     const own = copy.person(copy.owner).client(connectionPackage);
@@ -380,8 +387,7 @@ test("synchronize a space and its import", async () => {
         redirectUri: REDIRECT,
     });
     await signIn(copy, moved.id, page.url ?? null);
-    await simulation.sleep(3_600_000);
-    await settle(copy);
+    await refresh(copy);
     const joined = await read(copy);
 
     // create the note of the first home, and list a new record in both
@@ -392,9 +398,9 @@ test("synchronize a space and its import", async () => {
         return create(record, included);
     };
     bridge.records.push(NoteRecord.record("Three", { text: "Three" }));
-    await simulation.sleep(7_200_000);
-    await settle(home);
-    await settle(copy);
+    await simulation.sleep(60_000);
+    await refresh(home);
+    await refresh(copy);
     expect({
         before,
         omitted: omitted.map(({ kind, title }) => [kind, title]),
