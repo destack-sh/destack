@@ -4,7 +4,7 @@ import { now } from "@destack/db";
 import type { ObjectReconciliation, ObjectServer, ResultOf } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
-import { connection } from "../object/connection.ts";
+import { Connection, connection } from "../object/connection.ts";
 import { loan } from "../object/loan.ts";
 import { receiver } from "../object/receiver.ts";
 import { type ConnectionCredential, Runner } from "./token.ts";
@@ -91,16 +91,13 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
             },
             watch: {
                 prepare: async (context) => {
-                    // watch the account of its connection
+                    // watch the account of its connection while the sign-in works
                     const id = connection.identifier(context.target.parent.id);
-                    const row = await context.read(connection.table).findFirst({ where: { id } });
+                    const found = await context.read(connection.table).findFirst({ where: { id } });
+                    const row = present(found, "the connection of a loan");
+                    const isLeasable = Connection.isLeasable(row, context.now);
 
-                    return {
-                        target: await tokens.watch(
-                            context,
-                            present(row, "the connection of a loan"),
-                        ),
-                    };
+                    return { target: isLeasable ? await tokens.watch(context, row) : null };
                 },
                 handle: async (context) => {
                     // find where the reports go now
@@ -111,30 +108,18 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                         .read(receiver.table)
                         .findFirst({ where: { parent: { id: target.id } } });
 
-                    // store the address that the reports go to
-                    if (context.prepared.target !== null) {
-                        const parent = loan.reference(scope, target.id);
-                        await context.mutate(self, [
-                            known === undefined
-                                ? receiver.call("create", {
-                                      ...receiver.in(scope),
-                                      parent,
-                                      url,
-                                      token,
-                                  })
-                                : receiver.call("update", {
-                                      ...receiver.target(known),
-                                      url,
-                                      token,
-                                  }),
-                        ]);
-                    }
-                    // forget the last one without reports
-                    else if (known !== undefined) {
-                        await context.mutate(self, [
-                            receiver.call("delete", receiver.target(known)),
-                        ]);
-                    }
+                    // store the address that the reports go to, for the next sign-in too
+                    const parent = loan.reference(scope, target.id);
+                    await context.mutate(self, [
+                        known === undefined
+                            ? receiver.call("create", {
+                                  ...receiver.in(scope),
+                                  parent,
+                                  url,
+                                  token,
+                              })
+                            : receiver.call("update", { ...receiver.target(known), url, token }),
+                    ]);
 
                     return context.prepared;
                 },

@@ -20,8 +20,7 @@ import {
     AUTHORIZED_CONDITION,
     REFRESH_CONTROLLER,
 } from "../object/connection.ts";
-import { loan } from "../object/loan.ts";
-import { receiver } from "../object/receiver.ts";
+import { markReceivers } from "./receiver.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
     PERSON_KINDS,
@@ -137,26 +136,12 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                         context.scope,
                     ),
                 handle: async (context) => {
-                    // find the receivers of its loans
-                    const loans = await context
-                        .read(loan.table)
-                        .findMany({ where: { parent: { id: context.input.connection } } });
-                    const receivers = await context
-                        .read(receiver.table)
-                        .findMany({ where: { parent: { id: { in: loans.map(({ id }) => id) } } } });
+                    // mark the receivers of its loans
+                    const { connection: id } = context.input;
+                    const marks = await markReceivers(context, id, context.now);
+                    await context.mutate(tokens.self(context.now), marks);
 
-                    // mark each one
-                    await context.mutate(
-                        tokens.self(context.now),
-                        receivers.map((row) =>
-                            receiver.call("update", {
-                                ...receiver.target(row),
-                                reportedAt: context.now,
-                            }),
-                        ),
-                    );
-
-                    return { isWatched: receivers.length > 0 };
+                    return { isWatched: marks.length > 0 };
                 },
             },
             complete: {

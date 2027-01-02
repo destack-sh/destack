@@ -23,7 +23,7 @@ export const receiver = defineObject(
             url: field.string(schema.url({ protocol: /^https$/u })),
             /** The secret that each report has. */
             token: field.string(schema.string().min(1)).sensitive(),
-            /** When the provider reported a change, absent once the borrower has the report. */
+            /** When the account last changed or got a sign-in, absent once the borrower knows. */
             reportedAt: field.time().optional(),
         },
         access: {
