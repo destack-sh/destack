@@ -5,7 +5,7 @@ import { defineAction } from "@destack/object";
 export const copyPicture = defineAction({
     name: "overlay.copy",
     title: t.context("action")`Copy picture`,
-    icon: "clipboard-copy",
+    icon: "copy",
     category: t.context("title")`Drawing`,
     keybinding: "mod+shift+c",
 });

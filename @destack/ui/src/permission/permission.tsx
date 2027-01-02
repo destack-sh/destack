@@ -183,7 +183,7 @@ function PermissionTypes(properties: {
                     {(type) => (
                         <PermissionRow
                             title={titleOf(type(), locale())}
-                            icon={type().declared.icon ?? "box"}
+                            icon={type().declared.icon ?? "shapes"}
                             access={access()}
                             type={type()}
                             onValueChange={properties.onValueChange}
@@ -286,7 +286,7 @@ export function PermissionItem(properties: {
     return (
         <Item size="xs">
             <ItemMedia xstyle={styles.media}>
-                <Icon icon={properties.access.icon ?? "box"} />
+                <Icon icon={properties.access.icon ?? "shapes"} />
             </ItemMedia>
             <ItemContent>
                 <ItemTitle>{AccessPresentation.things(properties.access, locale())}</ItemTitle>

@@ -163,7 +163,7 @@ export function AnimationField(properties: {
                 <TimeInput
                     mixed={false}
                     aria-label={locale().render(t.context("label")`Delay`)}
-                    icon="hourglass"
+                    icon="animation-delay"
                     disabled={properties.disabled}
                     value={properties.value.delay}
                     onValueChange={(delay) => change({ delay })}

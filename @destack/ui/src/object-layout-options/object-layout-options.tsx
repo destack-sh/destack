@@ -452,7 +452,7 @@ export function ObjectLayoutOptionsFacet(): JSX.Element {
     return (
         <Show when={hasRows(options.layout)}>
             <ObjectLayoutOptionsSelect
-                icon="list-filter"
+                icon="funnel"
                 title={locale().render(t.context("label")`Facet`)}
                 value={options.layout.facets?.[0] ?? NONE}
                 choices={[

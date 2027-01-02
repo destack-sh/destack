@@ -160,7 +160,7 @@ export const downloadItem = defineAction({
 export const retryItem = defineAction({
     name: "item.retry",
     title: t.context("action")`Try again`,
-    icon: "rotate-ccw",
+    icon: "rotate-cw",
     category: t.context("title")`File`,
     input: { items },
 });
@@ -249,7 +249,7 @@ export const createItem = defineAction({
 export const duplicateItems = defineAction({
     name: "item.duplicate",
     title: t.context("action")`Duplicate`,
-    icon: "copy",
+    icon: "copy-plus",
     category: t.context("title")`Edit`,
     keybinding: METHOD_KEYBINDINGS.copy,
     input: { items },

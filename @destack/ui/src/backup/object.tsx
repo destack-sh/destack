@@ -107,7 +107,7 @@ export function BackupObject(properties: {
     return (
         <Item size="xs" data-slot="backup-object" xstyle={styles.row}>
             {properties.children}
-            <Show when={reference()} fallback={<Icon icon="box" />}>
+            <Show when={reference()} fallback={<Icon icon="shapes" />}>
                 {(object) => <ObjectIcon reference={object()} appearance={appearance()} />}
             </Show>
             <ItemContent xstyle={styles.content}>

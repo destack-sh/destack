@@ -263,7 +263,7 @@ function ObjectCoverState(properties: ObjectCoverProperties): JSX.Element {
             fallback={<span aria-hidden="true" {...style.attrs(styles.cover, styles.waiting)} />}
             failure={() => (
                 <ObjectCoverMark color={Hue.of(properties.object.type.name)}>
-                    <Icon icon={properties.object.type.declared.icon ?? "box"} />
+                    <Icon icon={properties.object.type.declared.icon ?? "shapes"} />
                 </ObjectCoverMark>
             )}
         >
@@ -393,7 +393,7 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                     )}
                 </Match>
                 <Match when={isState()}>
-                    <Icon icon={properties.object.type.declared.icon ?? "box"} />
+                    <Icon icon={properties.object.type.declared.icon ?? "shapes"} />
                 </Match>
             </Switch>
         </ObjectCoverMark>

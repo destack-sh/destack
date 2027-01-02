@@ -44,7 +44,7 @@ export function useListingPresets(
         const all = createMemo(() => {
             // filter by the type itself without another source
             const title = titleOf(type, locale());
-            const { icon = "box" } = type.declared;
+            const { icon = "shapes" } = type.declared;
             const source = sourceOf?.(type) ?? { title, icon: { icon } };
 
             return presetsOf(type, locale()).map((preset) => ({ ...preset, source }));

@@ -355,7 +355,7 @@ export const MotionField = defineComponent({
                                 <TimeInput
                                     mixed={false}
                                     aria-label={locale().render(t.context("label")`Delay`)}
-                                    icon="hourglass"
+                                    icon="animation-delay"
                                     disabled={properties.disabled}
                                     value={motion().stagger.delay}
                                     onValueChange={(delay) =>

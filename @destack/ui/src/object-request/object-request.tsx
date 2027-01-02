@@ -131,7 +131,7 @@ export function ObjectViewOnly(properties: ObjectViewOnlyProperties): JSX.Elemen
             <PopoverTrigger
                 render={(attributes) => <Button {...attributes} variant="ghost" size="sm" />}
             >
-                <Icon icon={properties.isCommenter ? "message-circle" : "eye"} />
+                <Icon icon={properties.isCommenter ? "message-square" : "eye"} />
                 {locale().render(
                     properties.isCommenter
                         ? t.context("label")`Can comment`

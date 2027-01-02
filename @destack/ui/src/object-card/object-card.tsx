@@ -478,7 +478,7 @@ export function ObjectCardTitle(properties: ObjectCardTitleProperties): JSX.Elem
                             aria-hidden="true"
                             {...style.attrs(styles.mark(swatches[card.color()].mark))}
                         >
-                            <Icon icon={object().type.declared.icon ?? "box"} />
+                            <Icon icon={object().type.declared.icon ?? "shapes"} />
                         </span>
                         {locale().capitalize(
                             locale().render(object().type.declared.title, { count: 1 }),

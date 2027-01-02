@@ -128,7 +128,7 @@ function ConnectionDetailsSource(properties: {
     );
 
     return (
-        <PanelSection label={t.context("title")`Connection`} icon="link" add={null}>
+        <PanelSection label={t.context("title")`Connection`} icon="plug" add={null}>
             <div
                 ref={place(() =>
                     Place.current(source.reference(properties.source.scope, properties.source.id)),
@@ -136,7 +136,7 @@ function ConnectionDetailsSource(properties: {
             >
                 <ObjectSummary>
                     {/* The account */}
-                    <ObjectSummaryLine icon="link">
+                    <ObjectSummaryLine icon="plug">
                         <span {...style.attrs(styles.text)}>
                             {[providerTitle(), properties.source.title]
                                 .filter((each) => each !== undefined && each !== null)

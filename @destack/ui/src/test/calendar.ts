@@ -42,7 +42,7 @@ export const calendar = defineObject(
 export const connectCalendar = defineAction({
     name: "calendar.connect",
     title: t.context("action")`Connect a calendar`,
-    icon: "link",
+    icon: "plug",
     input: {},
 });
 

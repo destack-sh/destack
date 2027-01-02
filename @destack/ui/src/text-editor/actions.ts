@@ -196,7 +196,7 @@ export const outdentLine = defineAction({
 export const duplicateBlock = defineAction({
     name: "text.duplicate",
     title: t.context("action")`Duplicate`,
-    icon: "copy",
+    icon: "copy-plus",
     category: t.context("title")`Blocks`,
     keybinding: "mod+d",
     input: { items: items.exactOptional() },
@@ -274,7 +274,7 @@ export const addColumnAfter = defineAction({
 export const duplicateRows = defineAction({
     name: "text.duplicateRows",
     title: t.context("action")`Duplicate row`,
-    icon: "copy",
+    icon: "copy-plus",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -284,7 +284,7 @@ export const duplicateRows = defineAction({
 export const duplicateColumns = defineAction({
     name: "text.duplicateColumns",
     title: t.context("action")`Duplicate column`,
-    icon: "copy",
+    icon: "copy-plus",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",

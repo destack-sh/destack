@@ -21,7 +21,7 @@ export const TOOLS = {
     highlighter: { title: t.context("option")`Highlighter`, icon: "highlighter" },
     eraser: { title: t.context("option")`Eraser`, icon: "eraser" },
     frame: { title: t.context("option")`Frame`, icon: "frame" },
-    laser: { title: t.context("option")`Laser pointer`, icon: "wand" },
+    laser: { title: t.context("option")`Laser pointer`, icon: "laser-pointer" },
 } as const satisfies Record<CanvasTool, { readonly title: unknown; readonly icon: string }>;
 
 /** The titles and icons of the outlines a box draws. */
@@ -155,7 +155,7 @@ export const setStart = defineAction({
 export const clearStart = defineAction({
     name: "canvas.clearStart",
     title: t.context("action")`Start with everything`,
-    icon: "undo",
+    icon: "rotate-ccw",
     category: t.context("title")`Canvas`,
 });
 
@@ -293,7 +293,7 @@ export const pasteLook = defineAction({
 export const copyShapes = defineAction({
     name: "canvas.copy",
     title: t.context("action")`Copy`,
-    icon: "clipboard-copy",
+    icon: "copy",
     category: t.context("title")`Edit`,
 });
 
@@ -600,7 +600,7 @@ export const cropPicture = defineAction({
 export const uncropPictures = defineAction({
     name: "canvas.uncropPictures",
     title: t.context("action")`Remove crop`,
-    icon: "fullscreen",
+    icon: "crop-off",
     category: t.context("title")`Canvas`,
 });
 
@@ -608,7 +608,7 @@ export const uncropPictures = defineAction({
 export const openPicture = defineAction({
     name: "canvas.openPicture",
     title: t.context("action")`Open`,
-    icon: "expand",
+    icon: "maximize-2",
     category: t.context("title")`Canvas`,
 });
 

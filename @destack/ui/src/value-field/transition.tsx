@@ -52,7 +52,7 @@ export function TransitionInput(properties: InputProperties<Transition>): JSX.El
                         <TimeInput
                             mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Delay`)}
-                            icon="hourglass"
+                            icon="animation-delay"
                             disabled={properties.disabled}
                             value={current().delay}
                             onValueChange={(delay) => change({ delay })}

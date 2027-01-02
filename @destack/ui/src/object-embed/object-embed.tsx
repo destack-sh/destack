@@ -93,7 +93,7 @@ export function ObjectEmbed(properties: ObjectEmbedProperties): JSX.Element {
                         aria-busy={isWaiting() ? "true" : undefined}
                         {...style.attrs(styles.card)}
                     >
-                        <Icon icon="box" />
+                        <Icon icon="shapes" />
                     </span>
                 }
             >

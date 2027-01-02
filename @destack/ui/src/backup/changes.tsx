@@ -100,7 +100,7 @@ export function BackupPackages(properties: {
                           icon:
                               row.icon !== null && "icon" in row.icon
                                   ? row.icon.icon
-                                  : ("layout-grid" as const),
+                                  : ("package" as const),
                           color: row.color ?? undefined,
                           section: SECTION + ObjectTypeReference.key(type),
                           count,

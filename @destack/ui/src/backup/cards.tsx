@@ -32,7 +32,7 @@ const restoreBackup = backup.action("restore");
 /** Who or what made a backup without a person. */
 const MAKERS = {
     schedule: { icon: "calendar-clock", title: t.context("label")`Automatic` },
-    import: { icon: "file-up", title: t.context("label")`Imported` },
+    import: { icon: "upload", title: t.context("label")`Imported` },
 } as const satisfies Readonly<Record<string, { readonly icon: IconName; readonly title: Message }>>;
 
 /** The backups in the row, as many as fit side by side beside a sidebar and an inspector. */

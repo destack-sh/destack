@@ -191,7 +191,7 @@ export function BackupUnchanged(properties: {
                 <For each={entries()}>
                     {({ type, count }) => (
                         <span {...style.attrs(styles.title)}>
-                            <Icon icon={type.declared.icon ?? "box"} />
+                            <Icon icon={type.declared.icon ?? "shapes"} />
                             {locale().capitalize(locale().render(type.source.title, { count: 2 }))}
                             <span {...style.attrs(styles.number)}>
                                 {locale().number(count.count)}

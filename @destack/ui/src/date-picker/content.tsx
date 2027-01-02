@@ -307,7 +307,7 @@ function presetsOf(
                 icon: "sunrise",
                 date: PlainDate.add(today, { days: 1 }),
             },
-            { label: t.context("option")`Next week`, icon: "calendar-range", date: monday },
+            { label: t.context("option")`Next week`, icon: "calendar-week", date: monday },
         ] as const;
 
         return days.map(({ label, icon: name, date }) => ({
@@ -341,7 +341,7 @@ function presetsOf(
             : [
                   {
                       label: t.context("option")`Next week`,
-                      icon: "calendar-range",
+                      icon: "calendar-week",
                       instant: TimeZone.instant(zone, monday, DAY_START),
                   } as const,
               ]),

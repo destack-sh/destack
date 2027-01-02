@@ -29,7 +29,7 @@ export const editScreen = defineAction({
 export const openWidgetSettings = defineAction({
     name: "screen.widget.settings",
     title: t.context("action")`Settings`,
-    icon: "settings-2",
+    icon: "settings",
     category: t.context("title")`Screen`,
     input: { widgets: screenWidgets },
 });

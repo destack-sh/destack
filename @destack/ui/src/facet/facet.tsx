@@ -345,7 +345,7 @@ export function FacetValue(properties: {
                     }
                 >
                     <ContextMenuMedia>
-                        <Icon icon="list-filter" />
+                        <Icon icon="funnel" />
                     </ContextMenuMedia>
                     {locale().render(t.context("action")`Show only`)}
                 </ContextMenuItem>
@@ -507,7 +507,7 @@ function useChoice(): Accessor<Choice> {
                         ? locale().render(title, { count: 2 })
                         : locale().render(entries.title),
                 ),
-                icon: { icon: entries?.icon ?? shown.declared.icon ?? "box" },
+                icon: { icon: entries?.icon ?? shown.declared.icon ?? "shapes" },
             };
         }
         // a value of the field

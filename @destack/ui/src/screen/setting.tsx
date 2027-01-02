@@ -154,7 +154,7 @@ export function WidgetProperties(properties: {
         ...switches().map(({ input }) => ({
             value: input.name,
             title: input.title(locale()),
-            icon: () => <Icon icon={input.icon ?? "box"} />,
+            icon: () => <Icon icon={input.icon ?? "shapes"} />,
         })),
         {
             value: FRAME,

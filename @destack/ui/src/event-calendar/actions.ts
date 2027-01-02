@@ -32,7 +32,7 @@ export const showToday = defineAction({
 export const showDay = defineAction({
     name: "calendar.day",
     title: t.context("action")`Show day`,
-    icon: "calendar-days",
+    icon: "calendar-day",
     category: t.context("title")`Calendar`,
     keybinding: "d",
 });
@@ -50,7 +50,7 @@ export const showDays = defineAction({
 export const showWeek = defineAction({
     name: "calendar.week",
     title: t.context("action")`Show week`,
-    icon: "calendar-range",
+    icon: "calendar-week",
     category: t.context("title")`Calendar`,
     keybinding: "w",
 });

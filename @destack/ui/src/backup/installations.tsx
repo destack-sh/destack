@@ -143,7 +143,7 @@ function BackupInstallations(properties: {
                     <section {...style.attrs(styles.app)}>
                         <Item size="sm" xstyle={styles.row}>
                             <ItemMedia variant="icon" color={each.color}>
-                                <Emblem icon={each.icon ?? "layout-grid"} />
+                                <Emblem icon={each.icon ?? "package"} />
                             </ItemMedia>
                             <ItemContent xstyle={styles.content}>
                                 <ItemTitle>
@@ -200,7 +200,7 @@ export function BackupOmissions(properties: {
             <For each={absent()}>
                 {(each) => (
                     <OmissionItem
-                        icon="layout-grid"
+                        icon="package"
                         title={each.title}
                         reason={locale().render(reasonOf(each))}
                     />
