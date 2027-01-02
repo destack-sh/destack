@@ -7111,4 +7111,8 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "site-plan": ["plot", "property"],
     "tolerance-perpendicularity": ["dimensioning", "geometric"],
     "offset-curve": ["distance", "parallel"],
+    "circuit-board-check": ["check", "pcb"],
+    "circuit-board-x": ["pcb", "x"],
+    "circuit-board-plus": ["pcb", "plus"],
+    "circuit-board-search": ["pcb", "search"],
 };
