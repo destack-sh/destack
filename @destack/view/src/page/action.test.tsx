@@ -2639,6 +2639,40 @@ test("call across spaces", async () => {
     });
 });
 
+test("ask an input of a listed action", async () => {
+    // select a card, as the page of its inspector does
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "the first card");
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    onTestFinished(actions.place(() => new Place().with(selected(card), () => [apples]), part));
+
+    // answer with another title
+    const answer = { values: { title: "Apricots" }, again: null };
+    onTestFinished(actions.prompt(async () => answer));
+
+    // ask the title by the reference alone
+    const { reference } = card.setter("title");
+    const answered = await actions.ask({
+        action: reference,
+        asked: ["title"],
+        values: { id: apples },
+        title: null,
+        anchor: null,
+        isAgain: false,
+    });
+
+    // find every action the menu lists, and no other
+    const listed = await actions.at(part);
+    const other = { ...reference, name: "card.setColor" };
+    expect({
+        found: listed.map((action) => actions.find(action.reference)?.name),
+        other: actions.find(other),
+        answered,
+    }).toEqual({ found: listed.map(({ name }) => name), other: undefined, answered: answer });
+});
+
 test("go on to a creation of the person's own, never to one made inside a question", async () => {
     // keep blank notes, and titled cards whose title the person is asked for
     const note = defineObject(

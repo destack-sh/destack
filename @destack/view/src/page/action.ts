@@ -1163,13 +1163,8 @@ export class ActionRegistry {
         }
 
         // read the rows of the nearest objects of each type the page opens, all types at once
-        const types = new Set(
-            [...(this.#host?.clients.values() ?? [])].flatMap(
-                ({ $objects: objects }) => objects.value,
-            ),
-        );
         const read = await Promise.all(
-            [...types].map(async (type) => await this.#allowedOn(type, running, places)),
+            [...this.#types()].map(async (type) => await this.#allowedOn(type, running, places)),
         );
         const listed = read.flatMap((each) => each ?? []);
         const refused = new Set(listed.flatMap((each) => each.refused));
@@ -2751,12 +2746,27 @@ export class ActionRegistry {
         };
     }
 
-    /** Find an action the page handles or offers, absent for one it does neither with. */
+    /** Find an action of the page or of the types it opens, absent for another. */
     find(reference: DeclarationReference): Action | undefined {
         const key = DeclarationReference.key(reference);
         this.#revision();
 
-        return this.#action(key) ?? this.#offers.get(key);
+        return (
+            this.#action(key) ??
+            this.#offers.get(key) ??
+            [...this.#types()]
+                .map((type) => type.actionOf(reference))
+                .find((action) => action !== undefined)
+        );
+    }
+
+    /** List the types the page's clients open, each once. */
+    #types(): ReadonlySet<ObjectType> {
+        return new Set(
+            [...(this.#host?.clients.values() ?? [])].flatMap(
+                ({ $objects: objects }) => objects.value,
+            ),
+        );
     }
 
     /** Read an action by its reference, failing for one the view lacks. */
