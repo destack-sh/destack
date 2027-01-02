@@ -637,7 +637,7 @@ export class DiscoveryType {
             const missing = `${this.name} '${value}' not found`;
             const error = ObjectError.of(
                 "OBJECT_NOT_FOUND",
-                this.type.presentation.time === undefined
+                this.type.titleTime === undefined
                     ? `${missing}: pass an identifier or a title, as '${this.plural}' lists them`
                     : `${missing}: pass an identifier, a title or a time, as '${this.plural}' lists them`,
             );
@@ -705,8 +705,8 @@ export class DiscoveryType {
         context: CommandContext,
     ): Promise<JsonObject[]> {
         // skip a type that no time names
-        const { time } = this.type.presentation;
-        if (time === undefined) {
+        const { titleTime } = this.type;
+        if (titleTime === undefined) {
             return [];
         }
 
@@ -717,7 +717,7 @@ export class DiscoveryType {
         const rows = await remote.list(this.type, {});
 
         return rows.filter((row) => {
-            const at = schema.number().parse(row[time]);
+            const at = schema.number().parse(row[titleTime]);
             const names = [
                 ObjectAppearance.title(this.type, row, localization),
                 Cell.moment(at, context.terminal, now),

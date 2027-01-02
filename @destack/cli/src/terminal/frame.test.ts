@@ -182,7 +182,11 @@ test("draw objects by their number and time", () => {
                 madeAt: field.time(),
             },
             traits: [
-                presentable({ title: "title", time: "madeAt", card: ["reason", "note"] }),
+                presentable({
+                    title: ["title", "madeAt"],
+                    time: "madeAt",
+                    card: ["reason", "note"],
+                }),
                 numbered({}),
             ],
         },

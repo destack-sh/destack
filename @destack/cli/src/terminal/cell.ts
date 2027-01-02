@@ -159,11 +159,14 @@ export const Cell = {
     /** Read the instant that names an untitled object, absent for any other object. */
     instant(type: ObjectType, row: JsonObject): number | undefined {
         // read the title
-        const { title, time } = type.presentation;
+        const { titleTime } = type;
+        const { title } = type.presentation;
         const own = title === undefined ? undefined : row[title];
         const isTitled = own !== undefined && own !== null && own !== "";
 
-        return time === undefined || isTitled ? undefined : schema.number().parse(row[time]);
+        return titleTime === undefined || isTitled
+            ? undefined
+            : schema.number().parse(row[titleTime]);
     },
 
     /** Write an object's title, or the moment that names an untitled one. */
