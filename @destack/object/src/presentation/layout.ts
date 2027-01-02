@@ -384,6 +384,19 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
         return this.field === null ? [] : [...outer, this];
     }
 
+    /** Create the same group with a choice of its rows. */
+    choose(
+        rows: (rows: readonly Row[]) => readonly Row[],
+        outer: ObjectGroup<Row> | undefined = this.outer,
+    ): ObjectGroup<Row> {
+        const { field, value, object } = this;
+        const chosen = this.groups.length === 0 ? rows(this.rows) : this.rows;
+
+        return new ObjectGroup({ field, value, rows: chosen, object, outer }, (group) =>
+            this.groups.map((each) => each.choose(rows, group)),
+        );
+    }
+
     /** List itself and the groups inside it, each before its inner ones. */
     walk(): readonly ObjectGroup<Row>[] {
         return [this, ...this.groups.flatMap((group) => group.walk())];

@@ -2749,7 +2749,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Write what revisions did to some objects as a line, null for an unknown number of them. */
     event(
-        kind: "create" | "update" | "revert" | "restore",
+        kind: "create" | "update" | "delete" | "archive" | "unarchive" | "revert" | "restore",
         count: number | null = 1,
     ): RevisionLine {
         const objects =
