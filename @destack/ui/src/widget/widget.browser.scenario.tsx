@@ -1,4 +1,4 @@
-import { ScreenArea, type ScreenPlace, type ScreenSize } from "@destack/object";
+import { ObjectError, ScreenArea, type ScreenPlace, type ScreenSize } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -115,6 +115,40 @@ export const widgetScreen = defineScenario({
     interaction: viewInteraction,
     name: "screen",
     render: () => <Screen isEditing={false} />,
+    when: [],
+});
+
+/** Fail as content does that the server refuses. */
+function Broken(): JSX.Element {
+    throw ObjectError.of("SERVER_UNAVAILABLE", "space is unavailable: it is off");
+}
+
+/** Show a failure in a wide, a narrow and a low widget. */
+export const widgetFailures = defineScenario({
+    of: WidgetItem,
+    interaction: viewInteraction,
+    name: "failures",
+    render: () => (
+        <WidgetGrid label="Home" isEditing={false}>
+            <For
+                each={EXAMPLES.filter(({ id }) => ["Greeting", "Search", "Today"].includes(id))}
+                keyed={({ id }) => id}
+            >
+                {(widget) => (
+                    <WidgetItem
+                        id={widget().id}
+                        label={widget().id}
+                        place={widget().place}
+                        size={widget().size}
+                    >
+                        <WidgetContent>
+                            <Broken />
+                        </WidgetContent>
+                    </WidgetItem>
+                )}
+            </For>
+        </WidgetGrid>
+    ),
     when: [],
 });
 

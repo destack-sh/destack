@@ -4,7 +4,6 @@ import type { ScreenSize } from "@destack/object";
 import { isSameList } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
-import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { SearchContext } from "../highlight/index.ts";
@@ -295,11 +294,9 @@ function ScreenGalleryItem(properties: {
                 onClick={add}
             >
                 <Show when={isNear()} fallback={<div ref={setElement} />}>
-                    <AsyncBoundary fallback={null} failure={BoundaryFailure}>
-                        <WidgetContent>
-                            <Content {...values()} />
-                        </WidgetContent>
-                    </AsyncBoundary>
+                    <WidgetContent>
+                        <Content {...values()} />
+                    </WidgetContent>
                 </Show>
             </WidgetPreview>
         </WidgetGalleryItem>

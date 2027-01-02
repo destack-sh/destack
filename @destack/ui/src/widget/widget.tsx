@@ -30,6 +30,7 @@ import {
 } from "@destack/view";
 import { followElement } from "../scroll-area/anchor.ts";
 import { Scroll, scrollFade } from "../position/index.ts";
+import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { tileSizes } from "../tile/index.ts";
 import { tiles } from "../tile/tile.stylex.ts";
@@ -245,6 +246,14 @@ const styles = style.create({
         "::before": {
             content: "none",
         },
+    },
+    // center the mark of a failure
+    failure: {
+        display: "grid",
+        flexGrow: 1,
+        alignContent: "center",
+        textAlign: "center",
+        padding: space[2],
     },
     // center what stands without a title
     flow: {
@@ -1798,22 +1807,33 @@ function glide(element: HTMLElement, from: WidgetStretch): void {
     );
 }
 
-/** Render what a widget shows, fading in, and still while a person arranges the widgets. */
+/** Render what a widget shows or its failure, still while a person arranges the widgets. */
 export function WidgetContent(
     properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
     const item = useWidgetItem();
 
-    return renderElement(
-        "div",
-        "widget-content",
-        properties,
-        () => [styles.content, transition.arrival, !item.isPlain() && styles.inset],
-        {
-            get inert() {
-                return item.isEditing();
-            },
-        },
+    return (
+        <AsyncBoundary
+            fallback={null}
+            failure={(shown) => (
+                <div data-slot="widget-failure" {...style.attrs(styles.failure)}>
+                    <BoundaryFailure {...shown} />
+                </div>
+            )}
+        >
+            {renderElement(
+                "div",
+                "widget-content",
+                properties,
+                () => [styles.content, transition.arrival, !item.isPlain() && styles.inset],
+                {
+                    get inert() {
+                        return item.isEditing();
+                    },
+                },
+            )}
+        </AsyncBoundary>
     );
 }
 
