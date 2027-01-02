@@ -3,7 +3,7 @@ import { Expression } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { defineObject, field, file } from "../index.ts";
+import { defineObject, type Field, field, file, type ObjectScope } from "../index.ts";
 import { space } from "../test/space.ts";
 import { compareObject, describeObjectAccept, describeObject } from "./object.ts";
 import { objectSymbols, objectVocabulary } from "./index.ts";
@@ -36,6 +36,20 @@ const card = (
             create: method.create(),
             update: method.update(),
         }),
+    );
+
+/** A login type with a password in a scope. */
+const login = (password: Field, scope: ObjectScope = space) =>
+    defineObject(
+        {
+            name: "login",
+            plural: "logins",
+            title: t`${plural(argument("count"), { one: "login", other: "logins" })}`,
+            scope,
+            fields: { password },
+            access: { permissions: { create: relation("scope") } },
+        },
+        (method) => ({ create: method.create() }),
     );
 
 /** A release's entry of a card type, its description read back from JSON. */
@@ -269,6 +283,21 @@ test("refuse code in a declaration", () => {
     expect(() => describeObject(coded)).toThrow(
         "declaration of 'task' is invalid: has code for 'update', which belongs in its handler",
     );
+});
+
+test("refuse a required value that a file lacks", () => {
+    // refuse it in a space
+    expect(() => describeObject(login(field.string().sensitive()))).toThrow(
+        "field 'password' of object 'login' is invalid: a required sensitive field needs restore 'all'",
+    );
+
+    // accept the other fields
+    const accepted = [
+        login(field.string().sensitive("randomized", { restore: "all" })),
+        login(field.string().sensitive().optional()),
+        login(field.string().sensitive(), "universe"),
+    ];
+    expect(accepted.map((type) => describeObject(type).name)).toEqual(["login", "login", "login"]);
 });
 
 test("describe the files a type accepts", () => {

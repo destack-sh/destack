@@ -1,12 +1,14 @@
+import { principal } from "@destack/access";
 import { TABLE } from "@destack/db";
 import { type DeclarationDescription, graph, PackageError } from "@destack/package";
 import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { Edition, present, schema, type JsonValue } from "@destack/schema";
+import { Scope } from "@destack/sync";
 import { ObjectDescription } from "../object/description.ts";
 import { ANY_MEDIA_TYPE } from "../file/file.ts";
 import { file } from "../file/object.ts";
-import { ObjectType } from "../object/object.ts";
+import { ObjectScope, ObjectType } from "../object/object.ts";
 import { Method } from "../method/method.ts";
 
 /** The address of an object type's methods in its release plans. */
@@ -23,7 +25,41 @@ export function describeObject(object: ObjectType): ObjectDescription {
         );
     }
 
+    // refuse a required value that files lack
+    const [name] =
+        Object.entries(object.fields).find(
+            ([, field]) => field.isSensitive && field.required && field.restore === "none",
+        ) ?? [];
+    if (name !== undefined && isInFile(object)) {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `field '${name}' of object '${object.name}' is invalid: a required sensitive field needs restore 'all'`,
+        );
+    }
+
     return ObjectDescription.of(object);
+}
+
+/** Report whether the file of a space has the type's objects. */
+function isInFile(object: ObjectType): boolean {
+    // skip objects without own rows in a backup
+    const { restore } = object.table[TABLE];
+    if (restore === "none" || restore === "owned") {
+        return false;
+    }
+
+    // skip objects that no space stores
+    const isStored = object.storage !== "local" && object.storage !== "ephemeral";
+    const isInSpace = [object.scope]
+        .flat()
+        .some(
+            (scope) =>
+                scope !== Scope.universe.id &&
+                scope.name !== "account" &&
+                !ObjectScope.isBeside(scope, principal.user),
+        );
+
+    return isStored && (object.isAnyScope || isInSpace);
 }
 
 /** Describe that a type a person creates accepts files, none for a type without files. */
