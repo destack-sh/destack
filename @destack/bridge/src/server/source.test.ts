@@ -685,6 +685,13 @@ const handleItems = items.handle({
             method: "POST",
             body: { id, url: receiver, token },
         });
+        if (answer.status === 400) {
+            const { status, body: reason } = answer;
+
+            return reason === "unsupported"
+                ? { kind: "unsupported" }
+                : { kind: "refused", status, reason };
+        }
         const { body } = provider.require("/watch", answer);
 
         return { state: { id }, endsAt: schema.number().parse(JSON.parse(body)) };
@@ -1277,6 +1284,10 @@ async function open() {
         made: number;
         /** The number of watches to refuse. */
         refusals: number;
+        /** The code of each refusal. */
+        refusal: string;
+        /** The number of requests for a watch. */
+        asked: number;
         /** What each watch was asked with, by its identifier. */
         watches: Map<string, unknown>;
         /** A hook for each page, by its first key. */
@@ -1305,6 +1316,8 @@ async function open() {
         reported: undefined,
         made: 0,
         refusals: 0,
+        refusal: "forbidden",
+        asked: 0,
         watches: new Map(),
         onPage: undefined,
         onWrite: undefined,
@@ -1332,10 +1345,12 @@ async function open() {
                     lost.watches.delete(present(pathname.split("/").at(-1), "the watch"));
 
                     return new Response(null, { status: 204 });
-                } else if (lost.refusals > 0) {
+                }
+                lost.asked += 1;
+                if (lost.refusals > 0) {
                     lost.refusals -= 1;
 
-                    return new Response(null, { status: 403 });
+                    return new Response(lost.refusal, { status: 400 });
                 }
                 const { id, ...rest } = schema
                     .looseObject({ id: schema.string() })
@@ -1640,8 +1655,13 @@ async function open() {
     await access.replicateRelationship(LOAN, "borrower", borrower);
 
     // run the controllers
-    const tasks = new TaskGroup();
+    let tasks = new TaskGroup();
     tasks.run((signal) => objects.store.run(signal));
+    const restart = async () => {
+        await tasks.close().catch(() => {});
+        tasks = new TaskGroup();
+        tasks.run((signal) => objects.store.run(signal));
+    };
     const running = new AsyncDisposableStack();
     running.use(objects);
     running.defer(async () => {
@@ -1752,6 +1772,7 @@ async function open() {
 
     return {
         running,
+        restart,
         settle,
         update,
         simulation,
@@ -4411,6 +4432,40 @@ test("wait for the calls of a watched provider", async () => {
     expect([...lost.watches]).toEqual([]);
 });
 
+test("list an address without reports", async () => {
+    // answer once, then list for days and after a restart
+    const { running, connect, settle, simulation, lost, read, restart, update } = await open();
+    await using _ = running;
+    Object.assign(lost, { isReached: true, refusals: 1, refusal: "unsupported" });
+    await connect();
+    const first = { ...(await read()), asked: lost.asked };
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    await restart();
+    const { pages } = lost;
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    const later = { ...(await read()), asked: lost.asked };
+    const isListed = lost.pages > pages;
+
+    // watch again after an update
+    await update(agenda.package);
+    await simulation.jump(simulation.clock.now() + MINUTE);
+    await settle();
+    const same = { entries: [], guests: [], ...UP_TO_DATE, asked: 1 };
+    const logged = simulation.telemetry.logs.filter(({ eventName }) =>
+        ["destack.source.unwatched", "destack.source.failed"].includes(eventName ?? ""),
+    );
+    expect({ first, later, isListed, logged, asked: lost.asked, made: lost.made }).toEqual({
+        first: same,
+        later: same,
+        isListed: true,
+        logged: [],
+        asked: 2,
+        made: 1,
+    });
+});
+
 test("list a source without a watch", async () => {
     // refuse the first watch, and accept the one a day later
     const { running, connect, settle, simulation, lost, read } = await open();
@@ -4419,11 +4474,19 @@ test("list a source without a watch", async () => {
     lost.refusals = 1;
     await connect();
     const refused = await read();
+    const logged = simulation.telemetry.logs
+        .filter(({ eventName }) => eventName === "destack.source.unwatched")
+        .map(({ attributes }) => [
+            attributes["destack.source.reason"],
+            attributes["http.response.status_code"],
+        ]);
     await simulation.jump(simulation.clock.now() + 24 * HOUR);
     await settle();
-    expect({ synced: refused.synced, wait: refused.wait, watches: lost.watches.size }).toEqual({
-        synced: ["true", "Synced"],
-        wait: 60,
+    expect({ ...refused, logged, watches: lost.watches.size }).toEqual({
+        entries: [],
+        guests: [],
+        ...UP_TO_DATE,
+        logged: [["forbidden", 400]],
         watches: 1,
     });
 });

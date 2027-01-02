@@ -338,7 +338,14 @@ export class SourceReconciliation {
         const { watch } = row;
         const loanId = this.#loanId;
         const isOwn = watch !== null && watch.loanId === loanId;
-        const left = isOwn ? watch.endsAt - now : 0;
+
+        // leave an address without reports
+        if (isOwn && watch.endsAt === null) {
+            return watch;
+        }
+
+        // keep a watch or a refusal until its end
+        const left = isOwn ? (watch.endsAt ?? 0) - now : 0;
         if (watch !== null && left > (watch.state === null ? 0 : RENEWAL_MILLISECONDS)) {
             return watch;
         }
@@ -362,7 +369,23 @@ export class SourceReconciliation {
 
         // watch the address in place of the account
         const id = Uuid.v4(this.store.environment.random);
-        const made = await provider.watch({ ...address, id });
+        const answer = await provider.watch({ ...address, id });
+        const made = answer === undefined || "kind" in answer ? undefined : answer;
+
+        // log a refusal
+        if (answer !== undefined && "kind" in answer && answer.kind === "refused") {
+            this.store.instruments.log.warn("destack.source.unwatched", {
+                "destack.source.id": row.id,
+                "destack.source.reason": answer.reason,
+                "http.response.status_code": answer.status,
+            });
+        }
+        // leave an address without reports until an update
+        else if (answer !== undefined && "kind" in answer) {
+            return { state: null, endsAt: null, loanId };
+        }
+
+        // replace the earlier watch
         const earlier = isOwn ? watch.state : null;
         if (made !== undefined && earlier !== null && !isClient) {
             await provider.unwatch(earlier);

@@ -39,8 +39,10 @@ import {
     Download,
     ProviderRequest,
     type RecordWrite,
+    Unsupported,
     Watch,
     type WatchInput,
+    WatchRefusal,
     type Step,
     type Write,
 } from "../declare/collection.ts";
@@ -271,7 +273,9 @@ export class Provider {
     }
 
     /** Watch the address, absent where the provider refuses it now. */
-    async watch(input: Omit<WatchInput, "address">): Promise<Watch | undefined> {
+    async watch(
+        input: Omit<WatchInput, "address">,
+    ): Promise<Watch | Unsupported | WatchRefusal | undefined> {
         // ask the provider
         const answer = await this.#run("watch", input).catch((error: unknown) => {
             if (BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
@@ -284,9 +288,9 @@ export class Provider {
         }
 
         // take a busy provider as one that refuses
-        const watch = schema.union([Watch, Busy]).parse(answer);
+        const watch = schema.union([Watch, Unsupported, WatchRefusal, Busy]).parse(answer);
 
-        return "kind" in watch ? undefined : watch;
+        return "kind" in watch && watch.kind === "busy" ? undefined : watch;
     }
 
     /** End a watch. */

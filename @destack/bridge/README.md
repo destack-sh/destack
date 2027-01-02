@@ -335,6 +335,13 @@ A lost report is found by the next listing, and a provider without watches is li
 | renews the watch       | in the last day                                             | each day                                         |
 | requests a watch again | a day after a refusal                                       | a day after a refusal, an hour without an answer |
 
+These answers of `watch` are for a provider that opens none.
+
+| Answer                                | When the server requests a watch again        |
+| ------------------------------------- | --------------------------------------------- |
+| `{ kind: "unsupported" }`             | after an update of the app or the bridge      |
+| `{ kind: "refused", status, reason }` | after a day too, and the log has the `reason` |
+
 ### Sources
 
 #### defineSource

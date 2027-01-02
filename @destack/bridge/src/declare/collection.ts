@@ -231,6 +231,22 @@ export const Watch = schema.object({
 /** The answer of `watch`. */
 export type Watch = schema.Infer<typeof Watch>;
 
+/** The answer of `watch` for an address without reports. */
+export const Unsupported = schema.object({ kind: schema.literal("unsupported") });
+/** The answer of `watch` for an address without reports. */
+export type Unsupported = schema.Infer<typeof Unsupported>;
+
+/** The answer of `watch` from a provider that refuses now. */
+export const WatchRefusal = schema.object({
+    kind: schema.literal("refused"),
+    /** The HTTP status. */
+    status: schema.number().int(),
+    /** The provider's code for the log, such as "forbidden". */
+    reason: schema.string(),
+});
+/** The answer of `watch` from a provider that refuses now. */
+export type WatchRefusal = schema.Infer<typeof WatchRefusal>;
+
 /** Why a change is not at the provider. */
 export const RefusalReason = schema.enum([
     /** The person may only read there. */
@@ -477,7 +493,10 @@ export interface CollectionHandler<Cursor = unknown> {
     /** Restore a deleted record and its children. */
     readonly restore?: (input: RestoreInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Request a report of each change, until a time. */
-    readonly watch?: (input: WatchInput, context: CollectionContext) => Promise<Watch | Busy>;
+    readonly watch?: (
+        input: WatchInput,
+        context: CollectionContext,
+    ) => Promise<Watch | Unsupported | WatchRefusal | Busy>;
     /** End a watch, but none that another space may share. */
     readonly unwatch?: (input: UnwatchInput, context: CollectionContext) => Promise<void>;
 }
@@ -619,7 +638,9 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                 const { watch = this.#refuse } = handler;
                 const answer = await BusyError.catch(async () => await watch(input, context));
 
-                return JsonValue.of(schema.union([Watch, Busy]).parse(answer));
+                return JsonValue.of(
+                    schema.union([Watch, Unsupported, WatchRefusal, Busy]).parse(answer),
+                );
             } else {
                 const { unwatch = this.#refuse } = handler;
                 await unwatch(input, context);
