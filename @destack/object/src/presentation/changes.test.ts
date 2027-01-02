@@ -30,17 +30,15 @@ function write(
     deletions: readonly Deletion[] = [],
     options: Parameters<typeof AccessChanges.write>[2] = {},
 ): string {
-    // write the narrow space before AM as a space
-    return AccessChanges.write(
-        { access: [...access], deletions: [...deletions] },
-        SOURCE,
-        options,
-    ).replaceAll("\u202f", " ");
+    return AccessChanges.write({ access: [...access], deletions: [...deletions] }, SOURCE, options);
 }
 
 test("write access and deletions as a sentence", () => {
     // combine access, deletions and ends
     const contacts = reading("contacts");
+
+    // write the end as the platform does
+    const end = SOURCE.date(0, { dateStyle: "medium", timeStyle: "short" });
 
     expect([
         write([]),
@@ -60,7 +58,7 @@ test("write access and deletions as a sentence", () => {
         "Wants to view contacts, view events, view files, and 1 more",
         "Deletes mailboxes, place of events, some values of size in notes, and some files",
         "Deletes mailboxes and wants to view contacts",
-        "Wants to view contacts and view events until Jan 1, 1970 at 12:00 AM",
-        "Wants to view contacts and view events until Jan 1, 1970 at 12:00 AM",
+        `Wants to view contacts and view events until ${end}`,
+        `Wants to view contacts and view events until ${end}`,
     ]);
 });
