@@ -18,11 +18,9 @@ export function emailProvider(transport: MailTransport): MessageProvider {
                 throw new TypeError(`message '${message.id}' is not an email`);
             }
 
-            // put a card on the letterhead of its space, and send the email
+            // put a card on its letterhead, and send the email
             try {
-                const { subject, text } = content;
-                const composition: Composition =
-                    "sender" in to ? wrap(to, content) : { to: to.address, subject, text };
+                const composition = "sender" in to ? wrap(to, content) : compose(to, content);
                 await transport.send({
                     ...composition,
                     key: message.id,
@@ -45,6 +43,27 @@ export function emailProvider(transport: MailTransport): MessageProvider {
             return { kind: "sent" };
         },
     };
+}
+
+/** Put a card to a person on the letterhead of Destack, and leave a text as written. */
+function compose(
+    { address, links }: Extract<Delivery, { readonly links: unknown }>,
+    content: EmailContent,
+): Composition {
+    // send a text alone
+    const { subject, text } = content;
+    if (!("html" in content)) {
+        return { to: address, subject, text };
+    }
+
+    // link the person's notification settings
+    const letterhead = new Letterhead({
+        title: "Destack",
+        icon: new URL(links.icon),
+        footer: { kind: "settings", url: new URL(links.settings) },
+    });
+
+    return { ...letterhead.wrap(content), to: address };
 }
 
 /** Put a card on the letterhead of its space. */

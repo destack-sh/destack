@@ -28,13 +28,13 @@ const EmailText = MailContent.pick({ subject: true, text: true })
     })
     .strict();
 
-/** An email's subject and bodies, which its space's header and footer go around. */
+/** An email's subject and bodies, which the header and the footer of a letterhead go around. */
 const EmailCard = MailContent.extend({
     /** The email channel. */
     channel: schema.literal("email"),
 });
 
-/** What an email says: a text to a person, or a card to somebody outside the space. */
+/** What an email says: a card, or a text to a person. */
 export const EmailContent = schema.union([EmailCard, EmailText]);
 /** What an email says. */
 export type EmailContent = schema.Infer<typeof EmailContent>;
