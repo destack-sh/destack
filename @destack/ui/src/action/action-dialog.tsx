@@ -1208,39 +1208,57 @@ function ActionForm(properties: {
     // find the first parent of a new object, which its creation makes too
     const parent = createMemo(async () => await actions.firstParent(question, locale()));
     const parentInput = inputs.find((input) => ActionRegistry.isParent(action, input));
+    let isStarted = false;
     const form = useForm<ActionValues>({
         values: () => start,
         schema: valuesOf(action, inputs, locale),
-        submit: (values) => {
+        submit: async (given) => {
+            // start the empty inputs as the form would, once their objects are known
+            const initial = isStarted ? {} : await question.initial;
+            const found = Object.entries(initial).filter(([name]) => given[name] === undefined);
+            const values = { ...given, ...Object.fromEntries(found) };
+
+            // create nothing for a question the person closed meanwhile
+            if (untrack(properties.prompt.isAnswered)) {
+                return;
+            }
             // answer with the values unless they miss the parent
-            if (parentInput === undefined || values[parentInput.name] !== undefined) {
+            else if (parentInput === undefined || values[parentInput.name] !== undefined) {
                 finish(values);
 
-                return undefined;
+                return;
             }
 
-            // wait until the first parent is known
-            return resolve(parent).then(async (first) => {
-                // create nothing for a question the person closed meanwhile
-                if (untrack(properties.prompt.isAnswered)) {
-                    return;
-                }
-                // ask for one of the possible parents
-                else if (first === undefined) {
-                    const message = locale().render(t`Choose an option`);
-                    form.refuse({ [parentInput.name]: message });
-                    throw refuseInput(values, [{ message, path: [parentInput.name] }]);
-                }
+            // wait until the first parent is known, and ask for one of the possible ones
+            const first = await resolve(parent);
+            if (untrack(properties.prompt.isAnswered)) {
+                return;
+            } else if (first === undefined) {
+                const message = locale().render(t`Choose an option`);
+                form.refuse({ [parentInput.name]: message });
+                throw refuseInput(values, [{ message, path: [parentInput.name] }]);
+            }
 
-                // create the first parent, then answer with it
-                const made = await actions.create(first.creation, question.element, first.values);
-                const { reference } = present(made, "the first parent");
-                finish({ ...values, [parentInput.name]: reference });
-            });
+            // create the first parent, then answer with it
+            const made = await actions.create(first.creation, question.element, first.values);
+            const { reference } = present(made, "the first parent");
+            finish({ ...values, [parentInput.name]: reference });
         },
         draft: createDraft(),
     });
     const values = (): JsonObject => form.values();
+
+    // start each empty input at the object found for it
+    question.initial
+        .then((initial) => {
+            isStarted = true;
+            for (const [name, value] of Object.entries(initial)) {
+                if (untrack(values)[name] === undefined) {
+                    form.field(name).set(value);
+                }
+            }
+        })
+        .catch(reportError);
     const give = (name: string, value: JsonValue | undefined) => form.field(name).set(value);
 
     // write the command that runs the action with the values

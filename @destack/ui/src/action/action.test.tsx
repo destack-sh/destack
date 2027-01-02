@@ -15,7 +15,7 @@ import { DeviceReplica } from "@destack/object/device";
 import { Scope } from "@destack/sync";
 import { JsonValue, schema, TimeZone } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { present } from "@destack/schema";
+import { type JsonObject, present } from "@destack/schema";
 import { Button } from "../button/index.ts";
 import {
     ActionHost,
@@ -564,6 +564,40 @@ test("return to a form with its values after a question inside it", async () => 
         again: ["New note"],
         ran: [{ title: "Plan" }],
     });
+});
+
+test("create before the first value of an input is known", async () => {
+    // ask for a note whose day is looked up
+    stubPopovers();
+    const create = note.action("create");
+    const actions = new ActionRegistry();
+    attachUnreachable(actions);
+    render(() => <ActionDialog />, { actions });
+    flush();
+    const looking = Promise.withResolvers<JsonObject>();
+    const answered = actions.answer({
+        action: create,
+        values: {},
+        initial: looking.promise,
+        title: null,
+        asked: create.inputs,
+        element: null,
+        anchor: null,
+        isAgain: false,
+    });
+    flush();
+
+    // create with a title alone, then find the day
+    const form = present(document.querySelector("form"), "the form");
+    const heading = present(form.querySelector<HTMLInputElement>("input[type=text]"), "the title");
+    heading.value = "Plan";
+    heading.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    form.querySelector<HTMLButtonElement>("button[type=submit]")?.click();
+    looking.resolve({ dueOn: "2027-01-08" });
+    const answer = await answered;
+
+    expect(answer?.values).toEqual({ title: "Plan", dueOn: "2027-01-08" });
 });
 
 test("create with a text field and the person's time zone", async () => {
