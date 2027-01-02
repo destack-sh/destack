@@ -39,7 +39,7 @@ const objectAppearance = schema.object({
     /** The object's color, stored or by the first condition it meets, none without one. */
     color: SwatchName.exactOptional(),
     /** The outline of the object's avatar, round when absent. */
-    shape: AvatarShape.exactOptional(),
+    shape: schema.lazy(() => AvatarShape).exactOptional(),
     /** The object's subtitle as plain text, else its first extension's, none without one. */
     description: schema.string().exactOptional(),
     /** The values its card shows beside the title by field name, such as a task's status. */
