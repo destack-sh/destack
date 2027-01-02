@@ -233,6 +233,7 @@ export const ObjectError = defineErrorFamily({
         SCOPE_MOVED: { data: ScopeMove },
 
         // unsupported
+        DECLARATION_UNSUPPORTED: {},
         STORE_FORMAT_UNSUPPORTED: {},
 
         // unavailable
