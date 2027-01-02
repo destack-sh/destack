@@ -818,8 +818,8 @@ test("tell of no events once they are whole", () => {
             ["No events this week", 0],
         ],
         offline: [
-            ["Wednesday 18 NovemberThis shows once you are back online.", 0],
-            ["OfflineThis shows once you are back online.", 0],
+            ["Wednesday 18 NovemberOffline", 0],
+            ["Offline", 0],
         ],
     });
 });

@@ -146,9 +146,6 @@ function EmptyOffline(properties: Pick<ElementProperties, "xstyle">): JSX.Elemen
                     <Emblem icon="satellite-dish" look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(t.context("title")`Offline`)}</EmptyTitle>
-                <EmptyDescription>
-                    {locale().render(t`This shows once you are back online.`)}
-                </EmptyDescription>
             </EmptyHeader>
         </div>
     );

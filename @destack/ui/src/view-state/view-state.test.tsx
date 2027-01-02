@@ -82,10 +82,7 @@ test("show a waiting page offline", () => {
     globalThis.dispatchEvent(new Event("online"));
     flush();
 
-    expect([offline, container.textContent]).toEqual([
-        "OfflineThis shows once you are back online.",
-        "Starting\u00a0",
-    ]);
+    expect([offline, container.textContent]).toEqual(["Offline", "Starting\u00a0"]);
 });
 
 test("describe a recovering failure", () => {

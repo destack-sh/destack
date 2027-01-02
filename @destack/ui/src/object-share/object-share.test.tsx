@@ -108,7 +108,7 @@ test("copy the address once the home is offline", async () => {
     await vi.waitFor(() => expect(read()).toEqual({ lines: [], isDisabled: true }));
 
     // say so once the home is offline, and copy the address
-    const line = "This shows once you are back online.";
+    const line = "Offline";
     const outage = SyncError.of(
         "CONNECTION_UNAVAILABLE",
         "connection 'space' is unavailable: the network is down",

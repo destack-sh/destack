@@ -309,7 +309,7 @@ test("say that a version is offline", async () => {
     );
     connection.set(ObjectConnectionState.offline(outage));
     press("Review");
-    const offline = "OfflineThis shows once you are back online.";
+    const offline = "Offline";
     await vi.waitFor(() =>
         expect(read()).toEqual({ shown: offline, isBusy: null, selected: "Review" }),
     );

@@ -2092,7 +2092,11 @@
         "1ossujacxklma": {
             "source": "Offline",
             "context": "title",
-            "locations": ["src/empty/empty.tsx", "src/list-box/list-box.tsx"],
+            "locations": [
+                "src/empty/empty.tsx",
+                "src/list-box/list-box.tsx",
+                "src/section/section.tsx"
+            ],
             "translation": "Offline"
         },
         "1ov4d7n9vp40t": {
@@ -9791,11 +9795,6 @@
             "context": "label",
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Overgenomen toegang"
-        },
-        "eyydnmdwm0bp": {
-            "source": "This shows once you are back online.",
-            "locations": ["src/empty/empty.tsx", "src/section/section.tsx"],
-            "translation": "Dit verschijnt zodra je weer online bent."
         },
         "f0i9m8a5uy91": {
             "source": "Flip horizontally",
