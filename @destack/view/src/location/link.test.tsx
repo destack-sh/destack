@@ -5,6 +5,8 @@ import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { Outlet } from "./outlet.tsx";
 import { useLink } from "./link.tsx";
+import { useLocation } from "./location.ts";
+import { flush } from "../solid/reactive.ts";
 import { ViewContent } from "../page/mount.ts";
 
 test("move the page on a plain click alone", async () => {
@@ -88,10 +90,13 @@ test("step back to the entry behind through a link above the page", async () => 
         component: async () => ({
             default: () => {
                 const link = useLink(notes);
+                const [, navigate] = useLocation(notes);
+                const previous = () => navigate.previous();
 
                 return (
                     <>
                         <a {...link.up({ route: start, parameters: {} })}>Start</a>
+                        <output>{`${previous()?.path} ${previous()?.query.layout}`}</output>
                         <Outlet view={notes} />
                     </>
                 );
@@ -107,6 +112,11 @@ test("step back to the entry behind through a link above the page", async () => 
     const environment = testBrowser();
     const { navigation } = environment;
     const { container } = render(() => <ViewContent view={notes} />, { environment });
+    const shown = () => {
+        flush();
+
+        return container.querySelector("output")?.textContent;
+    };
     const click = () => {
         const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
         container.querySelector("a")?.dispatchEvent(event);
@@ -117,11 +127,17 @@ test("step back to the entry behind through a link above the page", async () => 
 
     // go up with the start behind, as the person left it, then with the archive behind
     navigation.navigate("/?layout=board", { history: "replace" });
+    const first = shown();
     navigation.navigate("/archive");
+    await expect.poll(shown).toBe("/ board");
     const behind = click();
     navigation.navigate("/archive");
     navigation.navigate("/trash");
     const added = click();
 
-    expect({ behind, added }).toEqual({ behind: "/?layout=board 0", added: "/ 3" });
+    expect({ first, behind, added }).toEqual({
+        first: "undefined undefined",
+        behind: "/?layout=board 0",
+        added: "/ 3",
+    });
 });
