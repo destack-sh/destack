@@ -61,6 +61,7 @@ test("read the state of a version mismatch", () => {
         refused("CONFLICT", "BUILD_CONFLICT"),
         refused("CONFLICT", "FRAME_FORMAT_CONFLICT"),
         refused("CONFLICT", "SESSION_CONFLICT"),
+        refused("NOT_IMPLEMENTED", "DECLARATION_UNSUPPORTED"),
         refused("BAD_REQUEST", "FRAME_FORMAT_UNSUPPORTED"),
         refused("PRECONDITION_FAILED", "MIGRATION_BLOCKED"),
         refused("PRECONDITION_FAILED", "PLAN_BLOCKED"),
@@ -73,6 +74,7 @@ test("read the state of a version mismatch", () => {
         "outdated",
         "outdated",
         "unsupported",
+        "unsupported",
         "incompatible",
         "incompatible",
         "old-computer",
@@ -80,9 +82,10 @@ test("read the state of a version mismatch", () => {
 });
 
 test("read the failures of an outdated page", () => {
-    // lose the worker's engine, and refuse a plan, on a current page and an older one
+    // lose the worker's engine, and refuse a type and a plan, on a current page and an older one
     const failures = [
         refused("SERVICE_UNAVAILABLE", "DATABASE_UNAVAILABLE"),
+        refused("NOT_IMPLEMENTED", "DECLARATION_UNSUPPORTED"),
         refused("PRECONDITION_FAILED", "PLAN_BLOCKED"),
     ];
     const states = failures.map((failure) =>
@@ -92,6 +95,7 @@ test("read the failures of an outdated page", () => {
     );
     expect(states).toEqual([
         ["unavailable", "outdated"],
+        ["unsupported", "outdated"],
         ["incompatible", "outdated"],
     ]);
 });

@@ -114,9 +114,10 @@ const STATES = {
     >
 >;
 
-/** The reasons an outdated page fails for: its worker's engine, its store's format or its plan. */
+/** The reasons an outdated page fails for: its worker, a type, its store's format or its plan. */
 const OUTDATED_REASONS: ReadonlySet<string> = new Set([
     "DATABASE_UNAVAILABLE",
+    "DECLARATION_UNSUPPORTED",
     "PLAN_BLOCKED",
     "STORE_FORMAT_UNSUPPORTED",
 ]);
@@ -267,8 +268,9 @@ export const ViewState = {
         ) {
             return "outdated";
         }
-        // the app's build or frame format is too old
+        // the app's build, object types or frame format are too old
         else if (
+            failure.reason === "DECLARATION_UNSUPPORTED" ||
             failure.reason === "FRAME_FORMAT_UNSUPPORTED" ||
             failure.reason === "BUNDLE_UNSUPPORTED"
         ) {
