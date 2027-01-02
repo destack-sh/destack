@@ -120,7 +120,7 @@ test("find the filled version of catalog icons", () => {
 });
 
 test("mirror icons named by meaning", () => {
-    // a meaning, its fill, another name, a name of a side, a check, and a package's own
+    // a meaning, its fill, another name, a name of a side, a list of checks, a check, and a package's own
     const names: readonly IconName[] = [
         "reply",
         "fill/send",
@@ -128,6 +128,7 @@ test("mirror icons named by meaning", () => {
         "align-left",
         "chevron-left",
         "list-checks",
+        "check",
         { package: TASKS, name: "reply" },
     ];
 
@@ -137,6 +138,7 @@ test("mirror icons named by meaning", () => {
         true,
         false,
         false,
+        true,
         false,
         false,
     ]);

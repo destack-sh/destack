@@ -204,6 +204,35 @@ test("fill a body, mask its cuts out and keep its other shapes", () => {
     );
 });
 
+test("turn an upright shape back around its axis", () => {
+    // move the axis with the shape's group, and write it where the drawing turns
+    const figure = Figure.read(
+        '<g transform="translate(6 0) scale(.5)"><path d="M4 12h6" data-upright="7"/></g>',
+    );
+    expect(figure.toString()).toBe('<path d="M8 6L11 6" data-upright="9.5"/>');
+    expect(IconDrawing.draw(figure.toString())).toEqual({
+        body: '<path vector-effect="non-scaling-stroke" d="M8 6L11 6" style="scale:var(--icon-upright,1);transform-origin:9.5px 0"/>',
+    });
+});
+
+test("hide an upright cut behind a turned group", () => {
+    // turn the group under the mask around the digit, and the page inside back
+    const page = Figure.read(
+        '<path d="M5 3H19V21H5Z" data-fill="body"/><path d="M12 9V15" data-fill="cut" data-upright="11.5"/>',
+    );
+    expect(page.filled("cut-page")).toEqual(
+        '<mask id="cut-page" maskUnits="userSpaceOnUse" x="-24" y="0" width="72" height="24"><path d="M-24 0h72v24H-24Z" fill="#fff" stroke="none"/><path d="M12 9L12 15" stroke="#000"/></mask><g data-upright="11.5" mask="url(#cut-page)"><g data-upright="11.5"><path d="M5 3L19 3L19 21L5 21L5 3Z" fill="currentColor"/></g></g>',
+    );
+});
+
+test("mark upright shapes only in sources that mirror", async () => {
+    // list the sources with an axis that never turns
+    const idle = (await sources())
+        .filter(([, source]) => source.includes("data-upright") && !IconDrawing.isMirrored(source))
+        .map(([name]) => name);
+    expect(idle).toEqual([]);
+});
+
 test("read a source and refuse a stroke width or root of its own", () => {
     // read a plain source, its shapes keeping their stroke in screen pixels
     const root =

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" data-mirrored="">
     <path d="M9.5 4.5H21V21.5H9.5L3 19V2Z" data-fill="body"/>
     <path d="M9.5 4.5V21.5" data-fill="cut"/>
     <path d="M12 7H18.5V12H12Z" fill="currentColor" stroke="none" data-fill="cut"/>

@@ -243,6 +243,14 @@ Arrows and other icons without a body do not have a filled version.
 | `data-fill="apart"` | fill this shape, with a gap    |
 | `data-fill="cut"`   | cut this shape out of the fill |
 
+Mark a drawing that points along the text, and `Icon` mirrors the drawing where text runs right to left.
+An icon built on a marked one mirrors too, and its corner mark stays upright.
+
+| Attribute            | On               | Meaning                                                      |
+| -------------------- | ---------------- | ------------------------------------------------------------ |
+| `data-mirrored=""`   | the root element | mirror this icon, such as a reply arrow or a list            |
+| `data-upright="5.5"` | a shape          | turn this shape back around this x, such as a digit or check |
+
 ### Drawing brand icons
 
 Draw a brand icon from the brand's logo, and keep the logo itself unchanged.

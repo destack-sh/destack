@@ -5,6 +5,9 @@ import type { IconName, IconReference } from "../name/name.ts";
 const SOURCE_ROOT =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">';
 
+/** The mark on the root element of a source that mirrors where text runs right to left. */
+const MIRROR_MARK = ' data-mirrored=""';
+
 /** The closing tag every icon source file ends with. */
 const SOURCE_END = "</svg>\n";
 
@@ -32,10 +35,15 @@ export const IconDrawing = Object.assign(DRAWING, {
         return IconDrawing.draw(IconDrawing.strip(source));
     },
 
+    /** Report whether an icon source mirrors where text runs right to left. */
+    isMirrored(source: string): boolean {
+        return source.startsWith(SOURCE_ROOT.replace(/>$/u, `${MIRROR_MARK}>`));
+    },
+
     /** Strip an icon source to its body on one line, refusing another root or a stroke width. */
     strip(source: string): string {
         // strip the root element
-        const body = unwrap(source, SOURCE_ROOT);
+        const body = unwrap(source.replace(MIRROR_MARK, ""), SOURCE_ROOT);
 
         // refuse a stroke width of its own
         if (body.includes("stroke-width")) {
@@ -45,11 +53,19 @@ export const IconDrawing = Object.assign(DRAWING, {
         return body;
     },
 
-    /** Draw a body, each shape keeping its stroke in screen pixels, its fill roles dropped. */
+    /**
+     * Draw a body, each shape keeping its stroke in screen pixels, its fill roles dropped.
+     *
+     * An upright shape turns back around its axis where `Icon` sets `--icon-upright`.
+     */
     draw(body: string): IconDrawing {
         const drawn = body
             .replaceAll(SHAPE, '$& vector-effect="non-scaling-stroke"')
-            .replaceAll(/ data-fill="[^"]*"/gu, "");
+            .replaceAll(/ data-fill="[^"]*"/gu, "")
+            .replaceAll(
+                / data-upright="([^"]*)"/gu,
+                ' style="scale:var(--icon-upright,1);transform-origin:$1px 0"',
+            );
 
         return { body: drawn };
     },

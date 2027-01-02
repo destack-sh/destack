@@ -22,6 +22,25 @@ const DOT: { readonly center: Point; readonly radius: number; readonly clear: nu
     clear: 4.75,
 };
 
+/** The derived icons that mirror although the icons they build on stay or turn. */
+const MIRRORED: ReadonlySet<string> = new Set([
+    "align-end-vertical",
+    "align-start-vertical",
+    "keycap-backspace",
+    "keycap-enter",
+    "keycap-tab",
+    "list-x-corner",
+    "redo-2",
+    "send-horizontal",
+    "slide-first",
+    "slide-last",
+    "slide-next",
+    "slide-previous",
+]);
+
+/** The upright axis of a shape or a group. */
+const AXIS = / data-upright="[^"]*"/gu;
+
 /** The direction of an `-off` icon's slash. */
 type Slash = "falling" | "rising";
 
@@ -1690,20 +1709,50 @@ export type Recipe =
 export class Rule {
     /** The recipe. */
     readonly recipe: Recipe;
+    /** Whether the icon mirrors by itself, whatever it builds on. */
+    readonly #isMirrored: boolean;
 
     /** Create a rule from its recipe. */
-    constructor(recipe: Recipe) {
+    constructor(recipe: Recipe, isMirrored = false) {
         this.recipe = recipe;
+        this.#isMirrored = isMirrored;
+    }
+
+    /** Report whether the icon mirrors: by itself, or as its base or its mark does. */
+    isMirrored(isMirrored: (name: string) => boolean): boolean {
+        // mirror with the icons it builds on, unless a transform turns them
+        const { recipe } = this;
+        const isBuilt =
+            recipe.kind !== "turn" &&
+            (isMirrored(recipe.base) || this.#isDirected(recipe, isMirrored));
+
+        return this.#isMirrored || isBuilt;
+    }
+
+    /** Report whether the mark mirrors itself, such as a reply arrow. */
+    #isDirected(recipe: Recipe, isMirrored: (name: string) => boolean): boolean {
+        return "mark" in recipe && MARKS[recipe.mark] === undefined && isMirrored(recipe.mark);
+    }
+
+    /** Report whether the mark turns back to stay upright while the icon around it mirrors. */
+    #isUpright(isMirrored: (name: string) => boolean): boolean {
+        const { recipe } = this;
+
+        return (
+            !this.#isMirrored && isMirrored(recipe.base) && !this.#isDirected(recipe, isMirrored)
+        );
     }
 
     /** Draw the icon's source body from the bodies of the icons it builds on. */
-    draw(body: (name: string) => string): string {
+    draw(body: (name: string) => string, isMirrored: (name: string) => boolean): string {
+        // read the base
         const { recipe } = this;
         const base = body(recipe.base);
+        const isUpright = this.#isUpright(isMirrored);
 
-        // place the base under a transform
+        // place the base under a transform, its upright axes no longer apply
         if (recipe.kind === "turn") {
-            return `<g transform="${recipe.transform}">${base}</g>`;
+            return `<g transform="${recipe.transform}">${base.replaceAll(AXIS, "")}</g>`;
         }
         // cross the base out
         else if (recipe.kind === "off") {
@@ -1726,7 +1775,8 @@ export class Rule {
             );
 
             return (
-                carved.toString() + placed(markOf(recipe.mark, body), CORNER.center, CORNER_SCALE)
+                carved.toString() +
+                placed(markOf(recipe.mark, body), isUpright, CORNER.center, CORNER_SCALE)
             );
         }
         // set the mark inside its container or frame, clearing room for it when it asks
@@ -1737,7 +1787,7 @@ export class Rule {
                     ? base
                     : Figure.read(base).carve(Region.around(center, clear), ISLAND).toString();
 
-            return cleared + placed(markOf(recipe.mark, body), center, scale);
+            return cleared + placed(markOf(recipe.mark, body), isUpright, center, scale);
         }
     }
 
@@ -1745,31 +1795,34 @@ export class Rule {
     fill(
         filled: (name: string) => string | undefined,
         body: (name: string) => string,
+        isMirrored: (name: string) => boolean,
         mask: string,
     ): string | undefined {
+        // read the filled base
         const { recipe } = this;
         const base = filled(recipe.base);
+        const isUpright = this.#isUpright(isMirrored);
 
         // draw none without a filled base
         if (base === undefined) {
             return undefined;
         }
-        // place the base under a transform
+        // place the base under a transform, its upright axes no longer apply
         else if (recipe.kind === "turn") {
-            return `<g transform="${recipe.transform}">${base}</g>`;
+            return `<g transform="${recipe.transform}">${base.replaceAll(AXIS, "")}</g>`;
         }
         // clear the slash's band out of the base and draw the slash
         else if (recipe.kind === "off") {
             const { from, to } = SLASHES[recipe.slash];
             const band = `<path d="${bandOf(from, to, SLASH_CLEAR)}" fill="#000" stroke="none"/>`;
 
-            return `${behind(base, mask, band)}<path d="${line(from, to)}"/>`;
+            return `${Figure.hide(base, mask, band)}<path d="${line(from, to)}"/>`;
         }
         // clear the corner out of the base and set a solid dot there
         else if (recipe.kind === "dot") {
             const disc = `<path d="${circle(...DOT.center, DOT.clear)}" fill="#000" stroke="none"/>`;
 
-            return `${behind(base, mask, disc)}<path d="${circle(...DOT.center, DOT.radius)}" fill="currentColor" stroke="none"/>`;
+            return `${Figure.hide(base, mask, disc)}<path d="${circle(...DOT.center, DOT.radius)}" fill="currentColor" stroke="none"/>`;
         }
         // clear the corner out of the base and set the mark there
         else if (recipe.kind === "corner") {
@@ -1779,14 +1832,14 @@ export class Rule {
                 .filled(`cut-${recipe.base}`);
 
             return (
-                behind(cleared ?? base, mask, disc) +
-                placed(markOf(recipe.mark, body), CORNER.center, CORNER_SCALE)
+                Figure.hide(cleared ?? base, mask, disc) +
+                placed(markOf(recipe.mark, body), isUpright, CORNER.center, CORNER_SCALE)
             );
         }
         // cut the mark out of the filled container or frame
         else {
             const { center, scale, clear } = inner(recipe);
-            const mark = black(placed(markOf(recipe.mark, body), center, scale));
+            const mark = black(placed(markOf(recipe.mark, body), isUpright, center, scale));
 
             // fill the room the outline clears
             const room =
@@ -1794,7 +1847,7 @@ export class Rule {
                     ? ""
                     : `<path d="${circle(...center, clear)}" fill="currentColor" stroke="none"/>`;
 
-            return `${Figure.mask(mask, mark)}<g mask="url(#${mask})">${base}${room}</g>`;
+            return Figure.hide(base + room, mask, mark, isUpright ? center[0] : undefined);
         }
     }
 }
@@ -1819,7 +1872,10 @@ export const RULES: ReadonlyMap<string, Rule> = new Map(
         ...FRAMED_MARKS.map(
             ([name, [base, mark]]) => [name, { kind: "frame", base, mark }] as const,
         ),
-    ].map(([name, recipe]: readonly [string, Recipe]) => [name, new Rule(recipe)] as const),
+    ].map(
+        ([name, recipe]: readonly [string, Recipe]) =>
+            [name, new Rule(recipe, MIRRORED.has(name))] as const,
+    ),
 );
 
 /** Read where a mark sits inside a container or frame, and the radius it clears. */
@@ -1843,15 +1899,10 @@ function inner(recipe: Extract<Recipe, { readonly kind: "inside" | "frame" }>): 
     }
 }
 
-/** Draw a filled base under a mask hiding what the cover's shapes cover. */
-function behind(base: string, mask: string, cover: string): string {
-    return `${Figure.mask(mask, cover)}<g mask="url(#${mask})">${base}</g>`;
-}
-
-/** Recolor a drawn mark in black for a mask, dropping its fill roles. */
+/** Recolor a drawn mark in black for a mask, dropping its fill roles and axes. */
 function black(drawn: string): string {
     const plain = drawn
-        .replaceAll(/ data-fill="[^"]*"/gu, "")
+        .replaceAll(/ data-(?:fill|upright)="[^"]*"/gu, "")
         .replaceAll('fill="currentColor"', 'fill="#000"');
 
     return `<g stroke="#000">${plain}</g>`;
@@ -1882,11 +1933,19 @@ function markOf(name: string, body: (name: string) => string): string {
     return MARKS[name] ?? body(name);
 }
 
-/** Draw a mark scaled about its center and moved to a point, its solid points kept at full size. */
-function placed(drawn: string, center: Point, scale: number): string {
+/**
+ * Draw a mark scaled about its center and moved to a point, its solid points kept at full size.
+ *
+ * An upright mark turns back around its center in a mirrored icon.
+ */
+function placed(drawn: string, isUpright: boolean, center: Point, scale: number): string {
     // split the mark's points from its other shapes
     const figure = Figure.read(drawn);
-    const rest = new Figure(figure.shapes.filter((shape) => !isPoint(shape)));
+    const rest = new Figure(
+        figure.shapes
+            .filter((shape) => !isPoint(shape))
+            .map((shape) => (isUpright ? { ...shape, upright: 12 } : shape)),
+    );
     const points = figure.shapes
         .filter((shape) => isPoint(shape))
         .flatMap((shape) => shape.path.subpaths.map((subpath) => new Path([subpath]).center()));
@@ -1897,10 +1956,13 @@ function placed(drawn: string, center: Point, scale: number): string {
     const dots = points.map(([px, py]) =>
         circle(x + (px - 12) * scale, y + (py - 12) * scale, POINT_RADIUS),
     );
+    const upright = isUpright ? ` data-upright="${Path.format(x)}"` : "";
 
     return (
         scaled +
-        (dots.length === 0 ? "" : `<path d="${dots.join("")}" fill="currentColor" stroke="none"/>`)
+        (dots.length === 0
+            ? ""
+            : `<path d="${dots.join("")}" fill="currentColor" stroke="none"${upright}/>`)
     );
 }
 

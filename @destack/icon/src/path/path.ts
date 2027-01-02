@@ -74,6 +74,8 @@ export interface Shape {
     readonly hasHoles: boolean;
     /** What the filled version does with the shape. */
     readonly fill: FillRole;
+    /** The x of the axis the shape turns back around in a mirrored icon, to stay upright. */
+    readonly upright: number | undefined;
 }
 
 /** A run of connected segments from one move, open or closed. */
@@ -444,11 +446,24 @@ export class Figure {
                 const path = stack
                     .toReversed()
                     .reduce((placed, matrix) => placed.transform(matrix), Path.parse(data));
+
+                // move the shape's upright axis with it
+                const axis = / data-upright="([^"]*)"/u.exec(attributes)?.[1];
+                const upright =
+                    axis === undefined
+                        ? undefined
+                        : stack
+                              .toReversed()
+                              .reduce<Point>(
+                                  (point, matrix) => apply(matrix, point),
+                                  [Number(axis), 12],
+                              )[0];
                 shapes.push({
                     path,
                     isSolid: / fill="/u.test(attributes),
                     hasHoles: attributes.includes("evenodd"),
                     fill: fillOf(attributes),
+                    upright,
                 });
             }
         }
@@ -539,16 +554,22 @@ export class Figure {
             .map((shape) => elementOf({ ...shape, isSolid: true, fill: "stroke" }, true))
             .join("");
 
-        // mask the cuts and the gaps around the shapes apart out of the bodies
+        // mask the cuts and the gaps around the shapes apart out of the bodies, per upright axis
         const cuts = this.shapes.filter((shape) => shape.fill === "cut");
         const black = [
-            ...cuts.map((shape) => cutOf(shape)),
-            ...aparts.map((shape) => gapOf(shape)),
+            ...cuts.map((shape) => [shape.upright, cutOf(shape)] as const),
+            ...aparts.map((shape) => [shape.upright, gapOf(shape)] as const),
         ];
-        const masked =
-            black.length === 0
-                ? filled
-                : Figure.mask(mask, black.join("")) + `<g mask="url(#${mask})">${filled}</g>`;
+        const masked = [...Map.groupBy(black, ([upright]) => upright)].reduce(
+            (base, [upright, covers], index) =>
+                Figure.hide(
+                    base,
+                    index === 0 ? mask : `${mask}-${String(index)}`,
+                    covers.map(([, cover]) => cover).join(""),
+                    upright,
+                ),
+            filled,
+        );
 
         // fill the shapes apart inside their gaps
         const apart = aparts
@@ -608,9 +629,23 @@ export class Figure {
             .join("");
     }
 
-    /** Write a mask over the 24 grid that hides what its black shapes cover. */
-    static mask(id: string, black: string): string {
-        return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path d="M0 0h24v24H0Z" fill="#fff" stroke="none"/>${black}</mask>`;
+    /**
+     * Draw a body without what black shapes cover, the shapes turned back around an upright axis.
+     *
+     * A mask does not see the styles around its use, so the group under the mask turns,
+     * and the group inside turns the body back.
+     */
+    static hide(body: string, mask: string, black: string, upright?: number): string {
+        // mask the body in place
+        if (upright === undefined) {
+            return `<mask id="${mask}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path d="M0 0h24v24H0Z" fill="#fff" stroke="none"/>${black}</mask><g mask="url(#${mask})">${body}</g>`;
+        }
+        // mask the turned body, the mask wide enough for the grid turned around any axis
+        else {
+            const turn = `data-upright="${Path.format(upright)}"`;
+
+            return `<mask id="${mask}" maskUnits="userSpaceOnUse" x="-24" y="0" width="72" height="24"><path d="M-24 0h72v24H-24Z" fill="#fff" stroke="none"/>${black}</mask><g ${turn} mask="url(#${mask})"><g ${turn}>${body}</g></g>`;
+        }
     }
 
     /** Write the shapes as source elements, solids filled in the current color. */
@@ -640,12 +675,17 @@ function elementOf(shape: Shape, isEdged: boolean): string {
     // name the fill role when it differs from the default
     const fill = shape.fill === "stroke" ? "" : ` data-fill="${shape.fill}"`;
 
-    return `<path d="${shape.path.toString()}"${solid}${fill}/>`;
+    return `<path d="${shape.path.toString()}"${solid}${fill}${uprightOf(shape)}/>`;
 }
 
 /** Write a shape's gap in black for a mask, one stroke wide outside its filled edge. */
 function gapOf(shape: Shape): string {
     return `<path d="${shape.path.toString()}" fill="#000" stroke="#000" stroke-width="${GAP_WIDTH}"/>`;
+}
+
+/** Write a shape's upright axis as its source attribute, or nothing without one. */
+function uprightOf(shape: Shape): string {
+    return shape.upright === undefined ? "" : ` data-upright="${Path.format(shape.upright)}"`;
 }
 
 /** Write a shape in black for a mask, so the mask hides it. */

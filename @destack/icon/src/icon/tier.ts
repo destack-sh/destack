@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { IconDrawing, IconSheetName } from "./icon.ts";
 import { ALIASES } from "../core/catalog/alias.ts";
-import { MIRRORED } from "../core/catalog/mirror.ts";
 import { FLAG_ALIASES } from "../flag/catalog/alias.ts";
 import { FLAGS } from "../flag/rule/flag.ts";
 import type { IconSheetFile } from "../sheet/files.ts";
@@ -42,6 +41,8 @@ export class IconTier {
     readonly fills: ReadonlyMap<string, IconDrawing>;
     /** The logo of each brand with one, by name in name order. */
     readonly logos: ReadonlyMap<string, IconDrawing>;
+    /** The names of the icons that mirror where text runs right to left. */
+    readonly mirrored: ReadonlySet<string>;
 
     /** Create a tier from its drawn icons. */
     constructor(
@@ -49,12 +50,14 @@ export class IconTier {
         outlines: ReadonlyMap<string, IconDrawing>,
         fills: ReadonlyMap<string, IconDrawing>,
         logos: ReadonlyMap<string, IconDrawing>,
+        mirrored: ReadonlySet<string>,
     ) {
         // take the tier and its drawings
         this.name = name;
         this.outlines = outlines;
         this.fills = fills;
         this.logos = logos;
+        this.mirrored = mirrored;
     }
 
     /** Read the core icons' sources, vendored logos and rules, and draw each icon. */
@@ -66,14 +69,18 @@ export class IconTier {
             .map((entry) => entry.name)
             .filter((file) => file.endsWith(".svg"))
             .toSorted();
-        const bodies = new Map(
-            await Promise.all(
-                sources.map(async (file) => {
-                    const source = await files.readTextFile(join(drawings, file));
+        const texts = await Promise.all(
+            sources.map(async (file) => {
+                const source = await files.readTextFile(join(drawings, file));
 
-                    return [file.slice(0, -".svg".length), IconDrawing.strip(source)] as const;
-                }),
-            ),
+                return [file.slice(0, -".svg".length), source] as const;
+            }),
+        );
+        const bodies = new Map(
+            texts.map(([icon, source]) => [icon, IconDrawing.strip(source)] as const),
+        );
+        const marked = new Set(
+            texts.filter(([, source]) => IconDrawing.isMirrored(source)).map(([icon]) => icon),
         );
 
         // read each vendored logo
@@ -89,8 +96,10 @@ export class IconTier {
 
         // resolve each icon to its source, else to its rule applied to the icons it builds on
         const rules: ReadonlyMap<string, Rule> = RULES;
+        const isMirrored = (icon: string): boolean =>
+            marked.has(icon) || (rules.get(icon)?.isMirrored(isMirrored) ?? false);
         const resolve = (icon: string): string => {
-            const body = bodies.get(icon) ?? rules.get(icon)?.draw(resolve);
+            const body = bodies.get(icon) ?? rules.get(icon)?.draw(resolve, isMirrored);
             if (body === undefined) {
                 throw new TypeError(`icon '${icon}' has neither a source nor a rule`);
             }
@@ -105,7 +114,7 @@ export class IconTier {
             const mask = `cut-${icon}`;
 
             return source === undefined
-                ? rules.get(icon)?.fill(fill, resolve, mask)
+                ? rules.get(icon)?.fill(fill, resolve, isMirrored, mask)
                 : Figure.read(source).filled(mask);
         };
 
@@ -136,14 +145,17 @@ export class IconTier {
             }
         }
 
-        return new IconTier("core", outlines, fills, logos);
+        // list those that mirror
+        const mirrored = new Set([...outlines.keys()].filter(isMirrored));
+
+        return new IconTier("core", outlines, fills, logos, mirrored);
     }
 
     /** Draw each flag from its rule. */
     static flags(): IconTier {
         const outlines = new Map([...FLAGS].map(([code, flag]) => [code, flag.draw()] as const));
 
-        return new IconTier("flag", outlines, new Map(), new Map());
+        return new IconTier("flag", outlines, new Map(), new Map(), new Set());
     }
 
     /** Write the module listing the tier's names, all but core outlines by their sheet's prefix. */
@@ -260,15 +272,8 @@ export class IconTier {
 
     /** Write the module listing the names that mirror where text runs right to left. */
     static mirrored(core: IconTier): string {
-        // collect the marked drawings
-        const marked = new Map<string, IconDrawing>();
-        for (const name of MIRRORED) {
-            const drawing = core.outlines.get(name);
-            if (drawing === undefined) {
-                throw new TypeError(`mirrored icon '${name}' is not drawn`);
-            }
-            marked.set(name, drawing);
-        }
+        // take the outlines that mirror
+        const marked = new Map([...core.outlines].filter(([name]) => core.mirrored.has(name)));
 
         // list them with their other names, apart from those that state a side
         const names = [...core.#named(marked).keys()].filter((name) => !SIDED.test(name));
