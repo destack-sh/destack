@@ -479,7 +479,13 @@ export class ActionCall {
         const isPreset = this.object.presets.has(input.name);
         const path = isPreset ? input.name : this.template.fieldOf(input.name);
         const rollup = type.fields[input.name]?.valueRollup;
-        if (path === undefined) {
+
+        // skip an input of the method alone
+        const { inputFields = {} } = this.object.method(this.method);
+        const isOwn =
+            Object.hasOwn(inputFields, input.name) &&
+            !Object.hasOwn(this.object.fields, input.name);
+        if (path === undefined || isOwn) {
             return undefined;
         }
         // read a target's own field, or that of an object the call created for a parent
