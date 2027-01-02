@@ -62,6 +62,9 @@ test("render a link only with an href", () => {
     ));
     const triggers = [...container.querySelectorAll("[data-slot=hover-card-trigger]")];
 
-    // expect a link with an href and a span without
-    expect(triggers.map((each) => each.tagName)).toEqual(["A", "SPAN"]);
+    // expect a link with an href and a span without, which the keyboard focuses too
+    expect(triggers.map((each) => [each.tagName, each.getAttribute("tabindex")])).toEqual([
+        ["A", null],
+        ["SPAN", "0"],
+    ]);
 });
