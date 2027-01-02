@@ -12,6 +12,7 @@ import {
     TextValue,
 } from "@destack/object";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color, radius, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { type AnchorBox, Position } from "../position/index.ts";
@@ -73,7 +74,7 @@ const FORMATS: Readonly<Record<string, string>> = {
     formatStrikeThrough: "strike",
 };
 
-/** The margin a press sweeps lines from: a 24 pixel grip, its 4 pixel gap, and 20 more. */
+/** The margin a mouse sweeps lines from: a 24 pixel grip, its 4 pixel gap, and 20 more. */
 const GUTTER = 48;
 
 /** The styles of an editor's content. */
@@ -98,10 +99,10 @@ const styles = style.create({
         backgroundColor: swatch.accentMark,
         pointerEvents: "none",
     },
-    // reach into the margin a press sweeps lines from
+    // reach into the margin a mouse sweeps lines from
     gutter: {
-        marginInline: `-${String(GUTTER)}px`,
-        paddingInline: `${String(GUTTER)}px`,
+        marginInline: { default: 0, [media.hover]: `-${String(GUTTER)}px` },
+        paddingInline: { default: 0, [media.hover]: `${String(GUTTER)}px` },
     },
     // hide the caret and native selection while blocks or cells are selected
     blocking: {
@@ -755,7 +756,8 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             return;
         }
         const box = content.getBoundingClientRect();
-        if (event.clientX > box.left + GUTTER && event.clientX < box.right - GUTTER) {
+        const gutter = Number.parseFloat(getComputedStyle(content).paddingInlineStart);
+        if (event.clientX >= box.left + gutter && event.clientX <= box.right - gutter) {
             if (isBelowLast(content, event.clientY)) {
                 event.preventDefault();
                 editor.state.openBelow(

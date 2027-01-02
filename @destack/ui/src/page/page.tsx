@@ -78,7 +78,9 @@ const styles = style.create({
         flexDirection: "column",
         flexGrow: 1,
         minWidth: 0,
-        overflow: "auto",
+        // scroll down only, past the editors and rows that reach into the margin
+        overflowX: "hidden",
+        overflowY: "auto",
         // leave room above a linked heading
         scrollPaddingBlockStart: space[5],
         // start level with the list beside it
