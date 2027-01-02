@@ -455,9 +455,13 @@ async function follow(database: DatabaseConnection, followed: Followed, feed: Fe
     // read the pages up to the source's head and apply them in order
     const head = await feed.database.log.position();
     const pages = [];
-    for await (const page of feed.subscribe(source.queries, after, AbortSignal.timeout(5000), {
-        ...(previous === undefined ? {} : { previous: null }),
-    })) {
+    const from = previous === undefined ? {} : { previous: null };
+    for await (const page of feed.subscribe(
+        source.queries,
+        after,
+        AbortSignal.timeout(5000),
+        from,
+    )) {
         pages.push(page);
         if (page.complete && page.position.sequence >= head.sequence) {
             break;
