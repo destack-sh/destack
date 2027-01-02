@@ -71,6 +71,8 @@ interface ConnectionDialogState {
     readonly valuesOf: (record: Pick<CollectionRecord, "key" | "values">) => JsonObject;
     /** Follow a choice at once, and close the dialog. */
     readonly add: (choice: ConnectionChoice) => Promise<void>;
+    /** Whether the person comes from a sign-in that left the page. */
+    readonly isBack: boolean;
     /** Report whether the dialog adds something. */
     readonly isAdding: () => boolean;
     /** Report an error that the person cannot solve. */
@@ -111,22 +113,28 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
     const [isOpen, setOpen] = createSignal(false);
     const [chosen, setChosen] = createSignal<ReadonlyMap<string, ConnectionChoice>>(new Map());
     const [isAdding, setAdding] = createSignal(false);
+    let isBack = false;
     const open = () => {
         setChosen(new Map());
         setOpen(true);
     };
-    const prompt = async () => {
+    const start = () => {
+        isBack = false;
         open();
+    };
+    const prompt = async () => {
+        start();
 
         return await Promise.resolve(undefined);
     };
     onCleanup(
         action.call === undefined
-            ? actions.handle(action, { run: open })
+            ? actions.handle(action, { run: start })
             : actions.prompt(prompt, action),
     );
     onSettled(() => {
         if (ConnectionReturn.take(storage.session, definition.reference)) {
+            isBack = true;
             open();
         }
     });
@@ -197,6 +205,9 @@ export function ConnectionDialog<Object extends ObjectType>(properties: {
                             choose,
                             valuesOf,
                             add: async (choice) => await add([choice]),
+                            get isBack() {
+                                return isBack;
+                            },
                             isAdding,
                             report,
                         }}

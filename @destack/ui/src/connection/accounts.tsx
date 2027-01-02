@@ -93,7 +93,7 @@ type AccountProvider = LentProvider & {
 /** Render the accounts of a person and what they can follow. */
 export function ConnectionDialogAccounts(): JSX.Element {
     // read the providers with the person's accounts
-    const { definition, report } = useConnectionDialog();
+    const { definition, isBack, report } = useConnectionDialog();
     const locale = useLocale();
     const client = useClient({ source });
     const appearanceOf = useProviderAppearance();
@@ -123,6 +123,34 @@ export function ConnectionDialogAccounts(): JSX.Element {
     onSettled(read);
     const request = useConnectionRequest(look, report);
 
+    // sign in, at once at the only provider
+    const [isAsked, setAsked] = createSignal(untrack(() => isBack));
+    const ask = (bridge: PackageId) => {
+        setAsked(true);
+        void request.signIn(bridge, definition.reference);
+    };
+    const start = (bridges: readonly BridgePackage[]) => {
+        // leave a person who signed in, or who can follow something here
+        const known = untrack(providers) ?? [];
+        const isReady =
+            known.some((each) => !hasAccount(each) || each.loans.length > 0) ||
+            bridges.some(({ isPublic }) => isPublic);
+        if (isReady || untrack(isAsked)) {
+            return;
+        }
+
+        // sign in without another provider
+        const [only, ...others] = new Set([
+            ...known.map(({ packageId }) => packageId),
+            ...bridges.map(packageOf),
+        ]);
+        if (only !== undefined && others.length === 0) {
+            ask(only);
+        }
+    };
+    const isOnly = () =>
+        isAsked() && providers()?.reduce((count, { loans }) => count + loans.length, 0) === 1;
+
     // title the way to another account by its provider
     const anotherOf = (provider: AccountProvider) => {
         const { title } = appearanceOf(provider);
@@ -151,7 +179,6 @@ export function ConnectionDialogAccounts(): JSX.Element {
                         {(provider) => {
                             // follow the sign-in to it
                             const id = () => provider().packageId;
-                            const ask = () => void request.signIn(id(), definition.reference);
 
                             return (
                                 <ItemGroup variant="inset">
@@ -164,7 +191,8 @@ export function ConnectionDialogAccounts(): JSX.Element {
                                                 loan={account().loan}
                                                 title={account().title}
                                                 looks={looks()}
-                                                onSignIn={ask}
+                                                isOnly={isOnly()}
+                                                onSignIn={() => ask(id())}
                                             />
                                         )}
                                     </For>
@@ -178,7 +206,7 @@ export function ConnectionDialogAccounts(): JSX.Element {
                                                 appearance={appearanceOf(provider())}
                                                 title={appearanceOf(provider()).title}
                                                 {...request.progress(id())}
-                                                onOpen={ask}
+                                                onOpen={() => ask(id())}
                                             />
                                         }
                                     >
@@ -186,7 +214,7 @@ export function ConnectionDialogAccounts(): JSX.Element {
                                             icon="plus"
                                             title={anotherOf(provider())}
                                             {...request.progress(id())}
-                                            onOpen={ask}
+                                            onOpen={() => ask(id())}
                                         />
                                     </Show>
                                 </ItemGroup>
@@ -198,6 +226,8 @@ export function ConnectionDialogAccounts(): JSX.Element {
                     <ConnectionBridges
                         known={known().map((each) => each.packageId)}
                         request={request}
+                        onRead={start}
+                        onSignIn={ask}
                     >
                         <For
                             each={known().filter((each) => !hasAccount(each))}
@@ -224,6 +254,10 @@ function ConnectionBridges(properties: {
     readonly known: readonly PackageId[];
     /** How the person connects them. */
     readonly request: ConnectionRequest;
+    /** Handle the bridges, once read. */
+    readonly onRead: (bridges: readonly BridgePackage[]) => void;
+    /** Sign in to an account of a bridge. */
+    readonly onSignIn: (bridge: PackageId) => void;
     /** What stands below, once the bridges are read. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -240,7 +274,10 @@ function ConnectionBridges(properties: {
         client.source
             .bridges({ definition: definition.reference })
             .then(
-                (answer) => setBridges(answer.bridges),
+                (answer) => {
+                    setBridges(answer.bridges);
+                    properties.onRead(answer.bridges);
+                },
                 (error: unknown) => {
                     // report all but an unreachable universe
                     setFailed(true);
@@ -289,17 +326,15 @@ function ConnectionBridges(properties: {
                     <ItemGroup variant="inset">
                         <For each={rows()} keyed={({ bridge }) => bridge.package.id}>
                             {(row) => {
-                                const id = () =>
-                                    schema.identifier("package").parse(row().bridge.package.id);
+                                const id = () => packageOf(row().bridge);
 
                                 // add a public bridge, sign in to another
                                 const connect = () => {
-                                    const { request } = properties;
-                                    const { isPublic } = row().bridge;
-
-                                    return isPublic
-                                        ? request.add(id(), definition.reference)
-                                        : request.signIn(id(), definition.reference);
+                                    if (row().bridge.isPublic) {
+                                        void properties.request.add(id(), definition.reference);
+                                    } else {
+                                        properties.onSignIn(id());
+                                    }
                                 };
 
                                 return (
@@ -309,7 +344,7 @@ function ConnectionBridges(properties: {
                                         title={row().appearance.title}
                                         description={descriptionOf(row().bridge)}
                                         {...properties.request.progress(id())}
-                                        onOpen={() => void connect()}
+                                        onOpen={connect}
                                     />
                                 );
                             }}
@@ -434,11 +469,13 @@ function ConnectionDialogAccount(properties: {
     readonly title: string;
     /** How often the page looked for accounts, which reads a refused account again. */
     readonly looks: number;
+    /** Whether the person just signed in to it, as the only account. */
+    readonly isOnly: boolean;
     /** Sign in to the account again. */
     readonly onSignIn: () => void;
 }): JSX.Element {
     // read what the space follows already
-    const { definition, isChosen, choose } = useConnectionDialog();
+    const { definition, isChosen, choose, add } = useConnectionDialog();
     const locale = useLocale();
     const client = useClient({ source });
     const sources = useQuery(() => client.source.findMany(FOLLOWING));
@@ -474,10 +511,15 @@ function ConnectionDialogAccount(properties: {
             values,
         }));
 
-        // tick the only one of an account
+        // tick the only one of an account, and follow it right after the sign-in
         const [only, ...others] = found;
         if (only !== undefined && others.length === 0) {
-            choose(only, !isAmong(definition, only, await client.source.findMany(FOLLOWING)));
+            const sources = await client.source.findMany(FOLLOWING);
+            const isNew = !isAmong(definition, only, sources);
+            choose(only, isNew);
+            if (isNew && untrack(() => properties.isOnly)) {
+                await add(only);
+            }
         }
 
         // note whether the provider has more
@@ -788,6 +830,11 @@ function ConnectionProviders(): JSX.Element {
             </ConnectionItem>
         </ItemGroup>
     );
+}
+
+/** Read the identifier of a bridge's package. */
+function packageOf(bridge: BridgePackage): PackageId {
+    return schema.identifier("package").parse(bridge.package.id);
 }
 
 /** Report whether a provider comes with the accounts of the person. */
