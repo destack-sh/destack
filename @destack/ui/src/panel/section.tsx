@@ -307,6 +307,14 @@ export function PanelOutside(properties: { readonly children: JSX.Element }): JS
     return <PanelListContext value={null}>{properties.children}</PanelListContext>;
 }
 
+/** Whether the list of what a person can add is open around, false outside one. */
+const PanelAddContext = createContext<Accessor<boolean>>(() => false);
+
+/** Read whether the list of what a person can add is open around. */
+export function useIsAdding(): Accessor<boolean> {
+    return useContext(PanelAddContext);
+}
+
 /** Render the quiet button that opens the list of what a person can add. */
 function PanelAddList(properties: {
     /** The buttons of the list. */
@@ -362,7 +370,9 @@ function PanelAddList(properties: {
                         }}
                         {...style.attrs(styles.list)}
                     >
-                        <PanelOutside>{properties.children}</PanelOutside>
+                        <PanelAddContext value={isOpen}>
+                            <PanelOutside>{properties.children}</PanelOutside>
+                        </PanelAddContext>
                     </div>
                 </PopoverContent>
             </Popover>
