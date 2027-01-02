@@ -214,6 +214,8 @@ export interface Navigate<State extends schema.Object> {
     readonly up: <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
     ) => void;
+    /** Read the location of the entry behind, absent outside the view. */
+    readonly behind: () => ViewLocation<State> | undefined;
     /** Show an object's destination beside the page. */
     readonly peek: <Declared extends RouteParameters>(
         destination: ViewDestination<State, Declared>,
@@ -236,17 +238,11 @@ export function useLocation<State extends schema.Object>(
     const mount = view.render.mode === "static" ? null : useMount();
     const root = () => (mount === null ? "" : mount().context.root);
     const isPanel = () => mount !== null && typeof mount().host?.panel === "string";
-    const read = (url: string, objects: LocationState["objects"]): ViewLocation<State> => {
-        // refuse a path outside the view's root
-        const address = new URL(url);
-        const path = ViewPath.relative(root(), address.pathname);
-        if (path === undefined) {
-            throw ViewError.of(
-                "LOCATION_BROKEN",
-                `path '${address.pathname}' is not below '${root()}'`,
-            );
-        }
-
+    const find = (
+        path: ViewPath,
+        address: URL,
+        objects: LocationState["objects"],
+    ): ViewLocation<State> | undefined => {
         // show the first route whose pattern reads the path and its search,
         //  a panel beside an unknown path staying at the start
         const located = routePath(path, address);
@@ -254,10 +250,7 @@ export function useLocation<State extends schema.Object>(
         const isStart = path === "/" || isPanel();
         const route = matched ?? (isStart ? view.start() : undefined);
         if (route === undefined) {
-            throw ViewError.of(
-                "ROUTE_NOT_FOUND",
-                `route of '${path}' in view '${view.name}' not found`,
-            );
+            return undefined;
         }
 
         // take the texts and the entry's objects, none for a start read at the root
@@ -277,6 +270,28 @@ export function useLocation<State extends schema.Object>(
             query: ViewQuery.read(queryTexts),
         };
     };
+    const read = (url: string, objects: LocationState["objects"]): ViewLocation<State> => {
+        // refuse a path outside the view's root
+        const address = new URL(url);
+        const path = ViewPath.relative(root(), address.pathname);
+        if (path === undefined) {
+            throw ViewError.of(
+                "LOCATION_BROKEN",
+                `path '${address.pathname}' is not below '${root()}'`,
+            );
+        }
+
+        // refuse a path without a route
+        const found = find(path, address, objects);
+        if (found === undefined) {
+            throw ViewError.of(
+                "ROUTE_NOT_FOUND",
+                `route of '${path}' in view '${view.name}' not found`,
+            );
+        }
+
+        return found;
+    };
 
     // follow the history entry of the page
     const page = usePageEntry();
@@ -289,6 +304,16 @@ export function useLocation<State extends schema.Object>(
             before !== undefined && canonicalize(before) === canonicalize(after),
     });
     const location = createMemo(() => read(url(), opened()));
+
+    // read the location of an entry behind
+    const findBehind = ({ previous }: Pick<NavigationEntry, "previous">) => {
+        const address = previous === null ? undefined : new URL(previous.url);
+        const path = address && ViewPath.relative(root(), address.pathname);
+
+        return previous === null || address === undefined || path === undefined
+            ? undefined
+            : find(path, address, LocationState.read(previous).objects);
+    };
 
     // write a path's address
     const write = (path: string, state: [string, string][]) => {
@@ -415,26 +440,20 @@ export function useLocation<State extends schema.Object>(
     };
     const navigate = Object.assign(move, {
         up: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) => {
-            // read the texts of the destination's route in the entry behind
-            const { route, texts, objects } = untrack(() => locate(destination));
-            const { previous } = navigation.currentEntry;
-            const address = previous === null ? undefined : new URL(previous.url);
-            const path = address && ViewPath.relative(root(), address.pathname);
-            const before =
-                address === undefined || path === undefined
-                    ? null
-                    : route.match(routePath(path, address));
-
             // compare each parameter, an object by its reference as a path may have its key
-            const shown = previous === null ? {} : LocationState.read(previous).objects;
+            const { route, texts, objects } = untrack(() => locate(destination));
+            const before = findBehind(navigation.currentEntry);
             const isBehind =
-                before !== null &&
-                Object.entries(texts).every(
-                    ([name, text]) =>
-                        text === before[name] ||
-                        (objects[name] !== undefined &&
-                            ObjectReference.isSame(objects[name], shown[name])),
-                );
+                before?.route === route &&
+                Object.entries(texts).every(([name, text]) => {
+                    const object = objects[name];
+
+                    return (
+                        text === before.texts[name] ||
+                        (object !== undefined &&
+                            ObjectReference.isSame(object, before.objects[name]))
+                    );
+                });
 
             // step back to it, else add an entry
             if (isBehind) {
@@ -443,6 +462,7 @@ export function useLocation<State extends schema.Object>(
                 move(destination, { history: "push" });
             }
         },
+        behind: () => findBehind(entry()),
         peek: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) => {
             // open it here where the page is beside another already
             if (navigation instanceof PeekNavigation) {
