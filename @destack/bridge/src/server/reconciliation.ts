@@ -211,7 +211,7 @@ export class SourceReconciliation {
         }
     }
 
-    /** Write objects for the person, managed by the source. */
+    /** Write objects as the person may, recorded as the app's changes and managed by the source. */
     async write(step: RecordStep, calls: readonly Call[], manager: Manager): Promise<void> {
         const { scope } = this.row;
         const mutation = { id: step.requestId, calls };
@@ -219,7 +219,15 @@ export class SourceReconciliation {
             transaction: step.transaction,
             scope,
             manager,
+            author: this.author,
         });
+    }
+
+    /** The app, as whose changes the source's are recorded. */
+    get author(): Subject {
+        const type = this.store.requireType(this.row.parent);
+
+        return Subject.parse(this.store.as(type, this.now).subject);
     }
 
     /** Read the parent, absent while in the trash. */

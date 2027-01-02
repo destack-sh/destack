@@ -276,10 +276,11 @@ export class RecordReconciliation {
 
         // record the values that won over the provider
         if (sent === undefined) {
+            const { actors } = await this.#step.authorize();
             await TrackedHistory.override(transaction, {
                 object: type,
                 parent: reference,
-                caller: await this.#step.authorize(),
+                caller: { subject: this.#source.author, actors },
                 requestId: this.#step.requestId,
                 fields: merge.overrides,
                 now: this.#source.now,
