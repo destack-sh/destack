@@ -1,19 +1,8 @@
 import { t } from "@destack/locale";
-import { principal, through } from "@destack/access";
-import {
-    type Action,
-    archivable,
-    defineAction,
-    selected,
-    defineObject,
-    field,
-    presentable,
-    trashable,
-    relationship,
-} from "@destack/object";
+import { defineAction, field, relationship } from "@destack/object";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeclarationName } from "@destack/package";
-import { present, schema } from "@destack/schema";
+import { present } from "@destack/schema";
 import {
     ActionRegistry,
     createSignal,
@@ -36,40 +25,8 @@ import {
     ActionMenu,
     MenuEntryList,
 } from "./index.ts";
-import { mainActions } from "./action-menu.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { MenuAutocomplete } from "../menu/index.ts";
-
-/** A chore with more properties than a bar has room for, which people archive and delete. */
-const chore = defineObject(
-    {
-        name: "chore",
-        plural: "chores",
-        icon: "circle",
-        title: t`chores`,
-        scope: [principal.space],
-        fields: {
-            title: field.string(schema.string().max(100)).labeled(t`title`),
-            room: field.enum(["kitchen", "garden"]).labeled(t`room`),
-            size: field.enum(["small", "large"]).labeled(t`size`),
-            effort: field.enum(["low", "high"]).labeled(t`effort`),
-            mood: field
-                .enum(["good", "bad"])
-                .personal()
-                .labeled(t`mood`),
-            status: field.enum(["open", "done"]).labeled(t`status`),
-        },
-        access: {
-            permissions: { read: through("scope", "read"), write: through("scope", "write") },
-        },
-        traits: [
-            presentable({ properties: ["status", "mood", "effort", "size", "room"] }),
-            archivable({ by: "write" }),
-            trashable({ by: "write" }),
-        ],
-    },
-    (method) => ({ create: method.create(), update: method.update() }),
-);
 
 /** Set the color of notes. */
 const paint = defineAction({
@@ -77,40 +34,6 @@ const paint = defineAction({
     title: t`Paint`,
     icon: "circle",
     input: { items, color: field.enum(["red", "blue"]).labeled(t`color`) },
-});
-
-/** Sweep the chores the person is at. */
-const sweep = defineAction({
-    name: "chore.sweep",
-    title: t`Sweep`,
-    icon: "circle",
-    input: { chores: selected(chore) },
-    call: ({ chores }) => chores.prepare("update", { room: "kitchen" }),
-});
-
-/** Finish the chores the person is at, which the status beside it does too. */
-const finish = defineAction({
-    name: "chore.finish",
-    title: t`Finish`,
-    icon: "circle",
-    input: { chores: selected(chore) },
-    call: ({ chores }) => chores.prepare("update", { status: "done" }),
-});
-
-/** Mark the chores the person is at with a time. */
-const stamp = defineAction({
-    name: "stamp",
-    title: t`Stamp`,
-    icon: "circle",
-    input: { chores: selected(chore), at: field.time().labeled(t`time`) },
-});
-
-/** Link the chores the person is at. */
-const connect = defineAction({
-    name: "connect",
-    title: t`Connect`,
-    icon: "circle",
-    input: { chores: selected(chore), other: field.enum(["one", "two"]).labeled(t`other`) },
 });
 
 /** Set when notes are due. */
@@ -457,6 +380,7 @@ function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
         isDestructive: false,
         isRemoval: false,
         isRestoration: false,
+        isMain: false,
         origin: { kind: "engine" },
         isEnabled: true,
         state: { kind: "run" },
@@ -486,6 +410,7 @@ test("fold actions without keys", async () => {
             entry("archive", { isRemoval: true }),
             entry("erase", { isRemoval: true, isDestructive: true }),
             entry("share", { action: relationship.action("create").reference }),
+            entry("finish", { isMain: true }),
             entry("restore", { isRestoration: true }),
         ];
         const source: MenuSource = {
@@ -529,6 +454,7 @@ test("fold actions without keys", async () => {
     expect({ folded, plain: search("plain19"), property: search("status") }).toEqual({
         folded: [
             "share",
+            "finish",
             "Mark as duplicate",
             "copy",
             "Arrange",
@@ -605,61 +531,4 @@ test("enable an entry in its place", () => {
         isSame: true,
         ran: ["Remove tag"],
     });
-});
-
-test("list a bar's keyed action, main properties and another choice, then archive and delete", () => {
-    // list the actions as a menu does, in another order and with one on a single note
-    const actions: readonly Action[] = [
-        chore.action("delete"),
-        chore.action("unarchive"),
-        chore.action("archive"),
-        ...["room", "size", "effort", "mood", "status", "title"].map((name) => chore.setter(name)),
-        openItem,
-        connect,
-        stamp,
-        sweep,
-        finish,
-    ];
-    const keys = new Map<Action, string>([
-        [sweep, "e"],
-        [finish, "f"],
-        [stamp, "m"],
-    ]);
-    const entries = actions.map((action): MenuEntry => {
-        const picked = action.inputs.find((input) => input !== action.target);
-
-        return {
-            action: action.reference,
-            title: action.name,
-            icon: null,
-            shortcut: keys.get(action) ?? null,
-            isDestructive: false,
-            isRemoval: action.isRemoval,
-            isRestoration: action.call?.isRestoration === true,
-            isEnabled: true,
-            origin: { kind: action === sweep || action === finish ? "app" : "engine" },
-            state:
-                picked === undefined
-                    ? { kind: "run" }
-                    : action === stamp
-                      ? { kind: "enter", input: picked.describe() }
-                      : {
-                            kind: "pick",
-                            input: picked.describe(),
-                            isRepeated: false,
-                            creation: null,
-                        },
-        };
-    });
-
-    expect(mainActions(entries, actions).map(({ name }) => name)).toEqual([
-        "chore.sweep",
-        "chore.setStatus",
-        "chore.setEffort",
-        "chore.setSize",
-        "stamp",
-        "chore.unarchive",
-        "chore.archive",
-        "chore.delete",
-    ]);
 });

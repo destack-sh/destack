@@ -130,6 +130,7 @@ import {
     ObjectListGroupTitle,
     ObjectListGroupTotal,
     ObjectListItem,
+    ObjectListItemActions,
     ObjectListItemAvatar,
     ObjectListItemByline,
     ObjectListItemContent,
@@ -856,6 +857,9 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                     {columns?.()}
                 </TableColumnContext>
             </ObjectListItemContent>
+
+            {/* The object's first actions */}
+            <ObjectListItemActions />
         </ObjectListItem>
     );
 }

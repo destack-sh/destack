@@ -194,7 +194,7 @@ export function MenuEntryList(properties: {
             properties.main?.map(({ reference }) => DeclarationReference.key(reference)),
         );
         const isListed = (entry: MenuEntry) =>
-            own.has(DeclarationReference.key(entry.action)) || isMain(entry);
+            own.has(DeclarationReference.key(entry.action)) || isUnfolded(entry);
         const main = entries.filter((entry) => isListed(entry));
         const isWhole =
             properties.entries !== undefined ||
@@ -253,7 +253,7 @@ export function MenuEntryList(properties: {
             {properties.children}
 
             {/* Actions by group */}
-            {grouped(["open", "app", "engine"])}
+            {grouped(["open", "main", "app", "engine"])}
 
             {/* The folded ones */}
             <Show when={listed().folded.length > 0}>
@@ -330,7 +330,7 @@ function select(
 }
 
 /** The groups of a menu's entries, in order. */
-const MENU_GROUPS = ["open", "app", "engine", "property", "restore", "remove"] as const;
+const MENU_GROUPS = ["open", "main", "app", "engine", "property", "restore", "remove"] as const;
 
 /** A group of a menu's entries. */
 type MenuGroup = (typeof MENU_GROUPS)[number];
@@ -343,7 +343,7 @@ const OPENING: ReadonlySet<string> = new Set(
 );
 
 /** Report whether a long menu shows an entry at the top. */
-function isMain(entry: MenuEntry): boolean {
+function isUnfolded(entry: MenuEntry): boolean {
     return entry.shortcut !== null || (groupOf(entry) !== "engine" && !entry.isDestructive);
 }
 
@@ -373,6 +373,10 @@ function groupOf(entry: MenuEntry): MenuGroup {
     if (OPENING.has(DeclarationReference.key(entry.action))) {
         return "open";
     }
+    // the main ones on the objects next
+    else if (entry.isMain) {
+        return "main";
+    }
     // remove last
     else if (entry.isRemoval) {
         return "remove";
@@ -387,99 +391,6 @@ function groupOf(entry: MenuEntry): MenuGroup {
     }
 }
 
-/** The most properties a bar sets itself. */
-const BAR_SETTERS = 3;
-
-/** The most actions a bar lists before the removals, as many as fit a phone's width. */
-const BAR_ACTIONS = 5;
-
-/** Pick the actions a bar lists, in order: the app's with keys, properties, others, removals. */
-export function mainActions(
-    entries: readonly MenuEntry[],
-    listed: readonly Action[],
-): readonly Action[] {
-    // take those acting on several objects, in the order of the menu
-    const byKey = new Map(
-        listed
-            .filter(({ inputs }) => inputs.some(({ objects }) => objects?.source === "selected"))
-            .map((action) => [DeclarationReference.key(action.reference), action]),
-    );
-    const bulk = entries.flatMap((entry) => {
-        const action = byKey.get(DeclarationReference.key(entry.action));
-
-        return action === undefined ? [] : [{ entry, action }];
-    });
-
-    // choose the first main properties in the order of the type, leaving a tag's removal to the menu
-    const picks = bulk
-        .filter(
-            ({ entry, action }) =>
-                !entry.isRemoval && entry.state.kind === "pick" && action.child === undefined,
-        )
-        .map(({ action }) => action);
-    const setters = picks
-        .flatMap((action) => {
-            const place = propertyOf(action);
-
-            return place === undefined ? [] : [{ action, place }];
-        })
-        .toSorted((one, other) => one.place - other.place)
-        .slice(0, BAR_SETTERS)
-        .map(({ action }) => action);
-
-    // start with what the app gave keys, unless a property beside it sets the same
-    const offered = new Set(setters.map(({ call }) => call?.field));
-    const keyed = bulk
-        .filter(({ entry }) => !entry.isRemoval && entry.origin.kind === "app" && hasKeys(entry))
-        .map(({ action }) => action)
-        .filter((action) => !setsOnly(action, offered));
-
-    // add other choices, those with keys first
-    const others = bulk
-        .filter(({ entry, action }) => {
-            const isEntered = entry.state.kind === "enter" && hasKeys(entry);
-            const isSetter = action.call?.object.setters().includes(action) === true;
-
-            return (picks.includes(action) || isEntered) && !entry.isRemoval && !isSetter;
-        })
-        .filter(({ action }) => !keyed.includes(action))
-        .toSorted((one, other) => Number(hasKeys(other.entry)) - Number(hasKeys(one.entry)))
-        .map(({ action }) => action);
-
-    // bring the objects back
-    const restorations = bulk
-        .filter(({ entry }) => entry.isRestoration)
-        .map(({ action }) => action);
-
-    // remove the objects themselves, deleting last
-    const removals = bulk
-        .filter(({ entry, action }) => entry.isRemoval && action.call?.target !== undefined)
-        .map(({ action }) => action)
-        .toSorted(
-            (one, other) =>
-                Number(one.call?.isDeletion ?? false) - Number(other.call?.isDeletion ?? false),
-        );
-
-    // leave room for one other choice
-    const main = [...keyed, ...setters].slice(0, BAR_ACTIONS - 1);
-
-    return [...[...main, ...others].slice(0, BAR_ACTIONS), ...restorations, ...removals];
-}
-
-/** Report whether an action only sets some fields, such as a task's assignee to oneself. */
-function setsOnly({ call }: Action, fields: ReadonlySet<string | undefined>): boolean {
-    // read what it writes, whichever values it gives
-    const isUpdate = call?.object.method(call.method).kind === "update";
-    const written = call?.template.fields ?? [];
-
-    return isUpdate && written.length > 0 && written.every((field) => fields.has(field));
-}
-
-/** Report whether an entry has a key combination. */
-function hasKeys({ shortcut }: MenuEntry): boolean {
-    return shortcut !== null;
-}
-
 /** Report whether an action renames an object. */
 function isRename(action: Action): boolean {
     const rename = action.call?.object.rename;
@@ -488,19 +399,6 @@ function isRename(action: Action): boolean {
         rename !== undefined &&
         DeclarationReference.key(rename.reference) === DeclarationReference.key(action.reference)
     );
-}
-
-/** Find the place of the main property an action sets, absent for none and for personal data. */
-function propertyOf(action: Action): number | undefined {
-    const type = action.call?.object;
-    const place = type?.properties.findIndex(
-        (name) =>
-            type.isSettable(name) &&
-            type.setter(name) === action &&
-            type.fields[name]?.isPersonal !== true,
-    );
-
-    return place === -1 ? undefined : place;
 }
 
 /** List the actions of a menu, without those shown above it and the setters of other fields. */

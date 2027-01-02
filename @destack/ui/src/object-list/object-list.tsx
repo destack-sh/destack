@@ -23,7 +23,7 @@ import { transition } from "@destack/theme/motion";
 import { ObjectReference } from "@destack/sync";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import {
     type ActionRun,
@@ -33,6 +33,7 @@ import {
     type JSX,
     merge,
     omit,
+    onFlush,
     onCleanup,
     place,
     Show,
@@ -54,6 +55,7 @@ import {
     ActionBar,
     ActionButton,
     ActionSwipeMark,
+    ObjectActions,
     nextItem,
     peekItem,
     previousItem,
@@ -139,6 +141,24 @@ const styles = style.create({
         minHeight: { default: size[2], [STACKED]: size[3] },
         paddingInline: space.rowInset,
         cursor: "default",
+    },
+    // cover the values at the row's end
+    rowActions: {
+        position: "absolute",
+        // show the row's focus ring
+        insetInlineEnd: stroke.ring,
+        // align with the last line
+        insetBlockStart: { default: stroke.ring, [STACKED]: "auto" },
+        insetBlockEnd: { default: stroke.ring, [STACKED]: space[1] },
+        display: { default: "inline-flex", ":empty": "none" },
+        alignItems: "center",
+        paddingInline: space[2],
+        backgroundColor: color.background,
+        backgroundImage: {
+            default: "none",
+            ":is(:hover > *, :focus-within > *)": `linear-gradient(${color.hover}, ${color.hover})`,
+            ":is([aria-current=true] > *)": `linear-gradient(${color.selected}, ${color.selected})`,
+        },
     },
     // indent a nested object's icon under the title of the object it is under
     itemIcon: (depth: number) => ({
@@ -1089,6 +1109,59 @@ export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.El
             <ActionSwipeMark swipe={swipe} />
             {properties.children}
         </GridListCell>
+    );
+}
+
+/** The most actions a row shows, the first ones of its type. */
+const ROW_ACTIONS = 3;
+
+/** Render the first actions of a hovered or focused row. */
+export function ObjectListItemActions(properties: {
+    /** The most actions shown, three by default. */
+    readonly limit?: number;
+    /** Render one action, an icon button by default. */
+    readonly children?: (action: Action) => JSX.Element;
+}): JSX.Element {
+    // read the row around them
+    const item = present(useContext(ItemContext), "a list's row around its actions");
+    const actions = useActions();
+    const [own, setOwn] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
+    const [isHovered, setHovered] = createSignal(false, { ownedWrite: true });
+    const [isFocused, setFocused] = createSignal(false, { ownedWrite: true });
+
+    // show them on a hovered, focused or busy row
+    const element = createMemo(() => {
+        const at = own();
+
+        return at !== null && (isHovered() || isFocused() || actions.isRunning(at)) ? at : null;
+    });
+    const attach = (at: HTMLElement) =>
+        onFlush(() => {
+            // follow the row around them
+            const row = at.parentElement;
+            setOwn(at);
+            row?.addEventListener("pointerenter", ({ pointerType }) =>
+                setHovered(pointerType !== "touch"),
+            );
+            row?.addEventListener("pointerleave", () => setHovered(false));
+            row?.addEventListener("focusin", ({ target }) =>
+                setFocused(target instanceof Element && target.matches(":focus-visible")),
+            );
+            row?.addEventListener("focusout", () => setFocused(false));
+        });
+
+    return (
+        <span ref={attach} data-slot="object-list-item-actions" {...style.attrs(styles.rowActions)}>
+            <Show when={element() !== null}>
+                <ObjectActions
+                    row={item.item}
+                    element={element()}
+                    limit={properties.limit ?? ROW_ACTIONS}
+                >
+                    {properties.children}
+                </ObjectActions>
+            </Show>
+        </span>
     );
 }
 

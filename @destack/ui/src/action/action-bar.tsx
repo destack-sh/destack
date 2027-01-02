@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import type { Action } from "@destack/object";
+import { Action } from "@destack/object";
 import { isSameList } from "@destack/schema";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
@@ -7,19 +7,15 @@ import { text } from "@destack/theme/text";
 import { motion, space, weight } from "@destack/theme/tokens.stylex";
 import {
     createContext,
-    createEffect,
     createMemo,
     createSignal,
-    For,
     type JSX,
     omit,
     onSettled,
-    PageMenu,
     Show,
-    untrack,
-    useActions,
     useContext,
     useLocale,
+    usePageWindow,
 } from "@destack/view";
 import { clearSelection } from "./action.ts";
 import { type ItemPlace, placeItems } from "./place.ts";
@@ -27,8 +23,8 @@ import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { MenuAutocomplete } from "../menu/index.ts";
 import { Icon } from "../icon/index.ts";
-import { ActionButton } from "./action-button.tsx";
-import { mainActions, MenuActionList } from "./action-menu.tsx";
+import { ActionList, useListedActions } from "./action-list.tsx";
+import { MenuActionList } from "./action-menu.tsx";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of an action bar and its parts. */
@@ -178,41 +174,40 @@ export function ActionBarCount(properties: ActionBarElementProperties): JSX.Elem
     });
 }
 
-/** Render the main actions on the selected items: what sets them, then what removes them. */
-export function ActionBarActions(): JSX.Element {
-    // read the actions on the selected items, again as the selection changes
-    const actions = useActions();
+/** The most setters of properties a bar lists. */
+const BAR_SETTERS = 3;
+
+/** The most actions a bar lists on a phone. */
+const COMPACT_ACTIONS = 4;
+
+/** Render the main actions on the selected objects, in the order of their type. */
+export function ActionBarActions(properties: {
+    /** Render one action, an icon button by default. */
+    readonly children?: (action: Action) => JSX.Element;
+}): JSX.Element {
+    // follow the actions on the selected objects
     const { items } = useActionBar();
+    const pageWindow = usePageWindow();
     const [element, setElement] = createSignal<Element | null>(null, { ownedWrite: true });
-    const [listed, setListed] = createSignal<readonly Action[]>([], { ownedWrite: true });
+    const listed = useListedActions(() => ({ element: element(), row: items() }));
     let start: HTMLElement | undefined;
     onSettled(() => {
         // look for the bar once it is in the page
         setElement(start ?? null);
     });
-    createEffect(
-        () => ({ bar: element(), items: items() }),
-        ({ bar }) => {
-            // keep the last selection's answer alone
-            let isLast = true;
-            if (bar !== null) {
-                void untrack(() => actions.on(bar)).then(
-                    (found) => isLast && setListed(found),
-                    reportError,
-                );
-            }
 
-            return () => {
-                isLast = false;
-            };
+    // skip actions that take a single object
+    const main = createMemo(
+        () => {
+            const bulk = listed().filter(({ inputs }) =>
+                inputs.some(({ objects }) => objects?.source === "selected"),
+            );
+            const found = Action.main(bulk, { setters: BAR_SETTERS });
+
+            return pageWindow.size() === "compact" ? found.slice(0, COMPACT_ACTIONS) : found;
         },
+        { equals: isSameList },
     );
-
-    // pick the main ones
-    const source = new PageMenu(actions, element, listed);
-    const main = createMemo(() => mainActions(source.entries(), listed()), {
-        equals: isSameList,
-    });
 
     return (
         <span
@@ -220,9 +215,7 @@ export function ActionBarActions(): JSX.Element {
             data-slot="action-bar-actions"
             {...style.attrs(styles.actions)}
         >
-            <For each={main()}>
-                {(action) => <ActionButton action={action} variant="ghost" size="sm" isIconOnly />}
-            </For>
+            <ActionList actions={main()}>{properties.children}</ActionList>
         </span>
     );
 }

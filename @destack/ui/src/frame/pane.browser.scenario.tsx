@@ -158,6 +158,7 @@ async function openMenu(
                     isDestructive: false,
                     isRemoval: false,
                     isRestoration: false,
+                    isMain: false,
                     origin: { kind: "app" },
                     isEnabled: true,
                     state: { kind: "run" },

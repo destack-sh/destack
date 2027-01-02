@@ -1,5 +1,5 @@
 import type { Clock } from "@destack/environment";
-import type { Action } from "@destack/object";
+import { Action } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -24,9 +24,6 @@ import { mergeProperties } from "../render/index.ts";
 
 /** The distance a finger travels before a row follows it, past a wavering tap, in pixels. */
 const DISTANCE = 12;
-
-/** The method kinds that put an object away and bring it back. */
-const ARCHIVE_KINDS: ReadonlySet<string> = new Set(["archive", "unarchive"]);
 
 /** The styles of a swiped row and the action beside it. */
 const styles = style.create({
@@ -92,7 +89,7 @@ export class ActionSwipe {
     readonly #listed: Accessor<readonly SwipeAction[]>;
     /** Replace the actions on the row. */
     readonly #setListed: Setter<readonly SwipeAction[]>;
-    /** The row's own swipe actions, absent for the defaults. */
+    /** The row's own swipe actions, the first two main ones by default. */
     readonly #sides: ActionSwipeSides | undefined;
 
     /** Create a row's swipe that runs the page's actions. */
@@ -141,39 +138,30 @@ export class ActionSwipe {
 
     /** Find the action of a swipe. */
     at(side: Side | undefined): SwipeAction | undefined {
-        // use the row's own action
-        const sides = this.#sides;
-        if (sides !== undefined && (side === "left" || side === "right")) {
-            const key = DeclarationReference.key(sides[side].reference);
-
-            return this.#listed().find(
-                ({ action, entry }) =>
-                    DeclarationReference.key(action.reference) === key &&
-                    entry.state.kind === "run",
-            );
-        }
-        // archive or bring back
-        else if (side === "left") {
-            return this.#listed().find(({ action: { call } }) =>
-                call === undefined
-                    ? false
-                    : ARCHIVE_KINDS.has(call.object.method(call.method).kind),
-            );
-        }
-        // run what the app wrote for its objects, as it is
-        else if (side === "right") {
-            return this.#listed().find(
-                ({ action, entry }) =>
-                    entry.origin.kind === "app" &&
-                    entry.state.kind === "run" &&
-                    !entry.isRemoval &&
-                    action.inputs.some(({ objects }) => objects?.source === "selected"),
-            );
-        }
         // run nothing for a row that springs back
-        else {
+        if (side !== "left" && side !== "right") {
             return undefined;
         }
+
+        // run the first two main actions on the object itself
+        const listed = this.#listed();
+        const sides = this.#sides;
+        if (sides === undefined) {
+            const [left, right] = Action.main(listed.map(({ action }) => action)).filter(
+                ({ call }) => call?.target !== undefined && !call.isDeletion,
+            );
+            const main = side === "left" ? left : right;
+
+            return listed.find(({ action }) => action === main);
+        }
+
+        // run the row's own actions
+        const key = DeclarationReference.key(sides[side].reference);
+
+        return listed.find(
+            ({ action, entry }) =>
+                DeclarationReference.key(action.reference) === key && entry.state.kind === "run",
+        );
     }
 
     /** Read the handlers and state the row spreads. */
@@ -206,7 +194,7 @@ export class ActionSwipe {
     }
 }
 
-/** Create a row's swipe, with its own actions if given. */
+/** Create the swipe of a row. */
 export function useActionSwipe(sides?: ActionSwipeSides): ActionSwipe {
     return new ActionSwipe(useActions(), useLocale(), useEnvironment().clock, sides);
 }

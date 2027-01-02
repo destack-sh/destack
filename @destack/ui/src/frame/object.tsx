@@ -2,17 +2,25 @@ import { type ObjectRow, type ObjectType, toggleFavorite } from "@destack/object
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { state } from "@destack/theme/state";
-import { swatch } from "@destack/theme/tokens.stylex";
-import { type JSX, Show, usePageWindow } from "@destack/view";
+import { icon, space, swatch } from "@destack/theme/tokens.stylex";
+import { createSignal, type JSX, onFlush, Show, usePageWindow } from "@destack/view";
 import { copyLink, useShell } from "@destack/view/frame";
-import { ActionButton, ActionMenuButton } from "../action/index.ts";
+import { ActionButton, ActionMenuButton, ObjectActions } from "../action/index.ts";
 import { HeaderActions } from "../header/index.ts";
 import { ObjectEdited } from "../object-header/index.ts";
 import { ObjectShareButton } from "../object-share/index.ts";
+import { Separator } from "../separator/index.ts";
 import { FramePresence } from "./frame.tsx";
 
 /** The styles of an object's actions. */
 const styles = style.create({
+    // place a separator after the type's actions
+    separator: {
+        display: { default: "none", ":is([data-slot=action-button] + *)": "block" },
+        alignSelf: "center",
+        blockSize: icon.base,
+        marginInline: space[1],
+    },
     // show a favorite by its star alone
     star: { color: { default: null, ":is([aria-pressed=true])": swatch.yellowMark } },
 });
@@ -35,11 +43,18 @@ export function FrameObjectActions(properties: FrameObjectActionsProperties): JS
     // hide the link and the star on phones
     const pageWindow = usePageWindow();
     const shell = useShell();
+    const [element, setElement] = createSignal<Element | null>(null, { ownedWrite: true });
 
     return (
         <HeaderActions>
             <ObjectEdited row={properties.row} />
+
+            {/* Main actions */}
             {properties.children}
+            <ObjectActions row={properties.row} element={element()} />
+            <Separator orientation="vertical" xstyle={styles.separator} />
+
+            {/* Shared actions */}
             <FramePresence />
             <ObjectShareButton object={properties.object} row={properties.row} />
             <Show when={pageWindow.size() !== "compact"}>
@@ -54,7 +69,7 @@ export function FrameObjectActions(properties: FrameObjectActionsProperties): JS
                     xstyle={[state.hover, styles.star]}
                 />
             </Show>
-            <ActionMenuButton />
+            <ActionMenuButton ref={(button: Element) => onFlush(() => void setElement(button))} />
         </HeaderActions>
     );
 }
