@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { attributesOf, escapedHtml, unescaped } from "../markdown/html.ts";
 import { TextValue } from "../sequence/rich.ts";
-import type { TextBlock } from "../sequence/block.ts";
+import { TextBlock } from "../sequence/block.ts";
 import type { TextSpan } from "../sequence/mark.ts";
 import { CleanHtml } from "./clean.ts";
 import { piecesOf } from "./piece.ts";
@@ -198,18 +198,20 @@ function blocksOf(blocks: readonly TextBlock[]): string {
     // group consecutive list items
     const written: string[] = [];
     let open: "ul" | "ol" | undefined;
-    for (const block of blocks) {
+    for (const [index, block] of blocks.entries()) {
         // end the open list
-        const item = block.type === "list" ? ListItem.parse(block.value) : undefined;
-        const list = item === undefined ? undefined : item.style === "number" ? "ol" : "ul";
+        const list = listOf(block);
         if (open !== undefined && open !== list) {
             written.push(`</${open}>`);
         }
 
         // start a new list
-        if (item !== undefined && open !== list) {
-            const start = list === "ol" && item.start !== 1 ? ` start="${item.start}"` : "";
-            written.push(`<${list}${start}>`);
+        if (list !== undefined && open !== list) {
+            const end = blocks.findIndex((each, at) => at > index && listOf(each) !== list);
+            const items = blocks.slice(index, end === -1 ? undefined : end);
+            const { start } = ListItem.parse(block.value);
+            const first = list === "ol" && start !== 1 ? ` start="${start}"` : "";
+            written.push(`<${list}${directionOf(items)}${first}>`);
         }
         open = list;
         written.push(blockOf(block));
@@ -218,25 +220,43 @@ function blocksOf(blocks: readonly TextBlock[]): string {
     return [...written, ...(open === undefined ? [] : [`</${open}>`])].join("");
 }
 
+/** Read the list element of a block, undefined for one outside a list. */
+function listOf({ type, value }: TextBlock): "ul" | "ol" | undefined {
+    if (type !== "list") {
+        return undefined;
+    }
+
+    return ListItem.parse(value).style === "number" ? "ol" : "ul";
+}
+
+/** Write the direction of blocks as an attribute, empty for blocks without a letter. */
+function directionOf(blocks: readonly TextBlock[]): string {
+    const direction = TextBlock.direction(blocks);
+
+    return direction === undefined ? "" : ` dir="${direction}"`;
+}
+
 /** Write a block and its children. */
-function blockOf({ type, value, spans, blocks }: TextBlock): string {
-    // write the text and the children
+function blockOf(block: TextBlock): string {
+    // write the text, the children and the direction
+    const { type, value, spans, blocks } = block;
     const text = spansOf(spans);
     const inside = blocksOf(blocks);
+    const direction = directionOf([block]);
     if (type === "list") {
         return `<li>${text}${inside}</li>`;
     } else if (type === "heading") {
         const { level } = Heading.parse(value);
 
-        return `<h${level}>${text}</h${level}>${inside}`;
+        return `<h${level}${direction}>${text}</h${level}>${inside}`;
     } else if (type === "quote") {
-        return `<blockquote>${text}${inside}</blockquote>`;
+        return `<blockquote${direction}>${text}${inside}</blockquote>`;
     } else if (type === "codeBlock") {
         return `<pre><code>${text}</code></pre>`;
     } else if (type === "divider") {
         return "<hr>";
     } else if (type === "paragraph") {
-        return `<p>${text === "" ? "<br>" : text}</p>${inside}`;
+        return `<p${direction}>${text === "" ? "<br>" : text}</p>${inside}`;
     }
 
     // refuse other blocks
