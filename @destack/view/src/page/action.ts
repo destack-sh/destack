@@ -2990,7 +2990,7 @@ export class ActionRegistry {
                   action.icon);
 
         // title no object that reads as its time, such as a backup
-        const isTitled = call?.title !== undefined && call.object.presentation.time === undefined;
+        const isTitled = call?.title !== undefined && call.object.titleTime === undefined;
 
         return {
             packageId: action.package.id,

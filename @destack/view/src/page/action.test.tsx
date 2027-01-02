@@ -4864,7 +4864,7 @@ test("title only what reads by its title", () => {
                 at: field.time().labeled(t`time`),
             },
             access: { permissions: { read: none() } },
-            traits: [presentable({ title: "title", time: "at" })],
+            traits: [presentable({ title: ["title", "at"] })],
         },
         (method) => ({ create: method.create({ permission: "read" }) }),
     );
