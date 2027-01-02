@@ -1013,7 +1013,7 @@ export class Origin {
         const [files, entry, mounted] = await Promise.all([
             this.#views.catalogs(image, view.entrypoint),
             this.#views.head(image, view.entrypoint, "", "static"),
-            this.#views.head(image, view.render.module, "", "start"),
+            this.#views.head(image, view.render.module, "", "mount"),
         ]);
 
         // describe the view at the origin of the app
@@ -2735,7 +2735,7 @@ export class Origin {
             }
 
             // answer the head of the mount module
-            const mounted = await this.#views.head(page.image, shown.module, base, "start");
+            const mounted = await this.#views.head(page.image, shown.module, base, "mount");
             const answer: PageHead = {
                 script: mounted.script,
                 stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
@@ -2798,7 +2798,8 @@ export class Origin {
         const root = isShell ? base : `${base}${ViewDescription.root(name, view)}`;
         const shown = { view: name, base, root };
         const context = await this.#context(found, image, shown, [...catalogs.values()], visit);
-        const imports = view.module === null ? "static" : "start";
+        const imports =
+            view.module === null ? "static" : page.visitor.kind === "person" ? "start" : "mount";
         const head =
             found.source.kind === "checkout"
                 ? await this.#views.live(image, view, base, name)

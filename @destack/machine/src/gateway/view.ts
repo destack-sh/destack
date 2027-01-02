@@ -188,7 +188,7 @@ export class OriginView {
         image: Digest,
         path: string,
         base: string,
-        imports: "static" | "start",
+        imports: "static" | "mount" | "start",
     ): Promise<PageHead> {
         return this.#heads.read(`${image} ${base} ${path} ${imports}`, async () => {
             // resolve the page's bundle head over its host
