@@ -82,27 +82,46 @@ export class PageCache {
             RetryPolicy.draw(`${this.#store.root} ${failures}`),
         );
         const passed = timeout === undefined ? undefined : clock.timeout(timeout);
+        const isRetried = (error: unknown): boolean => {
+            // go on while the link is down, or for a lost request until the timeout
+            signal.throwIfAborted();
+            const isLost = NetworkError.is(error, "FETCH_UNAVAILABLE");
+
+            return passed === undefined
+                ? Failure.isOutage(Failure.of(error))
+                : !network.isOnline || (isLost && !passed.aborted);
+        };
         for (;;) {
             const ending =
                 timeout === undefined ? signal : AbortSignal.any([signal, clock.timeout(timeout)]);
-            try {
-                // write from one tab at once
-                return await locks.request(LOCK_NAME, { signal: ending }, () =>
-                    this.#update(ending),
-                );
-            } catch (error) {
-                // go on while the link is down, or for a lost request until the timeout
-                signal.throwIfAborted();
-                const isLost = NetworkError.is(error, "FETCH_UNAVAILABLE");
-                const isRetried =
-                    passed === undefined
-                        ? Failure.isOutage(Failure.of(error))
-                        : !network.isOnline || (isLost && !passed.aborted);
-                if (!isRetried) {
-                    throw error;
-                }
-                losses.fail();
-                await losses.wait(signal);
+            // ask from one tab at once, which waits before the next one asks
+            const isStored = await locks
+                .request(LOCK_NAME, { signal: ending }, async () => {
+                    try {
+                        await this.#update(ending);
+
+                        return true;
+                    } catch (error) {
+                        // fail where no retry helps
+                        if (!isRetried(error)) {
+                            throw error;
+                        }
+                        losses.fail();
+                        await losses.wait(signal);
+
+                        return false;
+                    }
+                })
+                .catch((error: unknown) => {
+                    // wait for the lock again after a timeout without a link
+                    if (!isRetried(error)) {
+                        throw error;
+                    }
+
+                    return false;
+                });
+            if (isStored) {
+                return;
             }
         }
     }

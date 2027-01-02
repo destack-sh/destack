@@ -78,7 +78,6 @@ function open(set: OfflinePageSet) {
     const simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("device");
     const requests: string[] = [];
-    const server = { set, lost: new Set<string>(), requests };
     const headers = { "cache-control": FileResponse.cacheControl("immutable") };
     const fetch = async ({ url }: Request) => {
         const { pathname } = new URL(url);
@@ -91,6 +90,7 @@ function open(set: OfflinePageSet) {
             ? new Response("lost", { status: 404 })
             : new Response("code", { headers });
     };
+    const server = { set, lost: new Set<string>(), requests, answer: fetch };
     const network = { ...environment.network, fetch };
     const pages = new PageCache(ORIGIN, { ...environment, network });
     const store = new PageStorage(ORIGIN, environment.storage);
@@ -281,6 +281,38 @@ test("stop storing the pages at the limit while the link is up", async () => {
             ["GATEWAY_TIMEOUT", 1],
         ],
         pages: ["ada a", "ada a"],
+    });
+});
+
+test("ask a failing server from one follower at once", async () => {
+    // store build a, then follow build b for the page, its worker and three apps
+    const { server, pages, read, openOver, environment, simulation } = open(describe(ADA, "a"));
+    const { signal } = new AbortController();
+    const next = { installation: "home", link: Digest.parse("b".repeat(64)), user: ADA };
+    await pages.follow(ADA, signal);
+    server.set = describe(ADA, "b");
+    let isDown = true;
+    let asked = 0;
+    const busy = async () => new Response("busy", { status: 503 });
+    const count = (request: Request) => {
+        asked += new URL(request.url).pathname === OriginPath.page ? 1 : 0;
+
+        return isDown ? busy() : server.answer(request);
+    };
+    const following = Array.from({ length: 5 }, () =>
+        openOver(() => true, count).renew(next, signal),
+    );
+    await simulation.run(environment.clock.now() + 40_000);
+    const failing = { asked, pages: await read() };
+
+    // answer again
+    isDown = false;
+    await simulation.wait(Promise.all(following));
+
+    // expect the requests of one follower after the next, then the later pages
+    expect({ failing, pages: await read() }).toEqual({
+        failing: { asked: 19, pages: ["ada a", "ada a"] },
+        pages: ["ada b", "ada b"],
     });
 });
 
