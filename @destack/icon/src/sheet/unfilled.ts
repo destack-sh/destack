@@ -612,6 +612,7 @@ export const UNFILLED = [
     "dollar",
     "dollar-sign",
     "done",
+    "door-plan",
     "door-swing",
     "dot",
     "dot-product",
