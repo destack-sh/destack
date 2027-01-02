@@ -168,10 +168,21 @@ function ObjectTrailSteps<State extends schema.Object>(
                     }
                 >
                     {(opened) => (
-                        <>
-                            <ObjectTrailInstallation view={properties.view} />
-                            <ObjectTrailList view={properties.view} list={opened()} />
-                        </>
+                        <Show
+                            when={opened().location.route === properties.view.start()}
+                            fallback={
+                                <>
+                                    <ObjectTrailStart>
+                                        <ObjectTrailInstallation view={properties.view} />
+                                    </ObjectTrailStart>
+                                    <ObjectTrailList view={properties.view} list={opened()} />
+                                </>
+                            }
+                        >
+                            <ObjectTrailStart>
+                                <ObjectTrailList view={properties.view} list={opened()} />
+                            </ObjectTrailStart>
+                        </Show>
                     )}
                 </Show>
             </Show>
@@ -263,11 +274,9 @@ function ObjectTrailParents<State extends schema.Object>(
                     when={parent()}
                     fallback={
                         <Show when={!isPeeked}>
-                            <ObjectTrailInstallation view={properties.view} />
-                            <BreadcrumbItem>
-                                <BreadcrumbEllipsis />
-                            </BreadcrumbItem>
-                            <BreadcrumbSeparator />
+                            <ObjectTrailStart>
+                                <ObjectTrailInstallation view={properties.view} />
+                            </ObjectTrailStart>
                             <ObjectTrailListing
                                 view={properties.view}
                                 type={object().type}
@@ -318,6 +327,22 @@ function ObjectTrailList<State extends schema.Object>(properties: {
                 <BreadcrumbLink {...link.up(destinationOf(properties.list))}>
                     <ObjectLayoutTitle query={query} />
                 </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+        </>
+    );
+}
+
+/** Render the first step of a trail, then the steps that do not fit. */
+function ObjectTrailStart(properties: {
+    /** The first step. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    return (
+        <>
+            {properties.children}
+            <BreadcrumbItem>
+                <BreadcrumbEllipsis />
             </BreadcrumbItem>
             <BreadcrumbSeparator />
         </>
