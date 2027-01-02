@@ -1,5 +1,5 @@
 import { Role } from "@destack/access";
-import { present, schema, found } from "@destack/schema";
+import { present, schema, found, nth } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice, share } from "../object/index.ts";
 import { document, documentParent, remark, review, edit } from "../test/notes.ts";
@@ -12,6 +12,11 @@ import { auditedCalls } from "@destack/object/test";
 
 /** A pause past the documents' ten-minute revision session, so the next edit starts a revision. */
 const SESSION_GAP = 11 * 60_000;
+
+/** Write the text of an email in German. */
+function letter(...paragraphs: readonly string[]): string {
+    return TestNotification.letter(paragraphs, "Benachrichtigungseinstellungen");
+}
 
 test("push to phones", async () => {
     await using fixture = await TestNotification.open();
@@ -238,7 +243,20 @@ test("encrypt emailed content", async () => {
         sent: fixture.mails.sent
             .filter((mail) => mail.to === "alice@example.test")
             .map((mail) => [mail.to, schema.string().parse(mail.text)]),
-    }).toEqual({ leaking: [], sent: [["alice@example.test", `@alice${text}`]] });
+    }).toEqual({
+        leaking: [],
+        sent: [
+            [
+                "alice@example.test",
+                TestNotification.letter([
+                    "bob mentioned you in space",
+                    "Launch plan",
+                    `@alice${text}`,
+                    `Open:\n${TestNotification.link(document.reference(fixture.scope.spaceId, plan.id))}`,
+                ]),
+            ],
+        ],
+    });
 });
 
 test("collect summaries", async () => {
@@ -337,8 +355,18 @@ test("collect summaries", async () => {
         [
             [
                 "erin@example.test",
-                "Scheduled summary",
-                "Launch plan: alice shared this with you · 1 more",
+                "2 notifications",
+                TestNotification.letter([
+                    "2 notifications",
+                    [
+                        "Launch plan",
+                        "alice shared this with you · 1 more",
+                        TestNotification.link(document.reference(fixture.scope.spaceId, plan.id)),
+                    ].join("\n"),
+                    `Open inbox:\n${TestNotification.link(
+                        notification.reference(fixture.homeScope("erin").spaceId, shared),
+                    )}`,
+                ]),
             ],
         ],
         [["sent", "Synced"]],
@@ -395,8 +423,14 @@ test("translate emails and summaries", async () => {
     await fixture.simulation.idle();
     await fixture.wait((Date.UTC(2026, 8, 28, 18, 0) - fixture.clock.now()) / 60_000);
     await fixture.simulation.idle();
+    const { entries } = await fixture.inbox("erin");
+    const latest = nth(
+        entries.toSorted((left, right) => right.notice.occurredAt - left.notice.occurredAt),
+        0,
+    );
+    const open = TestNotification.link(document.reference(fixture.scope.spaceId, plan.id));
     expect([
-        (await fixture.inbox("erin")).entries.length,
+        entries.length,
         fixture.mails.sent
             .filter((mail) => mail.to === "erin@example.test")
             .map((mail) => [mail.subject, mail.text]),
@@ -404,9 +438,37 @@ test("translate emails and summaries", async () => {
         3,
         [
             // NOTE #Broken: lines stay English, test builds lack engine catalogs (NOTICE-LINE-CATALOGS)
-            ["Launch plan: alice hat das mit dir geteilt", "Du kannst ansehen"],
-            ["Rewrote the intro: Dokument geändert", "Edited document"],
-            ["Geplante Zusammenfassung", "Added a timeline: Dokument geändert"],
+            [
+                "Launch plan · alice hat das mit dir geteilt",
+                letter(
+                    "alice hat das mit dir geteilt in space",
+                    "Launch plan",
+                    "Du kannst ansehen",
+                    `Öffnen:\n${open}`,
+                ),
+            ],
+            [
+                "Rewrote the intro · Dokument geändert",
+                letter(
+                    "Dokument geändert in space",
+                    "Rewrote the intro",
+                    "Edited document",
+                    `Öffnen:\n${open}`,
+                ),
+            ],
+            [
+                "1 Benachrichtigung",
+                letter(
+                    "1 Benachrichtigung",
+                    `Added a timeline\nDokument geändert\n${open}`,
+                    `Inbox öffnen:\n${TestNotification.link(
+                        notification.reference(
+                            fixture.homeScope("erin").spaceId,
+                            latest.notification.id,
+                        ),
+                    )}`,
+                ),
+            ],
         ],
     ]);
 

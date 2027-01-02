@@ -1,5 +1,4 @@
 import { Message } from "@destack/locale";
-import type { Content } from "@destack/message/object";
 import { type Action, ActionCallDescription, TITLE_LINE } from "@destack/object";
 import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -37,11 +36,6 @@ export class NotificationContent {
     /** Write the object and what happened on one line, as an email's subject. */
     line(): string {
         return this.object === undefined ? this.title : `${this.object}: ${this.title}`;
-    }
-
-    /** Write an email. */
-    email(): Content {
-        return { channel: "email", subject: this.line(), text: this.body };
     }
 }
 

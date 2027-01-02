@@ -11,6 +11,7 @@ import {
 import type { Controller } from "@destack/db/database";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import {
+    AccessChanges,
     AccessPresentation,
     accessRequest,
     grantRequest,
@@ -24,6 +25,7 @@ import {
     type ResultOf,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
+import { installation } from "@destack/installation/object";
 import { Mention } from "@destack/object/markdown";
 import { nth, present, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
@@ -134,7 +136,9 @@ export async function tell(
         : undefined;
     const asked =
         request !== undefined
-            ? readPermissions(call, request)
+            ? request.isAct
+                ? await readChanges(call, request)
+                : readPermissions(call, request)
             : type.same(accessRequest)
               ? readAccess(row)
               : undefined;
@@ -171,6 +175,7 @@ export async function tell(
                 host: about,
                 recipients: [person],
                 reason,
+                ...(request?.isAct === true ? { title: declared.description.title } : {}),
                 change: (locale) => ({ title: title(locale), text: passage }),
                 count: Math.max(1, first.size),
                 ...(emoji === undefined ? {} : { emoji }),
@@ -186,13 +191,35 @@ export async function tell(
     return {};
 }
 
+/** Read what the plan of an update lets an app do and deletes, empty for another act. */
+async function readChanges(
+    call: MethodCall,
+    { row }: GrantRequest,
+): Promise<(locale: Localization) => string> {
+    // read the installation to update
+    const { parent, permissions, scope } = row;
+    const isUpdate = parent !== null && installation.is({ ...parent, scope });
+    const updated = isUpdate
+        ? await call.read(installation).findFirst({
+              where: { scope: SpaceId.parse(scope), id: installation.identifier(parent.id) },
+          })
+        : undefined;
+
+    // take the changes of the plan it asks for, which a later plan replaces
+    const isAsked = permissions.some(({ where }) => where?.["rollout"] === updated?.rollout);
+    const changes = isAsked ? updated?.changes : undefined;
+
+    return (locale) =>
+        changes === undefined || changes === null ? "" : AccessChanges.write(changes, locale);
+}
+
 /** Read what a grant request asks for and for how long. */
 function readPermissions(
     call: MethodCall,
     request: GrantRequest,
 ): (locale: Localization) => string {
-    // describe the access but of an act, and see whether some has neither an end nor a condition
-    const entries = request.isAct ? [] : request.row.permissions;
+    // describe the access, and see whether some has neither an end nor a condition
+    const entries = request.row.permissions;
     const access = AccessPresentation.merge(
         entries.map((entry) => AccessPresentation.of(entry, (type) => call.type(type))),
     );

@@ -950,6 +950,7 @@
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/icon": "workspace:*",
         "@destack/installation": "workspace:*",
@@ -962,7 +963,6 @@
         "@destack/sync": "workspace:*",
       },
       "devDependencies": {
-        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/machine": "workspace:*",
@@ -972,12 +972,10 @@
         "@types/bun": "1.5.0",
       },
       "peerDependencies": {
-        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/test": "workspace:*",
       },
       "optionalPeers": [
-        "@destack/email",
         "@destack/environment",
         "@destack/test",
       ],

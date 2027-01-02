@@ -1,11 +1,13 @@
 import { t } from "@destack/locale";
 import { approval, grantRequest, relationship } from "@destack/object";
+import { eq } from "@destack/db";
+import { installation } from "@destack/installation/object";
 import { principal, Role, type StepUp } from "@destack/access";
 import objectPackage from "@destack/object/package";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { NotificationContent } from "../notification/content.ts";
-import { nth } from "@destack/schema";
+import { Digest, nth, present } from "@destack/schema";
 import { draft } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
@@ -236,4 +238,55 @@ test("ask the managers for access, and grant it once approved", async () => {
         .client(objectPackage)
         .grantRequest.get({ ...grantRequest.in(scope.spaceId), id: asked.id });
     expect([state, await told()]).toEqual(["approved", []]);
+});
+
+test("say what an update changes, for the plan it asks for", async () => {
+    // find an installed app, which asks for its own updates
+    await using fixture = await TestNotification.open();
+    const { scope, space } = fixture;
+    const [installed] = await space.database.select().from(installation.table);
+    const { id } = present(installed, "an installed app");
+    const app = principal.installation.reference(scope.spaceId, id);
+    const asked = Digest.parse("a".repeat(64));
+    const other = Digest.parse("b".repeat(64));
+
+    // store what the plan changes, as the machine does
+    await space.database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set({
+                rollout: asked,
+                changes: { access: [], deletions: [{ title: "notes", isPartial: false }] },
+            })
+            .where(eq(installation.table.id, id));
+    });
+
+    // ask for that plan, then for another
+    for (const rollout of [asked, other]) {
+        await space
+            .as(app)
+            .client(objectPackage)
+            .grantRequest.create({
+                ...grantRequest.in(scope.spaceId),
+                parent: { ...installation.typeReference, id },
+                delegate: app,
+                permissions: [
+                    {
+                        permission: installation.permission("apply"),
+                        scope: scope.spaceId,
+                        objectId: id,
+                        where: { rollout },
+                    },
+                ],
+                reason: t`Update Notes`,
+            });
+        await fixture.simulation.idle();
+    }
+
+    // expect the changes of the plan that the installation has, and none of the other
+    const told = (await fixture.notices()).filter((row) => row.name === "approval");
+    expect(told.map((row) => [NotificationContent.of(row).line(), row.body])).toEqual([
+        ["Update Notes: Needs your approval", "Deletes notes"],
+        ["Update Notes: Needs your approval", ""],
+    ]);
 });

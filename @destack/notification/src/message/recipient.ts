@@ -30,14 +30,17 @@ export class Recipient {
     readonly locale: LocaleTag;
     /** The person's time zone. */
     readonly timeZone: TimeZone;
+    /** What emails to the person link. */
+    readonly links: accountObject.Recipient["links"];
     /** The destinations the person receives messages at: desktops, browsers and email. */
     readonly destinations: readonly RecipientDestination[];
 
     /** List a person's destinations from account's recipient row. */
     constructor(row: accountObject.Recipient, person: Identifier<"user">) {
-        // take the language and time zone
+        // take the language, the time zone and the links
         this.locale = row.locale;
         this.timeZone = row.timeZone;
+        this.links = row.links;
 
         // list the desktops, the browsers and the email with their person
         this.destinations = [
