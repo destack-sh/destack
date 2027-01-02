@@ -5,6 +5,7 @@ export * from "./object/screen.ts";
 export * from "./appearance.ts";
 export * from "./heading.ts";
 export * from "./access.ts";
+export * from "./changes.ts";
 export * from "./level.ts";
 export * from "./step.ts";
 export * from "./choice.ts";

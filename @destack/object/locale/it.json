@@ -188,6 +188,11 @@
             "locations": ["src/access/ask.ts"],
             "translation": "oggetto"
         },
+        "18a7bdaihxoff": {
+            "source": "{$actions} until {$time}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "{$actions} fino al {$time}"
+        },
         "18pji2tos7fil": {
             "source": "The file is damaged, too large or of another kind.",
             "locations": ["src/error/error.ts"],
@@ -636,6 +641,11 @@
             "locations": ["src/trait/shareable.ts"],
             "translation": "accesso"
         },
+        "1p4brhns0pg6u": {
+            "source": "some {$things}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "una parte di {$things}"
+        },
         "1p6aw6te340w5": {
             "source": "Embedded in",
             "context": "option",
@@ -867,6 +877,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Il tempo per ripristinare è scaduto."
         },
+        "1x228891r8vj7": {
+            "source": "{$count} more",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "Altre {$count}"
+        },
         "1x4bmhlbgvb41": {
             "source": "Enter a value",
             "locations": ["src/error/detail.ts"],
@@ -1007,6 +1022,11 @@
             "source": "The space has no storage left.",
             "locations": ["src/error/error.ts"],
             "translation": "Lo spazio non ha più spazio di archiviazione."
+        },
+        "23vt5x0y5vq4w": {
+            "source": "Deletes {$things}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "Elimina {$things}"
         },
         "242ewfk0s3wlw": {
             "source": "Something stopped in your browser.",
@@ -1420,6 +1440,11 @@
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{modifica del ramo}} * {{modifiche del ramo}}"
         },
+        "2kz8kddqe6xbq": {
+            "source": "some values of {$field} in {$things}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "alcuni valori di {$field} in {$things}"
+        },
         "2labzzjs9sxe8": {
             "source": "{$objects} shared",
             "locations": ["src/access/relationship.ts"],
@@ -1785,6 +1810,11 @@
             "locations": ["src/trait/snoozable.ts"],
             "translation": "posticipato"
         },
+        "30wkxn1sl21pk": {
+            "source": "Deletes {$things} and wants to {$actions}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "Elimina {$things} e vuole {$actions}"
+        },
         "31am9ga9u31xm": {
             "source": "Expire",
             "context": "action",
@@ -2019,6 +2049,16 @@
             "locations": ["src/display/display.ts"],
             "translation": "Grafico"
         },
+        "39h3pp0kt0gkx": {
+            "source": "{$field} of {$things}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "{$field} di {$things}"
+        },
+        "39phiier1qrik": {
+            "source": "{$requester} wants to {$actions}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "{$requester} vuole {$actions}"
+        },
         "39tytd6828k93": {
             "source": "Tree",
             "context": "title",
@@ -2218,6 +2258,11 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "inizia con"
+        },
+        "3id49xlg5vhkk": {
+            "source": "Wants to {$actions}",
+            "locations": ["src/presentation/changes.ts"],
+            "translation": "Vuole {$actions}"
         },
         "3idt3d95faao9": {
             "source": "You shared with many new email addresses today. Try again tomorrow.",
