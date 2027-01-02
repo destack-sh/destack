@@ -7,7 +7,7 @@ import { auditedCalls } from "@destack/object/test";
 import { present, schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { connection, loan, watch } from "../object/index.ts";
+import { connection, loan, receiver, watch } from "../object/index.ts";
 import connectionPackage from "../package.ts";
 
 /** The provider, which signs people in, answers who they are and signs its reports. */
@@ -281,33 +281,33 @@ test("send a report again until the borrower answers", async () => {
     statuses.set("one.test", 503);
     await report("ada@provider.test");
     await settle();
-    const [failed] = await home.database.select().from(loan.table);
+    const [failed] = await home.database.select().from(receiver.table);
     statuses.set("one.test", 202);
     await company.simulation.run(company.environment.clock.now() + 60_000);
     await settle();
-    const [answered] = await home.database.select().from(loan.table);
+    const [answered] = await home.database.select().from(receiver.table);
     const sent = reports.splice(0);
 
     // forget a borrower that no longer takes reports
     statuses.set("one.test", 404);
     await report("ada@provider.test");
     await settle();
-    const [row] = await home.database.select().from(loan.table);
+    const receivers = await home.database.select().from(receiver.table);
     await report("ada@provider.test");
     await settle();
     expect({
         sent: [...new Set(sent)],
         isRepeated: sent.length > 1,
-        waiting: [failed?.reportedAt !== null, answered?.reportedAt !== null],
+        waiting: [failed?.reportedAt, answered?.reportedAt].map((at) => typeof at === "number"),
         gone: reports,
-        receiver: [row?.receiver, row?.token, row?.reportedAt],
+        receivers,
         watches: await world.watches(),
     }).toEqual({
         sent: ["one.test secret of one.test ''"],
         isRepeated: true,
         waiting: [true, false],
         gone: ["one.test secret of one.test ''"],
-        receiver: [null, null, null],
+        receivers: [],
         watches: [],
     });
 });
@@ -377,10 +377,20 @@ test("refuse to report or watch as an app or a person", async () => {
 });
 
 test("watch through an integration without a webhook", async () => {
-    const { company, office, first, own, registered, lend } = await open();
+    const { company, office, home, first, registered, lend } = await open();
     const one = await lend(company, first, "one.test");
+    const receivers = async () =>
+        (await home.database.select().from(receiver.table)).map(({ url, token }) => [url, token]);
+    await one.watch();
+    const before = await receivers();
+
+    // remove the webhook, and watch again
     const publisher = office.person(company.owner).client(connectionPackage);
     await publisher.integration.update({ scope: office.scope, id: registered.id, webhook: null });
-    expect(await one.watch()).toEqual({ target: null });
-    expect((await own.loan.findMany({ scope: one.scope }))[0]?.receiver).toBe(null);
+    const answer = await one.watch();
+    expect({ before, answer, after: await receivers() }).toEqual({
+        before: [["https://one.test/reports", "secret of one.test"]],
+        answer: { target: null },
+        after: [],
+    });
 });

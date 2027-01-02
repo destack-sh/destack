@@ -42,7 +42,7 @@ import {
     IntegrationIssuer,
     Registration,
 } from "../object/integration.ts";
-import { REPORT_ID, REPORT_TOKEN } from "../object/loan.ts";
+import { REPORT_ID, REPORT_TOKEN } from "../object/receiver.ts";
 import { IssuedInstallation, Issuer } from "../object/issuer.ts";
 import {
     EXPIRED,

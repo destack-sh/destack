@@ -21,6 +21,7 @@ import {
     REFRESH_CONTROLLER,
 } from "../object/connection.ts";
 import { loan } from "../object/loan.ts";
+import { receiver } from "../object/receiver.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
     PERSON_KINDS,
@@ -131,21 +132,26 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                         context.scope,
                     ),
                 handle: async (context) => {
-                    // mark the loans whose borrowers take reports
-                    const loans = await context.read(loan.table).findMany({
-                        where: {
-                            parent: { id: context.input.connection },
-                            receiver: { isNotNull: true },
-                        },
-                    });
+                    // find the receivers of its loans
+                    const loans = await context
+                        .read(loan.table)
+                        .findMany({ where: { parent: { id: context.input.connection } } });
+                    const receivers = await context
+                        .read(receiver.table)
+                        .findMany({ where: { parent: { id: { in: loans.map(({ id }) => id) } } } });
+
+                    // mark each one
                     await context.mutate(
                         tokens.self(context.now),
-                        loans.map((row) =>
-                            loan.call("update", { ...loan.target(row), reportedAt: context.now }),
+                        receivers.map((row) =>
+                            receiver.call("update", {
+                                ...receiver.target(row),
+                                reportedAt: context.now,
+                            }),
                         ),
                     );
 
-                    return { isWatched: loans.length > 0 };
+                    return { isWatched: receivers.length > 0 };
                 },
             },
             complete: {

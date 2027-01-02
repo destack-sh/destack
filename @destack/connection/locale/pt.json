@@ -80,6 +80,16 @@
                 "* {{empréstimos}}"
             ]
         },
+        "1wqyc6djnva94": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{receiver}}",
+                "* {{receivers}}"
+            ],
+            "locations": ["src/object/receiver.ts"],
+            "translation": ".input {$count :number} .match $count one {{recetor}} * {{recetores}}"
+        },
         "1wtnya373tzqh": {
             "source": "Waiting for the sign-in.",
             "locations": ["src/object/connection.ts"],

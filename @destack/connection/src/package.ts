@@ -1,7 +1,14 @@
 import { user } from "@destack/account/object";
 import { defineMount, definePackage } from "@destack/object";
 import { ConnectionError } from "./error/error.ts";
-import { authorizationRequest, connection, integration, loan, watch } from "./object/index.ts";
+import {
+    authorizationRequest,
+    connection,
+    integration,
+    loan,
+    receiver,
+    watch,
+} from "./object/index.ts";
 import { connectionVault } from "./stack/vault.ts";
 import { t } from "@destack/locale";
 
@@ -17,7 +24,7 @@ export default definePackage({
     description: t`Connect external accounts once, and call their APIs with credentials in a vault.`,
     icon: "plug",
     color: "blue",
-    objects: [integration, connection, authorizationRequest, loan, watch],
+    objects: [integration, connection, authorizationRequest, loan, receiver, watch],
     mounts: [defineMount({ name: "webhooks", path: "/webhooks" })],
     // the vault the connections keep their credentials in
     resources: [connectionVault],

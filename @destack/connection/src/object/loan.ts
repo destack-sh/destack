@@ -6,15 +6,6 @@ import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { connection, ConnectionLease } from "./connection.ts";
 
-/** The header with the secret of a report. */
-export const REPORT_TOKEN = "connection-report-token";
-
-/** The header with the identifier of a report. */
-export const REPORT_ID = "connection-report-id";
-
-/** An address that takes reports. */
-const ReceiverUrl = schema.url({ protocol: /^https$/u });
-
 /** What a watch gives the provider, null where the provider reports to each address itself. */
 const LoanWatch = schema.object({
     /** The receiver at the provider, such as a topic. */
@@ -61,12 +52,6 @@ export const loan = defineObject(
             subject: field.string(schema.string().min(1)).optional().immutable().hidden(),
             /** When its person was last found in the borrower's space. */
             checkedAt: field.time().hidden(),
-            /** Where the borrower takes reports of changes, absent for a borrower that does not. */
-            receiver: field.string(ReceiverUrl).optional().hidden(),
-            /** The secret that each report has, absent without a receiver. */
-            token: field.string(schema.string().min(1)).sensitive().optional().hidden(),
-            /** When the provider reported a change, absent once the borrower has the report. */
-            reportedAt: field.time().optional().hidden(),
         },
         access: {
             permissions: {
@@ -93,11 +78,11 @@ export const loan = defineObject(
             fields: ["borrower", "installation", "object", "scopes", "resource"],
             isPredicted: false,
         }),
-        /** Record a check of its person or a report, as the connection package. */
+        /** Record a check of its person, as the connection package. */
         update: method.update({
             permission: "control",
             visibility: "package",
-            fields: ["checkedAt", "receiver", "token", "reportedAt"],
+            fields: ["checkedAt"],
         }),
         /** Lease the connection's protocol and current credential to the borrower. */
         lease: method.query({
@@ -113,7 +98,7 @@ export const loan = defineObject(
             permission: "lease",
             input: schema.object({
                 /** The address that takes the reports. */
-                receiver: ReceiverUrl,
+                receiver: schema.url({ protocol: /^https$/u }),
                 /** The secret that each report has. */
                 token: schema.sensitive(schema.string().min(1)),
             }),

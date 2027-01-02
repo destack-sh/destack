@@ -55,6 +55,7 @@ import {
     connectionServer,
     IntegrationWebhookServer,
     loanServer,
+    receiverServer,
     watchServer,
     Runner,
     ConnectionCredential,
@@ -724,6 +725,7 @@ export class TestConnection {
                     implementation: defineServer(connectionPackage, {
                         mounts: { webhooks: reports.fetch },
                         objects: {
+                            receiver: receiverServer(tokens),
                             watch: watchServer(tokens),
                             connection: connectionServer(tokens),
                             loan: loanServer(tokens),

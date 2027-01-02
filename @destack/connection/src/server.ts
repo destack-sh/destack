@@ -8,6 +8,7 @@ import { integrationServer } from "./server/integration.ts";
 import { loanServer } from "./server/loan.ts";
 import { Connection } from "./object/connection.ts";
 import { integration } from "./object/integration.ts";
+import { receiverServer } from "./server/receiver.ts";
 import { ConnectionCredential } from "./server/token.ts";
 import { watchServer } from "./server/watch.ts";
 import { IntegrationWebhookServer } from "./server/webhook.ts";
@@ -34,6 +35,7 @@ export default defineServer(connectionPackage, (context) => {
             connection: connectionServer(tokens),
             integration: integrationServer(tokens),
             loan: loanServer(tokens),
+            receiver: receiverServer(tokens),
             watch: watchServer(tokens),
         },
         follows: [integration],
