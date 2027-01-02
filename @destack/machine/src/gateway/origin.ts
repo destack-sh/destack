@@ -2521,10 +2521,10 @@ export class Origin {
         const views = ViewDescription.list(reader.manifest);
         const read = ViewDescription.read(views, pathname);
 
-        // find the main view where its routes serve the path
+        // find the main view where it answers the path
         const main = ViewDescription.main(views);
         const shown = main === undefined ? undefined : views[main];
-        const isMain = shown !== undefined && ViewDescription.shows(shown, read.path);
+        const isMain = shown !== undefined && ViewDescription.answers(shown, read.path);
 
         // take the shell at the space's origin
         const isShell = page.mount.kind === "space";
@@ -2690,8 +2690,8 @@ export class Origin {
             return await this.#signIn(url.origin, asked, page, { requested: [] });
         }
 
-        // refuse a path no route reads, leaving its objects to the page
-        if (!ViewDescription.shows(view, view.path)) {
+        // refuse a path the view does not answer, leaving its objects to the page
+        if (!ViewDescription.answers(view, view.path)) {
             throw MachineError.of("ROUTE_NOT_FOUND", `route of '${view.path}' not found`);
         }
 
