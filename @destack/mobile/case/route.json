@@ -17,6 +17,11 @@
             "redirect": "https://destack.app/connect"
         },
         {
+            "address": "https://accounts.example.com/authorize?redirect_uri=https%3A%2F%2Funiverse.destack.app%2Foauth%2Fcallback&state=1",
+            "route": "provider",
+            "redirect": "https://universe.destack.app/oauth/callback"
+        },
+        {
             "address": "https://accounts.example.com/authorize?redirect_uri=https%3A%2F%2Fada.destack.space%2Fconnect",
             "route": "outside"
         },

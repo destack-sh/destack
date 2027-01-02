@@ -6,6 +6,7 @@
     <array>
         <string>applinks:$(DESTACK_HOME)</string>
         <string>webcredentials:$(DESTACK_HOME)</string>
+        <string>webcredentials:universe.$(DESTACK_HOME)</string>
     </array>
 </dict>
 </plist>

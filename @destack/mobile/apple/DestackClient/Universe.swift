@@ -29,12 +29,12 @@ struct Universe {
         }
     }
 
-    /// Read where a provider's sign-in returns to, absent unless Home's domain (RFC 6749 4.1.1).
+    /// Read where a provider's sign-in returns to, absent unless Home's domain or the issuer's.
     private func redirect(of url: URL) -> Redirect? {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let address = items.first { $0.name == "redirect_uri" }?.value
         guard let returned = address.flatMap(URL.init(string:)), returned.scheme == "https",
-            contains(returned), let host = returned.host(), host == domains.first
+            let host = returned.host(), host == domains.first || host == origin.host()
         else {
             return nil
         }

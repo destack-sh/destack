@@ -39,7 +39,7 @@ The app opens the links to `destack.app` that a person taps in other apps.
 
 A window that a page opens with a size, such as the page to connect an account, shows in a sheet over the page.
 A provider's sign-in opens in a sheet of the system with Safari's sessions, as providers such as Google refuse web views.
-Once the provider returns to a page of `destack.app`, the app loads the page in the window.
+Once the provider returns to a page of `destack.app` or to the issuer, the app loads the page in the window.
 All other windows of the universe open in place of the page, and other sites open in Safari.
 
 ### Universe
