@@ -95,21 +95,22 @@ export class LogTail<Entry extends TailEntry> {
         }
 
         // read past the window, the first read starting it at the first follower's sequence
-        this.#generation = generation;
         const start = this.#start ?? after;
-        this.#reading = this.#read(Math.max(start, this.#sequence), start, read);
+        this.#reading = this.#read(generation, start, read);
         await this.#reading;
     }
 
     /** Append one read's entries and bounds, ending the read in flight before anyone resumes. */
     async #read(
-        after: number,
+        generation: number,
         start: number,
         read: (after: number) => Promise<TailRead<Entry>>,
     ): Promise<void> {
         // append the read's entries, keeping its head and log start
         try {
-            const { entries, sequence, logStart, isLast } = await read(after);
+            const from = Math.max(start, this.#sequence);
+            const { entries, sequence, logStart, isLast } = await read(from);
+            this.#generation = generation;
             this.#start ??= start;
             this.#isLast = isLast;
             this.#entries.push(...entries);

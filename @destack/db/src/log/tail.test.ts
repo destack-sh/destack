@@ -25,3 +25,25 @@ test("read on until the head", async () => {
     expect(await next(0)).toEqual({ entries: log.slice(0, 2), sequence: 2, isLast: false });
     expect(await next(2)).toEqual({ entries: log.slice(2), sequence: 3, isLast: true });
 });
+
+test("read again after a failed read", async () => {
+    // read an empty log, then fail the read after a commit
+    const tail = new LogTail<TailEntry>();
+    const empty = { entries: [], sequence: 0, logStart: 0, isLast: true };
+    await tail.advance(0, 0, undefined, () => Promise.resolve(empty));
+    const failure = new Error("connection closed");
+    await expect(tail.advance(1, 0, undefined, () => Promise.reject(failure))).rejects.toBe(
+        failure,
+    );
+
+    // expect the commit's entry from the next read
+    const entry = { sequence: 1, transaction: "transaction-1", table: "note", scope: "space" };
+    await tail.advance(1, 0, undefined, () =>
+        Promise.resolve({ entries: [entry], sequence: 1, logStart: 0, isLast: true }),
+    );
+    expect(tail.page(0, new Set(["note"]), undefined, 10)).toEqual({
+        entries: [entry],
+        sequence: 1,
+        isLast: true,
+    });
+});
