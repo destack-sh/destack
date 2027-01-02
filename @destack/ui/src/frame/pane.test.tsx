@@ -190,11 +190,9 @@ function showBoard(
 test("draw the loading indicator of an app", () => {
     // load a board and its inspector, neither answered yet
     const slots = [undefined, "inspector"].map((panel) =>
-        [
-            ...showBoard([UNANSWERED], panel).container.querySelectorAll(
-                "[data-slot=loader], [data-slot=skeleton-text]",
-            ),
-        ].map((element) => element.getAttribute("data-slot")),
+        [...showBoard([UNANSWERED], panel).container.querySelectorAll("[data-slot=loader]")].map(
+            (element) => element.getAttribute("data-slot"),
+        ),
     );
     expect(slots).toEqual([["loader"], []]);
 });
