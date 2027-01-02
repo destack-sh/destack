@@ -549,6 +549,31 @@ test("title an object by the object it refers to", () => {
         },
         traits: [presentable({ title: ["label", "form.object"] })],
     });
+
+    // title a guest by whoever or whatever its kind refers to
+    const guest = defineObject({
+        name: "guest",
+        plural: "guests",
+        title: t`${plural(argument("count"), { one: "guest", other: "guests" })}`,
+        scope: space,
+        fields: {
+            who: field.variant({
+                person: {
+                    title: t.context("option")`Person`,
+                    members: { person: field.subject().labeled(t.context("label")`person`) },
+                },
+                thing: {
+                    title: t.context("option")`Thing`,
+                    members: { object: field.reference().labeled(t.context("label")`object`) },
+                },
+            }),
+        },
+        traits: [presentable({ title: "who" })],
+    });
+    const person = principal.user.reference(
+        "universe",
+        "user-01996ab0-0000-7000-8000-000000000003",
+    );
     const target = note.reference(
         "space-01996ab0-0000-7000-8000-000000000001",
         "note-01996ab0-0000-7000-8000-000000000002",
@@ -562,6 +587,8 @@ test("title an object by the object it refers to", () => {
         embed: shape.titleReference({ label: "", form: embed }),
         labeled: shape.titleReference({ label: "Plan", form: embed }),
         box: shape.titleReference({ label: "", form: { kind: "box" } }),
+        person: guest.titleReference({ who: { kind: "person", person } }),
+        thing: guest.titleReference({ who: { kind: "thing", object: target } }),
     }).toEqual({
         types: ["object", undefined, undefined],
         pin: target,
@@ -569,6 +596,8 @@ test("title an object by the object it refers to", () => {
         embed: target,
         labeled: undefined,
         box: undefined,
+        person,
+        thing: target,
     });
 });
 

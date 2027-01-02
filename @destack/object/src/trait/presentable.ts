@@ -34,6 +34,9 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
 /** The fields an object is titled by when its type names none, the first one it has. */
 const TITLE_FIELDS = ["title", "name"] as const;
 
+/** The kinds of value that refer to an object. */
+const REFERRING_KINDS: ReadonlySet<string> = new Set(["object", "person"]);
+
 /** The point a file field's image centres on as a cover: its middle. */
 export const COVER_FOCUS = 0.5;
 
@@ -87,6 +90,7 @@ export interface PresentableOptions {
     /**
      * The field titling each object, a string or a reference, `title` or `name` when absent.
      *
+     * A variant titles an object by what its current kind refers to, such as an attendee's `who`.
      * A second one refers to the object that titles one without a title, such as `form.object`.
      */
     readonly title?: string | readonly [field: string, reference: string];
@@ -210,7 +214,7 @@ export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDef
 const PresentationSchema = schema.object({
     /** The field titling each object, absent for a type titled by its identifier. */
     title: schema.string().min(1).exactOptional(),
-    /** The reference whose object titles one without a title: a field, or a member of its kinds. */
+    /** The reference whose object titles one without a title: a field, a variant or its member. */
     reference: schema.string().min(1).exactOptional(),
     /** The time that an object without a title reads as. */
     time: schema.string().min(1).exactOptional(),
@@ -457,8 +461,12 @@ export const Presentable = {
         // title by the given field or the first title field, decorating only a presentable type
         const options = Presentable.options(definition) ?? {};
         const fields = definition.fields ?? {};
-        const [given, reference] = [options.title ?? []].flat();
-        const title = given ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name));
+        const [given, other] = [options.title ?? []].flat();
+        const isVariant = given !== undefined && fields[given]?.type === "variant";
+        const reference = isVariant ? given : other;
+        const title = isVariant
+            ? undefined
+            : (given ?? TITLE_FIELDS.find((name) => Object.hasOwn(fields, name)));
         const isParent = title === "parent" && definition.nested !== undefined;
         if (
             title !== undefined &&
@@ -692,18 +700,23 @@ export const Presentable = {
         }
     },
 
-    /** Decide whether a path refers to an object: a reference field, or a member of its kinds. */
+    /** Decide whether a path refers to an object: a reference, or a member of a variant's kinds. */
     isReference(fields: Readonly<Record<string, Field>>, path: string): boolean {
         // read the field, and the member of its kinds
         const [name = "", member] = path.split(".");
         const type = fields[name]?.valueType;
 
-        return member === undefined
-            ? fields[name]?.isObjectReference === true
-            : type?.kind === "variant" &&
-                  type.kinds.some(({ members }) =>
-                      members.some((each) => each.name === member && each.type.kind === "object"),
-                  );
+        return (
+            (member === undefined && fields[name]?.isObjectReference === true) ||
+            (type?.kind === "variant" &&
+                type.kinds.some(({ members }) =>
+                    members.some(
+                        (each) =>
+                            (member === undefined || each.name === member) &&
+                            REFERRING_KINDS.has(each.type.kind),
+                    ),
+                ))
+        );
     },
 
     /** Decide whether a field says who an object is from: text, a person or another object. */
