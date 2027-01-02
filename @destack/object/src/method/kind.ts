@@ -80,6 +80,6 @@ export const KIND_ICONS: Readonly<Record<Exclude<MethodKind, "custom">, IconName
     replace: "replace",
     splice: "text-cursor-input",
     contains: "search",
-    copy: "copy",
+    copy: "copy-plus",
     series: "chart-line",
 };

@@ -56,7 +56,7 @@ export const invitation = defineObject(
             title: t.context("action")`Invite`,
             success: t`Invitation to ${argument("objects")} sent`,
             failure: t`Could not invite to ${argument("objects")}`,
-            icon: "mail-plus",
+            icon: "user-plus",
             isHidden: true,
             kind: "custom",
             permission: "grant",

@@ -189,7 +189,7 @@ const PROPERTY_TYPES = {
     boolean: { title: t.context("option")`Checkbox`, icon: "square-check", members: {} },
     date: { title: t.context("option")`Date`, icon: "calendar", members: {} },
     time: { title: t.context("option")`Date and time`, icon: "calendar-clock", members: {} },
-    subject: { title: t.context("option")`Person`, icon: "user", members: {} },
+    subject: { title: t.context("option")`Person`, icon: "circle-user", members: {} },
     url: { title: t.context("option")`URL`, icon: "link", members: {} },
     email: { title: t.context("option")`Email`, icon: "at-sign", members: {} },
     phone: { title: t.context("option")`Phone`, icon: "phone", members: {} },
