@@ -12,16 +12,22 @@ test("take the colors of the theme", () => {
             card,
             text: destackTheme.sample("foreground", scheme),
             muted: destackTheme.sample("mutedForeground", scheme),
+            solid: destackTheme.sample("solid", scheme),
+            solidText: destackTheme.sample("label", scheme),
             line: line.composite(Color.parse(card)).toString("hex"),
         };
     });
 
     expect(colors).toEqual(
-        [MAIL_PALETTE.light, MAIL_PALETTE.dark].map(({ card, text, muted, line }) => ({
-            card,
-            text,
-            muted,
-            line,
-        })),
+        [MAIL_PALETTE.light, MAIL_PALETTE.dark].map(
+            ({ card, text, muted, solid, solidText, line }) => ({
+                card,
+                text,
+                muted,
+                solid,
+                solidText,
+                line,
+            }),
+        ),
     );
 });
