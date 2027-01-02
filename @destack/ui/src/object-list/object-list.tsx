@@ -128,6 +128,9 @@ const GROUP_FOLD = "[data-slot=object-list-group-fold]";
 /** The controls of a band that a click on the band leaves to themselves. */
 const CONTROL = "button, [role=checkbox]";
 
+/** A list whose type has unread objects. */
+const UNREAD = ":is([data-unread] > *)";
+
 /** The styles of a list of objects and its group headings. */
 const styles = style.create({
     // lay an object's row out as its leading parts, its title, then its trailing values
@@ -229,6 +232,8 @@ const styles = style.create({
         minHeight: 0,
         position: "relative",
     },
+    // leave room for the unread mark before a row's first icon
+    unread: { "--destack-space-row-inset": space[4] },
     // line up each row's first icon with the header's
     viewport: {
         containerType: "inline-size",
@@ -238,7 +243,10 @@ const styles = style.create({
         flexGrow: 1,
         minHeight: 0,
         height: "auto",
-        paddingInline: `calc(${bar.inset} - ${space.rowInset})`,
+        paddingInline: {
+            default: `calc(${bar.inset} - ${space.rowInset})`,
+            [UNREAD]: space[1],
+        },
         paddingBlockEnd: space[8],
         // scroll the room above the rows away with them, as a heading sticks below a padding
         "::before": { content: "''", display: "block", flexShrink: 0, height: space[2] },
@@ -890,14 +898,20 @@ export function ObjectList<Row extends ObjectRow>(
         return new Place().with(creating(object), () => object.defaults(layout, context()));
     };
 
+    // leave room where the type marks unread objects
+    const isMarked = () => properties.state.object.presentation.unread !== undefined;
+
     return (
         <GridListProvider state={properties.state.grid}>
             {renderElement(
                 "div",
                 "object-list",
                 omit(properties, "state"),
-                [text.sm, styles.list],
+                [text.sm, styles.list, isMarked() && styles.unread],
                 {
+                    get "data-unread"() {
+                        return isMarked() ? "" : undefined;
+                    },
                     ref: [
                         place(starting),
                         handle(peekItem, {
