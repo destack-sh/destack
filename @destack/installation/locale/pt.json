@@ -53,16 +53,6 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{símbolo}} * {{símbolos}}"
         },
-        "18w6yqvtwyce": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{installed app}}",
-                "* {{installed apps}}"
-            ],
-            "locations": ["src/object/installation.ts"],
-            "translation": ".input {$count :number} .match $count one {{app instalada}} * {{apps instaladas}}"
-        },
         "19131q3jlgnft": {
             "source": "Ten years",
             "context": "option",
@@ -1036,6 +1026,11 @@
             "source": "Cannot run here",
             "locations": ["src/object/backup.ts"],
             "translation": "Não funciona aqui"
+        },
+        "k9qu5ed3foya": {
+            "source": [".input {$count :number}", ".match $count", "one {{app}}", "* {{apps}}"],
+            "locations": ["src/object/installation.ts"],
+            "translation": ".input {$count :number} .match $count one {{app}} * {{apps}}"
         },
         "lkb3ofkcg7l6": {
             "source": [
