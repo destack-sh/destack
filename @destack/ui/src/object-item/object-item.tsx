@@ -156,7 +156,7 @@ export function ObjectItemFields(properties: ObjectItemFieldsProperties): JSX.El
         const { object, row, without, parent } = properties;
 
         return object.card
-            .filter((name) => isTelling(object, row, name))
+            .filter((name) => object.hasValue(row, name))
             .filter((name) => !isOf(row[name], without) && !isShared(object, row, parent, name))
             .slice(0, properties.limit ?? FIELDS);
     };
@@ -201,19 +201,4 @@ function isOf(value: unknown, principal: ObjectReference | undefined): boolean {
         "id" in value &&
         value.id === principal.id
     );
-}
-
-/** Report whether a field tells something: any state, and any other value but its default. */
-export function isTelling(type: ObjectType, row: ObjectRow, name: string): boolean {
-    // leave out a field without a value, a concealed one, an empty text or list among them
-    const [field = name] = name.split(".");
-    const value = row[field] ?? null;
-    if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
-        return false;
-    }
-
-    // leave out a default such as no priority, but no state, whose first one tells too
-    const declared = type.fields[field];
-
-    return declared?.machine !== undefined || declared?.initial?.value !== value;
 }

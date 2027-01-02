@@ -44,7 +44,6 @@ import { useObjectNavigation } from "../object-chip/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { ObjectCover, useObjectColors, useObjectOccurrence } from "../object-cover/index.ts";
 import { ObjectPicture } from "../object-picture/index.ts";
-import { isTelling } from "../object-item/index.ts";
 import {
     ObjectFieldLabel,
     ObjectPropertiesValues,
@@ -785,12 +784,12 @@ function useObjectCard(): ObjectCardState {
 
 /** List the fields of an object's card its row has, as a row omits concealed ones. */
 function fieldsOf({ type, row }: LookupObject): readonly string[] {
-    return type.card.filter((name) => Object.hasOwn(row, name.split(".")[0] ?? ""));
+    return type.card.filter((name) => type.value(row, name) !== undefined);
 }
 
-/** List the fields of an object's card that tell something. */
+/** List the fields of an object's card with a value. */
 function filled(object: LookupObject): readonly string[] {
-    return fieldsOf(object).filter((name) => isTelling(object.type, object.row, name));
+    return fieldsOf(object).filter((name) => object.type.hasValue(object.row, name));
 }
 
 /** List the names after leaving out the first fact's. */

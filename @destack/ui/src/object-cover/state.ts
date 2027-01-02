@@ -12,7 +12,6 @@ import {
     useObjectAppearance,
     useObjectStoreDescription,
 } from "@destack/view";
-import { isTelling } from "../object-item/index.ts";
 
 /** The colors an object draws in. */
 export interface ObjectColors {
@@ -40,7 +39,7 @@ export function useObjectColors(reference: Accessor<ObjectReference>): ObjectCol
             // read the first reference with a value
             const { type, row } = object;
             const name = type.card.find(
-                (each) => type.fields[each]?.type === "reference" && isTelling(type, row, each),
+                (each) => type.fields[each]?.type === "reference" && type.hasValue(row, each),
             );
             const related = name === undefined ? undefined : type.value(row, name);
 

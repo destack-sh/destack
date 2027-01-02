@@ -28,7 +28,6 @@ import { icons } from "../icon/icons.stylex.ts";
 import { Icon } from "../icon/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectCompletion } from "../object-completion/index.ts";
-import { isTelling } from "../object-item/index.ts";
 import { ObjectPicture } from "../object-picture/index.ts";
 import { ObjectFieldIcon, ObjectFieldValue } from "../value-field/index.ts";
 import { useObjectColors, useObjectOccurrence } from "./state.ts";
@@ -329,7 +328,7 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
 
         return type.properties
             .filter((name) => !type.text.includes(name))
-            .filter((name) => isTelling(type, row, name));
+            .filter((name) => type.hasValue(row, name));
     };
 
     // tell its state, person and date apart from the others
@@ -549,7 +548,7 @@ function ObjectCoverContent(properties: {
     const appearance = useObjectAppearance(reference);
 
     // read the date and the person it has
-    const has = (name: string) => isTelling(properties.object.type, properties.object.row, name);
+    const has = (name: string) => properties.object.type.hasValue(properties.object.row, name);
     const date = () => [properties.object.type.timed?.property ?? ""].find((name) => has(name));
     const person = () => {
         const { type } = properties.object;
