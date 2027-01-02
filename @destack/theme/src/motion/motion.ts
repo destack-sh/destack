@@ -155,6 +155,23 @@ export const transition = style.create({
         transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}`,
         transitionTimingFunction: motion.easingEmphasised,
     },
+    /** A sheet against a side of the page, which a finger moves and lets go. */
+    slide: {
+        transitionProperty: "translate, opacity, visibility",
+        transitionDuration: `${motion.durationMedium}, ${MEDIUM_FADE}, ${MEDIUM_FADE}`,
+        transitionTimingFunction: DRAWER_EASING,
+    },
+    /** A page over another on a phone, sliding in from the end edge. */
+    push: {
+        translate: {
+            default: "0",
+            "@starting-style": { default: "100% 0", ":dir(rtl)": "-100% 0" },
+        },
+    },
+    /** The same page sliding off past the end edge. */
+    pushed: {
+        translate: { default: "100% 0", ":dir(rtl)": "-100% 0" },
+    },
     /** A part of the page that makes room as it folds away and back, such as a sidebar. */
     fold: {
         transitionProperty: FOLD_PROPERTIES,
