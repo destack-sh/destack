@@ -65,9 +65,10 @@ export class SpaceRemote implements ObjectRemote, Disposable {
 
     /** Push mutations to the home as their signer. */
     async push(home: string, push: Push, signal?: AbortSignal): Promise<PushResult> {
-        const calls = push.mutations.flatMap((mutation) => mutation.calls);
+        const { signer, ...unsigned } = push;
+        const calls = unsigned.mutations.flatMap((mutation) => mutation.calls);
 
-        return (await this.#signer(calls, push.signer)).push(home, push, signal);
+        return (await this.#signer(calls, signer)).push(home, unsigned, signal);
     }
 
     /** Apply pages at their target's home as their signer, else the space. */
