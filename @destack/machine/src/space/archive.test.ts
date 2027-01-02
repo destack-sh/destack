@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BucketError, MemoryBucket } from "@destack/bucket";
@@ -7,6 +8,7 @@ import { BucketBlobStorage } from "@destack/bucket/blob";
 import { CatalogueBucket } from "@destack/bucket/catalogue";
 import { DatabaseState, defineDatabase, defineTable, integer, text } from "@destack/db";
 import { connectBunSqlite, SqliteDatabaseHost } from "@destack/db/sqlite/host";
+import type { Clock } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { Failure } from "@destack/error";
 import { type ContentStore, ResourceId, type ResourceRecord } from "@destack/resource";
@@ -72,6 +74,12 @@ class FaultBucket extends MemoryBucket {
     shouldDropNextIndexAnswer = false;
     /** Optional hook invoked once during the next `put` to inject concurrent writes. */
     onNextPut: (() => Promise<void>) | undefined;
+    /** The running uploads of the archives in the bucket. */
+    readonly uploads = new Set<Promise<void>>();
+    /** When each wait inside a running upload ends, in UTC epoch milliseconds. */
+    readonly waits = new Set<{ readonly end: number }>();
+    /** The next wait to begin inside a running upload. */
+    waiting = Promise.withResolvers<void>();
     /** Recorded keys passed to `get`. */
     readonly getKeys: string[] = [];
 
@@ -139,6 +147,67 @@ class FaultBucket extends MemoryBucket {
         }
 
         return result;
+    }
+}
+
+/** An archive that lists its running uploads at the bucket, so that the clock waits for them. */
+class TestArchive extends SpaceArchive {
+    /** The bucket. */
+    readonly #bucket: FaultBucket;
+    /** Whether the running code belongs to an upload. */
+    readonly #uploading: AsyncLocalStorage<true>;
+
+    /** Open the archive of a space in a bucket. */
+    constructor(options: ConstructorParameters<typeof SpaceArchive>[0], bucket: FaultBucket) {
+        // list the waits of its uploads at the bucket
+        const uploading = new AsyncLocalStorage<true>();
+        const { environment } = options;
+        const clock = TestArchive.#listing(environment.clock, bucket, uploading);
+        super({ ...options, environment: { ...environment, clock } });
+        this.#bucket = bucket;
+        this.#uploading = uploading;
+    }
+
+    /** View a clock that lists each wait inside an upload until the wait ends. */
+    static #listing(clock: Clock, bucket: FaultBucket, uploading: AsyncLocalStorage<true>): Clock {
+        return {
+            now: () => clock.now(),
+            timeout: (milliseconds) => clock.timeout(milliseconds),
+            setTimeout: (handler, delay) => clock.setTimeout(handler, delay),
+            setInterval: (handler, delay) => clock.setInterval(handler, delay),
+            clearTimeout: (handle) => clock.clearTimeout(handle),
+            clearInterval: (handle) => clock.clearInterval(handle),
+            sleep: async (milliseconds, signal) => {
+                // leave the waits between uploads to the clock
+                if (uploading.getStore() === undefined) {
+                    await clock.sleep(milliseconds, signal);
+
+                    return;
+                }
+
+                // list the wait
+                const wait = { end: clock.now() + milliseconds };
+                bucket.waits.add(wait);
+                bucket.waiting.resolve();
+                bucket.waiting = Promise.withResolvers();
+                try {
+                    await clock.sleep(milliseconds, signal);
+                } finally {
+                    bucket.waits.delete(wait);
+                }
+            },
+        };
+    }
+
+    /** Upload the writes, listed until the upload ends. */
+    override async sync(...arguments_: Parameters<SpaceArchive["sync"]>): Promise<void> {
+        const upload = this.#uploading.run(true, () => super.sync(...arguments_));
+        this.#bucket.uploads.add(upload);
+        try {
+            await upload;
+        } finally {
+            this.#bucket.uploads.delete(upload);
+        }
     }
 }
 
@@ -401,19 +470,22 @@ async function openSimulatedNode(options: {
     const extraPath = join(directory, "buckets/b1/bucket.db");
     const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     let isFenced = false;
-    const archive = new SpaceArchive({
-        bucket,
-        environment,
-        spaceId: SPACE_ID,
-        mainPath,
-        spaceDirectory: directory,
-        databases: async () => [{ path: "buckets/b1/bucket.db", filePath: extraPath }],
-        extraDestination: (name) => join(directory, name),
-        scope,
-        onFenced: () => {
-            isFenced = true;
+    const archive = new TestArchive(
+        {
+            bucket,
+            environment,
+            spaceId: SPACE_ID,
+            mainPath,
+            spaceDirectory: directory,
+            databases: async () => [{ path: "buckets/b1/bucket.db", filePath: extraPath }],
+            extraDestination: (name) => join(directory, name),
+            scope,
+            onFenced: () => {
+                isFenced = true;
+            },
         },
-    });
+        bucket,
+    );
     const filePosition = (await files.exists(mainPath))
         ? SpaceDatabase.readFilePosition(mainPath, SPACE_ID)
         : null;
@@ -544,15 +616,9 @@ async function openSimulatedNode(options: {
                 items: items.toSorted((left, right) => left.key.localeCompare(right.key)),
             };
         },
-        async waitClean(
-            host: ReturnType<typeof testHost>,
-            stepMs = ARCHIVE_INTERVAL_MILLISECONDS,
-            maxSteps = 24,
-        ) {
-            // wait longer for the files of a slow host at each step
+        async waitClean(stepMs = ARCHIVE_INTERVAL_MILLISECONDS, maxSteps = 24) {
             for (let attempt = 0; attempt < maxSteps && archive.isDirty; attempt += 1) {
-                await advanceClock(simulation, host, stepMs);
-                await host.clock.sleep(attempt * 10);
+                await advanceClock(simulation, bucket, stepMs);
             }
             if (archive.isDirty) {
                 throw new Error("archive stayed dirty after waiting for clean");
@@ -573,10 +639,14 @@ async function openSimulatedNode(options: {
     };
 }
 
-/** Advance simulated clock in 5 s increments, yielding briefly to host I/O (zstd/SQLite). */
+/**
+ * Advance the clock in steps of 5 s, waiting for the uploads that each step started.
+ *
+ * An upload that itself waits moves the clock further, to the end of its wait.
+ */
 async function advanceClock(
     simulation: Simulation,
-    host: ReturnType<typeof testHost>,
+    bucket: FaultBucket,
     milliseconds: number,
 ): Promise<void> {
     const stepMs = ARCHIVE_INTERVAL_MILLISECONDS;
@@ -584,16 +654,28 @@ async function advanceClock(
     while (remaining > 0) {
         const slice = Math.min(stepMs, remaining);
         await simulation.wait(simulation.clock.sleep(slice));
-        await host.clock.sleep(10);
+        await simulation.idle();
+
+        // let the uploads end before time moves on, and let their archives wait again
+        await waitUploads(simulation, bucket);
         remaining -= slice;
     }
 }
 
+/** Wait for the running uploads, moving the clock only to the end of their own waits. */
+async function waitUploads(simulation: Simulation, bucket: FaultBucket): Promise<void> {
+    while (bucket.uploads.size > 0) {
+        const { uploads, waits, waiting } = bucket;
+        const end = Math.min(...[...waits].map((wait) => wait.end));
+        await (waits.size === 0
+            ? Promise.race([Promise.allSettled(uploads), waiting.promise])
+            : simulation.wait(simulation.clock.sleep(end - simulation.clock.now())));
+        await simulation.idle();
+    }
+}
+
 test("retry failed segment upload", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
-        11,
-        "destack-fault-1-",
-    );
+    const { files, root, simulation, bucket } = await openArchiveWorld(11, "destack-fault-1-");
     const directoryA = join(root, "a");
     const directoryB = join(root, "b");
 
@@ -613,7 +695,7 @@ test("retry failed segment upload", async () => {
     // fail the next segment upload, write n2, let the loop fail and then retry after backoff
     bucket.shouldFailNextSegment = true;
     await nodeA.writeNote("n2", "must-survive-retry", "att-2");
-    await nodeA.waitClean(host);
+    await nodeA.waitClean();
     await nodeA.close(false);
 
     // restore on server B and verify n2 and att-2 were NOT lost
@@ -642,10 +724,7 @@ test("retry failed segment upload", async () => {
 });
 
 test("archive concurrent write during upload", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
-        12,
-        "destack-fault-2-",
-    );
+    const { files, root, simulation, bucket } = await openArchiveWorld(12, "destack-fault-2-");
     const directoryA = join(root, "a");
     const directoryB = join(root, "b");
 
@@ -658,7 +737,7 @@ test("archive concurrent write during upload", async () => {
         servedAt: null,
     });
     await nodeA.writeNote("n1", "first");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // inject n3 WHILE n2's segment upload is in flight, then wait until n3 is written and archived
     const injected = { isDone: false };
@@ -668,7 +747,7 @@ test("archive concurrent write during upload", async () => {
     };
     await nodeA.writeNote("n2", "trigger");
     for (let step = 0; step < 20 && (!injected.isDone || nodeA.archive.isDirty); step += 1) {
-        await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+        await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
     }
     expect(injected.isDone).toBe(true);
     expect(nodeA.archive.isDirty).toBe(false);
@@ -741,10 +820,7 @@ test("flush on close after a failed upload in flight", async () => {
 });
 
 test("recover from lost index answer", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
-        13,
-        "destack-fault-3-",
-    );
+    const { files, root, simulation, bucket } = await openArchiveWorld(13, "destack-fault-3-");
     const directoryA = join(root, "a");
     const directoryB = join(root, "b");
 
@@ -757,16 +833,16 @@ test("recover from lost index answer", async () => {
         servedAt: null,
     });
     await nodeA.writeNote("n1", "first");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // drop the answer of n2's index.json put (bucket updated, client has stale etag)
     bucket.shouldDropNextIndexAnswer = true;
     await nodeA.writeNote("n2", "answer-lost");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // subsequent write n3 must recover from stale etag without fencing or sticking
     await nodeA.writeNote("n3", "after-lost-answer");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1000);
     expect(nodeA.isFenced()).toBe(false);
     await nodeA.close(false);
 
@@ -785,10 +861,7 @@ test("recover from lost index answer", async () => {
 });
 
 test("refuse writes when cut off", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
-        14,
-        "destack-fault-4-",
-    );
+    const { files, root, simulation, bucket } = await openArchiveWorld(14, "destack-fault-4-");
     const node = await openSimulatedNode({
         directory: join(root, "a"),
         bucket,
@@ -800,8 +873,8 @@ test("refuse writes when cut off", async () => {
 
     // quiet space idle for 20 s with healthy bucket must NOT refuse its next write (probes HEAD)
     await node.writeNote("n0", "initial", "n0-att");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
-    await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 5000);
+    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await advanceClock(simulation, bucket, ARCHIVE_LEASE_MILLISECONDS + 5000);
     await node.writeNote("n0-quiet", "after-quiet-20s");
 
     // bucket cut off: even with universe reachable, writes are refused once the 15 s bucket lease expires
@@ -864,10 +937,7 @@ test("refuse writes when cut off", async () => {
 });
 
 test("archive closed app bucket", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
-        15,
-        "destack-fault-3b-",
-    );
+    const { files, root, simulation, bucket } = await openArchiveWorld(15, "destack-fault-3b-");
     const nodeA = await openSimulatedNode({
         directory: join(root, "a"),
         bucket,
@@ -877,12 +947,12 @@ test("archive closed app bucket", async () => {
         servedAt: null,
     });
     await nodeA.writeNote("n1", "base", "att-1");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // write to the real CatalogueBucket and close it so SQLite checkpoints and deletes its -wal file
     await nodeA.appBucket.put("att-closed", new TextEncoder().encode("blob:att-closed"));
     await nodeA.closeAppBucket();
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1000);
     await nodeA.archive.abort();
     await nodeA.database.close();
 
@@ -1047,10 +1117,7 @@ test("verify restore integrity and history cleanup", async () => {
 });
 
 test("fence stale owner and purge expired archives", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
-        1,
-        "destack-copy-sim-",
-    );
+    const { files, root, simulation, bucket } = await openArchiveWorld(1, "destack-copy-sim-");
     const directoryA = join(root, "server-a");
     const directoryB = join(root, "server-b");
     const snapA = join(root, "snap-a");
@@ -1066,14 +1133,14 @@ test("fence stale owner and purge expired archives", async () => {
     });
     expect(nodeA1.source.kind).toBe("new");
     await nodeA1.writeNote("n1", "hello", "att-1");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
-    await nodeA1.waitClean(host, 1000);
+    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA1.waitClean(1000);
     await files.copy(directoryA, snapA);
 
     // write unlogged meta + second note with attachment and let loop ship segment
     await nodeA1.writeUnloggedMeta("cursor", 42);
     await nodeA1.writeNote("n2", "world", "att-2");
-    await nodeA1.waitClean(host, 1000);
+    await nodeA1.waitClean(1000);
     await nodeA1.close(false);
 
     // 2. Restore older disk snapshot on A at the SAME epoch (1): must detect sequence lag and restore
@@ -1130,7 +1197,7 @@ test("fence stale owner and purge expired archives", async () => {
     });
     expect(nodeA3.source.kind).toBe("file");
     await nodeA3.writeNote("n3", "after-cancel", "att-3");
-    await nodeA3.waitClean(host, 1000);
+    await nodeA3.waitClean(1000);
 
     // 4. Failover to server B at epoch 4: restores from bucket and fences cut-off A
     const nodeB = await openSimulatedNode({
@@ -1143,7 +1210,7 @@ test("fence stale owner and purge expired archives", async () => {
     });
     expect(nodeB.source.kind).toBe("archive");
     await nodeB.writeNote("n4", "on-b", "att-4");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // cut-off server A tries to write at epoch 3 -> closing mark for epoch 4 fences A at write time
     await expect(nodeA3.writeNote("n-stale", "discarded")).rejects.toThrow(
@@ -1268,7 +1335,7 @@ test.each([1, 2, 3, 4, 5])(
                 }
                 // advance simulated clock by 6 s so the real background loop ships
                 else if (action === 2) {
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+                    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
                     steps.push("tick(6s)");
                 }
                 // inject a single failed segment upload then advance through retry
@@ -1281,7 +1348,11 @@ test.each([1, 2, 3, 4, 5])(
                         attachment: null,
                         at: simulation.clock.now(),
                     });
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 4 + 1000);
+                    await advanceClock(
+                        simulation,
+                        bucket,
+                        ARCHIVE_INTERVAL_MILLISECONDS * 4 + 1000,
+                    );
                     steps.push(`fail-retry(${owner},${id})`);
                 }
                 // inject a lost index.json answer then advance through recovery
@@ -1294,7 +1365,11 @@ test.each([1, 2, 3, 4, 5])(
                         attachment: null,
                         at: simulation.clock.now(),
                     });
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 4 + 1000);
+                    await advanceClock(
+                        simulation,
+                        bucket,
+                        ARCHIVE_INTERVAL_MILLISECONDS * 4 + 1000,
+                    );
                     steps.push(`lost-answer(${owner},${id})`);
                 }
                 // take a live older disk snapshot while databases remain open
@@ -1331,7 +1406,11 @@ test.each([1, 2, 3, 4, 5])(
                                 await files.copy(liveDirectory, crashDirectory);
                             }
                         };
-                        await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+                        await advanceClock(
+                            simulation,
+                            bucket,
+                            ARCHIVE_INTERVAL_MILLISECONDS + 1000,
+                        );
                         bucket.onNextPut = undefined;
                         if (!isCaptured) {
                             await files.copy(directories[owner], crashDirectory);
@@ -1413,11 +1492,15 @@ test.each([1, 2, 3, 4, 5])(
                         attachment: `owner-att-${step}`,
                         at: simulation.clock.now(),
                     });
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+                    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
                     await previousOwner
                         .writeNote(`stale-${step}`, "must-not-count", `stale-att-${step}`)
                         .catch(() => {});
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000);
+                    await advanceClock(
+                        simulation,
+                        bucket,
+                        ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000,
+                    );
                     await previousOwner.close(false).catch(() => {});
 
                     const observed = await active.readState();
@@ -1449,7 +1532,7 @@ test.each([1, 2, 3, 4, 5])(
                     isUniverseCutOff = !isUniverseCutOff;
                     if (!isUniverseCutOff) {
                     } else if (bucket.isCutOff) {
-                        await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 1000);
+                        await advanceClock(simulation, bucket, ARCHIVE_LEASE_MILLISECONDS + 1000);
                     }
                     steps.push(isUniverseCutOff ? "universe-cut-off" : "universe-rejoin");
                 }
@@ -1458,7 +1541,7 @@ test.each([1, 2, 3, 4, 5])(
                     bucket.isCutOff = !bucket.isCutOff;
                     if (!bucket.isCutOff) {
                         try {
-                            await active.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS * 10);
+                            await active.waitClean(ARCHIVE_INTERVAL_MILLISECONDS * 10);
                         } catch (error) {
                             throw new Error(
                                 `seed '${seed}' never reached clean after bucket rejoin: '${steps.join(" -> ")}'`,
@@ -1466,7 +1549,7 @@ test.each([1, 2, 3, 4, 5])(
                             );
                         }
                     } else if (isUniverseCutOff) {
-                        await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 1000);
+                        await advanceClock(simulation, bucket, ARCHIVE_LEASE_MILLISECONDS + 1000);
                     }
                     steps.push(bucket.isCutOff ? "bucket-cut-off" : "bucket-rejoin");
                 }
@@ -1482,12 +1565,16 @@ test.each([1, 2, 3, 4, 5])(
                     });
                     await active.closeAppBucket();
                     await active.reopenAppBucket();
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000);
+                    await advanceClock(
+                        simulation,
+                        bucket,
+                        ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000,
+                    );
                     steps.push(`bucket-checkpoint(${owner},${attachment})`);
                 }
                 // quiet period exceeding 15 s lease followed by a write when bucket is reachable
                 else if (action === 11 && !bucket.isCutOff) {
-                    await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 2000);
+                    await advanceClock(simulation, bucket, ARCHIVE_LEASE_MILLISECONDS + 2000);
                     if (!isUniverseCutOff) {
                     }
                     const id = `quiet-${step}`;
@@ -1552,7 +1639,7 @@ test.each([1, 2, 3, 4, 5])(
                     } finally {
                         bucket.onNextPut = undefined;
                     }
-                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+                    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
                     steps.push(`write-during-base(${owner},${id})`);
                 }
                 // write directly through a plain SQLite connection bypassing hooks, then clean-close
@@ -2217,6 +2304,40 @@ test("start while an app database is written", async () => {
     });
 });
 
+test("upload while a reader blocks the database", async () => {
+    // read the database until 200 ms after the upload begins
+    const { files, root, simulation, bucket } = await openArchiveWorld(4443);
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+    });
+    onTestFinished(async () => {
+        await node.close(false);
+    });
+    await node.writeNote("n1", "first");
+    const reader = new Database(node.mainPath);
+    onTestFinished(() => reader.close());
+    reader.run("BEGIN");
+    reader.query("SELECT count(*) FROM sqlite_master").get();
+    const start = simulation.clock.now();
+    const read = simulation.clock.sleep(200).then(() => {
+        reader.run("COMMIT");
+    });
+
+    // start the upload, and end it once nothing reads
+    const upload = node.archive.sync();
+    await waitUploads(simulation, bucket);
+    await Promise.all([read, upload]);
+    expect({
+        isDirty: node.archive.isDirty,
+        elapsed: simulation.clock.now() - start,
+    }).toEqual({ isDirty: false, elapsed: 200 });
+});
+
 test("archive an unreported write at close", async () => {
     // flush frames written through a plain SQLite connection bypassing all hooks before marking clean
     const { files, root, simulation, bucket } = await openArchiveWorld(
@@ -2702,7 +2823,7 @@ test("singleflight lease HEAD probes and refuse writes after 60 s stalled archiv
     });
 
     // advance past the 15 s lease and fire 5 concurrent checkLease() calls -> only 1 HEAD sent
-    await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 1_000);
+    await advanceClock(simulation, baseBucket, ARCHIVE_LEASE_MILLISECONDS + 1_000);
     headCount = 0;
     await Promise.all([
         node.archive.checkLease(),
@@ -2718,7 +2839,7 @@ test("singleflight lease HEAD probes and refuse writes after 60 s stalled archiv
         throw BucketError.of("BUCKET_UNAVAILABLE", "bucket 'test' is unavailable: simulated stall");
     };
     node.archive.notify();
-    await advanceClock(simulation, host, 61_000);
+    await advanceClock(simulation, baseBucket, 61_000);
     await expect(node.archive.checkLease()).rejects.toThrow("archive backlog exceeded 60 s");
 });
 
@@ -2798,7 +2919,7 @@ test("retry failed final upload during closing confirmation so confirmed writes 
 
     // archive n1, then commit an unarchived write n2-confirmed
     await nodeA.writeNote("n1", "archived");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
     await nodeA.writeNote("n2-confirmed", "must-survive-transient-upload-error");
 
     // node B marks closing at epoch 2, and the first closing flush upload fails transiently
@@ -2856,7 +2977,7 @@ test("fall back to base during closing when a prior flush already stored segment
 
     // archive n1, then commit n2 whose segment N+1 stores while index.json fails
     await nodeA.writeNote("n1", "archived");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
     await nodeA.writeNote("n2", "stored-segment-failed-index");
     let shouldFailIndexPut = true;
     const originalPut = bucket.put.bind(bucket);
@@ -3018,7 +3139,7 @@ test("advanceEpoch updates running archive epoch so a crash before flush keeps l
 });
 
 test("refuse write when process pauses past lease between beforeWrite and commit", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
+    const { files, root, simulation, bucket } = await openArchiveWorld(
         42,
         "destack-post-commit-lease-",
     );
@@ -3031,7 +3152,7 @@ test("refuse write when process pauses past lease between beforeWrite and commit
         servedAt: null,
     });
     await nodeA.writeNote("n1", "archived-before-pause");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
 
     // simulate a 30 s process pause right after the pre-commit lease check and before commit returns
     let isPaused = false;
@@ -3073,7 +3194,7 @@ test("refuse write when process pauses past lease between beforeWrite and commit
 });
 
 test("recover when target machine dies in the middle of a move", async () => {
-    const { host, files, root, simulation, bucket } = await openArchiveWorld(
+    const { files, root, simulation, bucket } = await openArchiveWorld(
         43,
         "destack-mid-move-death-",
     );
@@ -3086,7 +3207,7 @@ test("recover when target machine dies in the middle of a move", async () => {
         servedAt: null,
     });
     await nodeA.writeNote("n1", "before-move");
-    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
+    await nodeA.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
 
     // node B starts moving the space at epoch 2 by marking closing, then dies before promoting
     const storeB = new SpaceArchiveStore(bucket, simulation.environment("node-b"), SPACE_ID);
@@ -3106,7 +3227,7 @@ test("recover when target machine dies in the middle of a move", async () => {
         servedAt: null,
     });
     await nodeC.writeNote("n2", "after-recovery");
-    await nodeC.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
+    await nodeC.waitClean(ARCHIVE_INTERVAL_MILLISECONDS + 1_000);
 
     const notes = await nodeC.database.select().from(noteTable);
     expect(notes.map((row) => row.id).toSorted()).toEqual(["n1", "n2"]);
