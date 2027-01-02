@@ -40,13 +40,16 @@ export class ObjectAddress {
         const type = this.#type;
         const { number, identifier: numbered } = row;
         if (type.numbering?.identifier === "live" && typeof number === "number") {
-            const isKeyed = typeof numbered === "string" && /^\p{L}/u.test(numbered);
+            const hasKey = typeof numbered === "string" && /^\p{L}/u.test(numbered);
 
-            return isKeyed ? numbered : String(number);
+            return hasKey ? numbered : String(number);
         }
 
-        // write the key, in lower case where that reads back
-        const key = type.readKey(row);
+        // write the key of an object that keeps it, in lower case where that reads back
+        const isKeyed = Object.keys(type.lifecycle.unique).every(
+            (mark) => (row[mark] ?? null) === null,
+        );
+        const key = isKeyed ? type.readKey(row) : undefined;
         if (key !== undefined) {
             const lower = key.toLowerCase();
 

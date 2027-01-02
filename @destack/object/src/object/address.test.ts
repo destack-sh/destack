@@ -3,7 +3,15 @@ import { expect, test } from "@destack/test";
 import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, definePackage, field, numbered, presentable, shareable } from "../index.ts";
+import {
+    defineObject,
+    definePackage,
+    field,
+    numbered,
+    presentable,
+    shareable,
+    trashable,
+} from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { space } from "../test/space.ts";
@@ -49,7 +57,7 @@ const project = defineObject(
             title: field.string(),
             key: field.string(schema.string().regex(/^[A-Z]+$/u)).optional(),
         },
-        traits: [shareable({})],
+        traits: [shareable({}), trashable({ by: "manage" })],
     },
     (method) => ({
         create: method.create({ permission: "manage" }),
@@ -104,7 +112,7 @@ test("write the address of each type", () => {
         COMPACT,
     ]);
 
-    // address a letter, a project with and without a key, and a task before and after its number
+    // address a letter, a project with, without and after its key, and a task before and after its number
     const title = "Launch day";
     const projectId = `project-${UUID}`;
     const taskId = `task-${UUID}`;
@@ -112,9 +120,17 @@ test("write the address of each type", () => {
         letter.address.write({ id: `letter-${UUID}`, title }),
         project.address.write({ id: projectId, title, key: "LAUNCH" }),
         project.address.write({ id: projectId, title, key: null }),
+        project.address.write({ id: projectId, title, key: "LAUNCH", deletedAt: 1 }),
         task.address.write({ id: taskId, title, number: null, identifier: null }),
         task.address.write({ id: taskId, title, number: 27, identifier: "TASK-27" }),
-    ]).toEqual([COMPACT, "launch", `launch-day-${COMPACT}`, `launch-day-${COMPACT}`, "TASK-27"]);
+    ]).toEqual([
+        COMPACT,
+        "launch",
+        `launch-day-${COMPACT}`,
+        `launch-day-${COMPACT}`,
+        `launch-day-${COMPACT}`,
+        "TASK-27",
+    ]);
 });
 
 test("read the address of each type", () => {
