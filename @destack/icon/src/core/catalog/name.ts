@@ -10228,7 +10228,6 @@ export const FILL_ICON_NAMES = [
     "fill/wing-nut",
     "fill/wire-bend",
     "fill/wire-render",
-    "fill/wire-stripper",
     "fill/witch",
     "fill/wizard",
     "fill/wolf",

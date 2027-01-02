@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M6.5 2.25H17.5M12 2.25V5.75M6 11.5V17M18 11.5V16.5"/>
-    <path d="M18 11.5A6 6 0 1 1 6 11.5A6 6 0 1 1 18 11.5Z" data-fill="body"/>
-    <path d="M13.5 11.5A1.5 1.5 0 1 1 10.5 11.5A1.5 1.5 0 1 1 13.5 11.5Z" fill="currentColor" stroke="none" data-fill="cut"/>
-    <path d="M3.75 17H8.25V21.5H3.75Z" data-fill="body"/>
+    <path d="M8 2L16 2"/>
+    <path d="M18 9.25A6 6 0 1 1 6 9.25A6 6 0 1 1 18 9.25Z" data-fill="body"/>
+    <path d="M13.5 9.25A1.5 1.5 0 1 1 10.5 9.25A1.5 1.5 0 1 1 13.5 9.25Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M6 9.25L6 16.25M18 9.25L18 21.75"/>
+    <path d="M2.75 15.75L9.25 15.75L9.25 21.75L2.75 21.75L2.75 15.75Z" fill="currentColor" stroke="none"/>
 </svg>

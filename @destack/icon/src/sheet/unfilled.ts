@@ -1997,6 +1997,7 @@ export const UNFILLED = [
     "wipe-iris",
     "wire-crossing",
     "wire-junction",
+    "wire-stripper",
     "wireframe",
     "wireless",
     "word-cloud",
