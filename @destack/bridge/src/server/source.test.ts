@@ -551,9 +551,13 @@ const sharedItems = defineCollection(
         account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
         interval: { minutes: 15 },
         cursor: schema.string(),
-        paths: ["/watch"],
+        paths: ["/items/*", "/watch"],
     },
-    (method) => ({ list: method.list(), watch: method.watch({ by: "client" }) }),
+    (method) => ({
+        list: method.list(),
+        watch: method.watch({ by: "client" }),
+        update: method.update({ fields: ["title"] }),
+    }),
     FILES,
 );
 
@@ -618,6 +622,8 @@ const handleShared = sharedItems.handle({
 
         return { state: {}, endsAt: schema.number().parse(JSON.parse(body)) };
     },
+    update: async ({ key, values, version }, { provider }) =>
+        writeOf(await provider.fetch(`/items/${key}`, { method: "PATCH", version, body: values })),
 });
 
 /** What a provider was asked to call. */
@@ -1253,8 +1259,8 @@ async function open() {
         isReached: boolean;
         /** The target of the client's webhook, null for a client without one. */
         target: string | null;
-        /** Whether the home of the account answers a watch. */
-        isAway: boolean;
+        /** What happens to a watch at the home of the account. */
+        fault: "away" | "broken" | undefined;
         /** Where the home of the account reports changes. */
         reported: Pick<WatchInput, "receiver" | "token"> | undefined;
         /** The number of watches made. */
@@ -1285,7 +1291,7 @@ async function open() {
         missed: undefined,
         isReached: false,
         target: TOPIC,
-        isAway: false,
+        fault: undefined,
         reported: undefined,
         made: 0,
         refusals: 0,
@@ -1527,8 +1533,10 @@ async function open() {
             loanAddress: async (id) => await webhook.loanAddress(id),
         },
         report: async (_store, _loan, address) => {
-            if (lost.isAway) {
+            if (lost.fault === "away") {
                 throw CallError.http("BAD_GATEWAY", { message: "the home is away" });
+            } else if (lost.fault === "broken") {
+                throw new TypeError("the home is broken");
             }
             lost.reported = lost.target === null ? undefined : address;
 
@@ -4440,6 +4448,80 @@ test("list after each report of a client", async () => {
     });
 });
 
+test("list once after an own change", async () => {
+    // watch an item
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope } = await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect(ADA, "shared");
+    const { entry: entries } = ada.client(agendaPackage);
+    const { id, revision } = nth(await entries.findMany({ scope }), 0);
+    const { receiver, token } = present(lost.reported, "the receiver of the reports");
+    const { path } = present(PackageMount.parse(new URL(receiver).pathname), "the mount");
+
+    // report each change of the item, as the provider does for every client
+    const report = async () => {
+        const request = new Request(`https://bridge.test${path}`, {
+            method: "POST",
+            headers: {
+                "connection-report-id": String(lost.writes),
+                "connection-report-token": token,
+            },
+        });
+        const response = await simulation.wait(objects.server(bridgePackage).fetch(request));
+        await response.body?.cancel();
+    };
+    const count = () => ({ pages: lost.pages, writes: lost.writes });
+    const before = count();
+
+    // send a change, which lists the account once
+    await entries.update({ spaceId: scope, id, revision, title: "Mine" });
+    await settle();
+    const written = count();
+
+    // list once more after the report
+    await report();
+    await settle();
+    const reported = count();
+
+    // wait until just before the next planned listing
+    await simulation.jump(simulation.clock.now() + CLIENT_INTERVAL - MINUTE);
+    await settle();
+    expect({
+        title: api.get("a")?.values.title,
+        written: [written.pages - before.pages, written.writes - before.writes],
+        reported: [reported.pages - written.pages, reported.writes - written.writes],
+        later: [lost.pages - reported.pages, lost.writes - reported.writes],
+    }).toEqual({ title: "Mine", written: [1, 1], reported: [1, 0], later: [0, 0] });
+});
+
+test("list after an internal error of a watch", async () => {
+    // connect while the home is broken
+    const { running, connect, settle, simulation, api, lost, objects, read } = await open();
+    await using _ = running;
+    put(api, ["a"]);
+    lost.fault = "broken";
+    await connect(ADA, "shared");
+    const first = await read();
+    const captured = worldTelemetry(objects.store.environment).take();
+
+    // watch an hour later
+    lost.fault = undefined;
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    expect({
+        captured: captured.map(({ message }) => message),
+        entries: first.entries.length,
+        synced: first.synced,
+        made: lost.made,
+    }).toEqual({
+        captured: ["the home is broken"],
+        entries: 1,
+        synced: ["true", "Synced"],
+        made: 1,
+    });
+});
+
 test("list as planned without reports of a client", async () => {
     // connect through a client without a webhook
     const { running, connect, settle, simulation, lost, read } = await open();
@@ -4449,11 +4531,11 @@ test("list as planned without reports of a client", async () => {
     const without = { made: lost.made, wait: (await read()).wait };
 
     // ask again a day later, while the home is away and once the home is back
-    Object.assign(lost, { target: TOPIC, isAway: true });
+    Object.assign(lost, { target: TOPIC, fault: "away" });
     await simulation.jump(simulation.clock.now() + 24 * HOUR);
     await settle();
     const away = { made: lost.made, synced: (await read()).synced };
-    lost.isAway = false;
+    lost.fault = undefined;
     await simulation.jump(simulation.clock.now() + HOUR);
     await settle();
     expect({ without, away, back: lost.made }).toEqual({
