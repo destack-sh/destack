@@ -170,7 +170,7 @@ test("cut the passage at a text's start", () => {
         Excerpt.start("\n \n"),
     ]).toEqual([
         { text: "Two minutes…", firstNode: 1 },
-        { text: "Two minutes of film, then the margins. Done", firstNode: 1 },
+        { text: "Two minutes of film, then the margins.", firstNode: 1 },
         { text: "Short", firstNode: 0 },
         undefined,
     ]);

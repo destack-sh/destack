@@ -68,18 +68,16 @@ function joinLines(line: string, after: readonly string[], length: number): stri
 
 /** The passages of texts, cut for showing where a search found an object. */
 export const Excerpt = {
-    /** Cut the passage at a text's start, from its first words on, undefined for none. */
+    /** Cut the passage at a text's start, from its first line with words, undefined for none. */
     start(text: string, length: number = EXCERPT_LENGTH): Excerpt | undefined {
         // find the first line with words, counting the nodes before it
         let nodes = 0;
-        const lines = text.split(LINE_END);
-        for (const [index, raw] of lines.entries()) {
-            const own = raw.replace(/\s+/gu, " ").trim();
-            const isEmpty = own.replaceAll(NODE, "").trim() === "";
+        for (const raw of text.split(LINE_END)) {
+            const line = raw.replace(/\s+/gu, " ").trim();
+            const isEmpty = line.replaceAll(NODE, "").trim() === "";
 
-            // cut a line with words, and those after it, at a space within the length
+            // cut a line with words at a space within the length
             if (!isEmpty) {
-                const line = joinLines(own, lines.slice(index + 1), length + 1);
                 const last = line.slice(0, length).lastIndexOf(" ");
                 const end =
                     line.length <= length || last === -1 ? Math.min(length, line.length) : last;
@@ -89,7 +87,7 @@ export const Excerpt = {
             }
             // count the nodes of a line without words
             else {
-                nodes += own.split(NODE).length - 1;
+                nodes += line.split(NODE).length - 1;
             }
         }
 
