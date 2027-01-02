@@ -405,3 +405,39 @@ test("render a menu of one's own", () => {
         content: document.querySelector("[data-slot=overflow-menu-content]")?.textContent,
     }).toEqual({ trigger: "all", content: "bc" });
 });
+
+test("shrink a non-hideable entry when room is narrower than its whole width", () => {
+    // shrink one non-hideable item at width 0
+    measureSteps(2);
+    const originalOffsetWidth = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        "offsetWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+        configurable: true,
+        get(this: HTMLElement) {
+            if (!this.matches("[data-slot=overflow-item]")) {
+                return 0;
+            }
+            const content = this.parentElement;
+
+            return content?.style.width === "0px" || content?.style.width === "0" ? 15 : 40;
+        },
+    });
+    onTestFinished(() => {
+        if (originalOffsetWidth !== undefined) {
+            Object.defineProperty(HTMLElement.prototype, "offsetWidth", originalOffsetWidth);
+        }
+    });
+
+    const { container } = render(() => (
+        <Overflow>
+            <OverflowItem priority={Infinity}>Long title</OverflowItem>
+        </Overflow>
+    ));
+    flush();
+
+    const overflow = container.querySelector<HTMLElement>("[data-slot=overflow]");
+    expect(overflow?.style.getPropertyValue("min-inline-size")).toBe("15px");
+    expect(overflow?.style.getPropertyValue("contain-intrinsic-inline-size")).toBe("40px");
+});

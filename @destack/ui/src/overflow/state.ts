@@ -270,56 +270,80 @@ export class OverflowState {
             return;
         }
 
-        // measure all entries, then those that never hide
+        // measure all entries and room
         const overflow = container.parentElement;
         if (overflow === null) {
             throw new TypeError("overflow is invalid: its content stands in no element");
         }
+        const axis = this.#measureAxis(overflow);
         const entries = untrack(() => this.#entries.items());
         const order = untrack(() => this.#order(entries));
-        container.toggleAttribute(FILLED, false);
-        this.#shorten(container, "");
-        const whole = this.#whole(container, overflow, entries);
-        this.#draw(entries, new Set(order));
-        this.#shorten(container, "0");
-        const least = this.#length(container, overflow);
-        this.#shorten(container, "");
+        if (container.hasAttribute(FILLED)) {
+            container.toggleAttribute(FILLED, false);
+        }
+        this.#shorten(container, "", axis);
+        const whole = this.#whole(container, overflow, entries, axis);
+        let room = this.#room(overflow, axis);
 
-        // set the overflow's whole and least length, as a menu may outgrow what it stands for
-        this.#size(overflow, Math.min(least, whole), whole);
-        const room = this.#room(overflow);
+        // measure minimum width
+        if (order.length > 0) {
+            this.#draw(entries, new Set(order));
+        }
+        this.#shorten(container, "0", axis);
+        const least = this.#length(container, overflow, axis);
+        this.#shorten(container, "", axis);
+
+        // update overflow size bounds
+        const isSized = this.#size(overflow, Math.min(least, whole), whole, axis);
+        if (isSized) {
+            room = this.#room(overflow, axis);
+        }
+
+        // finish when every entry fits
+        if (whole <= room + ROUNDING) {
+            if (order.length > 0) {
+                this.#draw(entries, new Set());
+            }
+            this.#fit = {
+                length: whole,
+                least: whole - ROUNDING,
+                next: Infinity,
+            };
+            this.#setHidden([]);
+
+            return;
+        }
 
         // find the fewest to hide by trying, as the browser alone knows what fits
-        let hidden: ReadonlySet<OverflowEntry> = new Set();
-        let next = Infinity;
-        if (whole > room + ROUNDING) {
-            next = whole - ROUNDING;
-            let [fewest, most] = [1, order.length];
-            while (fewest < most) {
-                const middle = Math.floor((fewest + most) / 2);
-                this.#draw(entries, new Set(order.slice(0, middle)));
-                if (this.#isFitting(container, overflow)) {
-                    most = middle;
-                } else {
-                    fewest = middle + 1;
-                    next = Math.min(whole, this.#length(container, overflow)) - ROUNDING;
-                }
+        let next = whole - ROUNDING;
+        let [fewest, most] = [1, order.length];
+        while (fewest < most) {
+            const middle = Math.floor((fewest + most) / 2);
+            this.#draw(entries, new Set(order.slice(0, middle)));
+            if (this.#isFitting(container, overflow, axis, room)) {
+                most = middle;
+            } else {
+                fewest = middle + 1;
+                next = Math.min(whole, this.#length(container, overflow, axis)) - ROUNDING;
             }
-            hidden = new Set(order.slice(0, fewest));
         }
+        const hidden = new Set(order.slice(0, fewest));
 
         // draw those that fit, shortening what shrinks where even the fewest do not
         this.#draw(entries, hidden);
-        if (hidden.size === order.length && !this.#isFitting(container, overflow)) {
-            this.#shorten(container, "100%");
+        if (hidden.size === order.length && !this.#isFitting(container, overflow, axis, room)) {
+            this.#shorten(container, "100%", axis);
             this.#fit = undefined;
         }
         // fill the row, and remember its room
         else {
-            const shown = this.#length(container, overflow);
-            container.toggleAttribute(FILLED, hidden.size > 0);
+            const shown = this.#length(container, overflow, axis);
+            const isFilled = hidden.size > 0;
+            if (container.hasAttribute(FILLED) !== isFilled) {
+                container.toggleAttribute(FILLED, isFilled);
+            }
             this.#fit = {
-                length: this.#length(container, overflow),
+                length: isFilled ? this.#length(container, overflow, axis) : shown,
                 least: shown - ROUNDING,
                 next,
             };
@@ -351,8 +375,8 @@ export class OverflowState {
                     (element) => element !== null && resizes.observe(element),
                 );
 
-                // follow what is active
-                const changes = new MutationObserver(() => this.measure());
+                // follow what is active, batching attribute bursts into one frame
+                const changes = new MutationObserver(() => this.#schedule());
                 changes.observe(container, {
                     subtree: true,
                     attributeFilter: ACTIVE_ATTRIBUTES,
@@ -382,8 +406,9 @@ export class OverflowState {
         }
 
         // compare the entries' length, then the room
-        const room = this.#room(overflow);
-        const isSame = Math.abs(this.#length(container, overflow) - fit.length) < ROUNDING;
+        const axis = this.#measureAxis(overflow);
+        const room = this.#room(overflow, axis);
+        const isSame = Math.abs(this.#length(container, overflow, axis) - fit.length) < ROUNDING;
 
         return isSame && room >= fit.least && room < fit.next;
     }
@@ -435,14 +460,19 @@ export class OverflowState {
             }
             // hide a separator until something shows after it
             else if (entry.kind === "separator") {
-                element.hidden = true;
+                if (element.hidden !== true) {
+                    element.hidden = true;
+                }
                 pending = isFirst ? undefined : (pending ?? element);
             }
             // show what fits, and the first separator before it
             else {
                 const isShown = entry.kind === "menu" ? hidden.size > 0 : !hidden.has(entry);
-                element.hidden = !isShown && element !== standing;
-                if (isShown && pending !== undefined) {
+                const isHidden = !isShown && element !== standing;
+                if (element.hidden !== isHidden) {
+                    element.hidden = isHidden;
+                }
+                if (isShown && pending !== undefined && pending.hidden === true) {
                     pending.hidden = false;
                 }
                 pending = isShown ? undefined : pending;
@@ -456,6 +486,7 @@ export class OverflowState {
         container: HTMLElement,
         overflow: HTMLElement,
         entries: readonly OverflowEntry[],
+        axis: MeasureAxis,
     ): number {
         // take a menu with the focus out of the way, as hiding it drops the focus
         const menu = entries.find((entry) => entry.kind === "menu")?.element();
@@ -463,38 +494,46 @@ export class OverflowState {
         if (menu === undefined || !isFocused) {
             this.#draw(entries, new Set());
 
-            return this.#length(container, overflow);
+            return this.#length(container, overflow, axis);
         }
         const { position } = menu.style;
         menu.style.position = "fixed";
         this.#draw(entries, new Set(), menu);
-        const whole = this.#length(container, overflow);
+        const whole = this.#length(container, overflow, axis);
         menu.style.position = position;
 
         return whole;
     }
 
     /** Set how wide a row is, which shortens the entries that shrink, none for its whole length. */
-    #shorten(container: HTMLElement, width: string): void {
+    #shorten(container: HTMLElement, width: string, axis: MeasureAxis): void {
         // leave a column's width to the element around it
-        if (untrack(this.#axis) === "horizontal") {
-            container.style.width = width;
-            container.style.minWidth = width;
+        if (axis.isInline) {
+            if (container.style.width !== width) {
+                container.style.width = width;
+            }
+            if (container.style.minWidth !== width) {
+                container.style.minWidth = width;
+            }
         }
     }
 
     /** Report whether the entries and what stands beside them fit along the axis. */
-    #isFitting(container: HTMLElement, overflow: HTMLElement): boolean {
+    #isFitting(
+        container: HTMLElement,
+        overflow: HTMLElement,
+        axis: MeasureAxis,
+        room: number,
+    ): boolean {
         // check each shown element against the room
-        const room = this.#room(overflow);
-        const spans = this.#spans(container, overflow);
+        const spans = this.#spans(container, overflow, axis);
 
         return spans.every(({ start, end }) => start >= -ROUNDING && end <= room + ROUNDING);
     }
 
     /** Read how long the shown elements are, from the first start to the last end. */
-    #length(container: HTMLElement, overflow: HTMLElement): number {
-        const spans = this.#spans(container, overflow);
+    #length(container: HTMLElement, overflow: HTMLElement, axis: MeasureAxis): number {
+        const spans = this.#spans(container, overflow, axis);
 
         return spans.length === 0
             ? 0
@@ -506,55 +545,64 @@ export class OverflowState {
     #spans(
         container: HTMLElement,
         overflow: HTMLElement,
+        axis: MeasureAxis,
     ): readonly { readonly start: number; readonly end: number }[] {
-        const isInline = untrack(this.#axis) === "horizontal";
-        const inset = this.#inset(overflow);
+        return this.#visible(container, axis.isInline).map((each) => {
+            const start = startWithin(each, overflow, axis.isInline) - axis.inset;
 
-        return this.#visible(container).map((each) => {
-            const start = startWithin(each, overflow, isInline) - inset;
-
-            return { start, end: start + (isInline ? each.offsetWidth : each.offsetHeight) };
+            return { start, end: start + (axis.isInline ? each.offsetWidth : each.offsetHeight) };
         });
     }
 
-    /** Set the overflow's least and whole length along the axis. */
-    #size(overflow: HTMLElement, least: number, whole: number): void {
-        const isInline = untrack(this.#axis) === "horizontal";
-
+    /** Set the overflow's least and whole length, answering whether its minimum changed. */
+    #size(overflow: HTMLElement, least: number, whole: number, axis: MeasureAxis): boolean {
         // count the padding on both ends into the least, as the border box takes it
-        const padded = least + 2 * this.#inset(overflow);
+        const padded = `${String(least + 2 * axis.inset)}px`;
 
         // size across by the whole length, no shorter than the least
-        if (isInline) {
-            overflow.style.setProperty("contain-intrinsic-inline-size", `${String(whole)}px`);
-            overflow.style.setProperty("min-inline-size", `${String(padded)}px`);
+        if (axis.isInline) {
+            const intrinsic = `${String(whole)}px`;
+            if (overflow.style.getPropertyValue("contain-intrinsic-inline-size") !== intrinsic) {
+                overflow.style.setProperty("contain-intrinsic-inline-size", intrinsic);
+            }
+            const isChanged = overflow.style.getPropertyValue("min-inline-size") !== padded;
+            if (isChanged) {
+                overflow.style.setProperty("min-inline-size", padded);
+            }
+
+            return isChanged;
         }
         // size down no shorter than the least
         else {
-            overflow.style.setProperty("min-block-size", `${String(padded)}px`);
+            const isChanged = overflow.style.getPropertyValue("min-block-size") !== padded;
+            if (isChanged) {
+                overflow.style.setProperty("min-block-size", padded);
+            }
+
+            return isChanged;
         }
     }
 
     /** Read the room inside the overflow's padding along the axis. */
-    #room(overflow: HTMLElement): number {
-        const isInline = untrack(this.#axis) === "horizontal";
-        const length = isInline ? overflow.clientWidth : overflow.clientHeight;
+    #room(overflow: HTMLElement, axis: MeasureAxis): number {
+        const length = axis.isInline ? overflow.clientWidth : overflow.clientHeight;
 
-        return length - 2 * this.#inset(overflow);
+        return length - 2 * axis.inset;
     }
 
-    /** Read the overflow's padding at the start of the axis, the same at its end. */
-    #inset(overflow: HTMLElement): number {
+    /** Read the overflow's axis orientation and padding once for a measure pass. */
+    #measureAxis(overflow: HTMLElement): MeasureAxis {
+        // read orientation and start padding
         const isInline = untrack(this.#axis) === "horizontal";
         const computed = getComputedStyle(overflow);
+        const inset = Number.parseFloat(isInline ? computed.paddingLeft : computed.paddingTop);
 
-        return Number.parseFloat(isInline ? computed.paddingLeft : computed.paddingTop);
+        return { isInline, inset };
     }
 
     /** List the entries and what stands beside them that take room along the axis. */
-    #visible(element: HTMLElement): readonly HTMLElement[] {
+    #visible(element: HTMLElement, isInline: boolean): readonly HTMLElement[] {
         // compare by layout alone, which moves under way leave as it will be
-        const isInline = untrack(this.#axis) === "horizontal";
         const own = untrack(() => this.#entries.items()).flatMap((entry) => entry.element() ?? []);
         const ownElements = new Set<Element>(own);
 
@@ -572,6 +620,14 @@ export class OverflowState {
             (each) => (isInline ? each.offsetWidth : each.offsetHeight) > 0,
         );
     }
+}
+
+/** The measurement axis and padding inset read once at the start of a measure pass. */
+interface MeasureAxis {
+    /** Whether the overflow lays entries out horizontally. */
+    readonly isInline: boolean;
+    /** The padding at each end of the overflow along the axis. */
+    readonly inset: number;
 }
 
 /** Read how far an element stands from the start of another along an axis, by layout alone. */
