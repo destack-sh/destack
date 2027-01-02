@@ -73,7 +73,7 @@ const COMPLETED_TITLES: Readonly<Record<ObjectCompleted, Message>> = {
 
 /** The titles of where objects open. */
 const PLACEMENT_TITLES: Readonly<Record<LayoutPlacement, Message>> = {
-    here: t.context("option")`As page`,
+    here: t.context("option")`Full page`,
     peek: t.context("option")`Side by side`,
 };
 

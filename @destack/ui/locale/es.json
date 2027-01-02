@@ -4073,12 +4073,6 @@
             "locations": ["src/input/input.tsx"],
             "translation": "Un campo con marco, como en un formulario."
         },
-        "2cpbi2byaew27": {
-            "source": "As page",
-            "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.tsx"],
-            "translation": "Como página"
-        },
         "2cpjlcwf05zn7": {
             "source": "Pin to the left",
             "context": "action",
@@ -11508,6 +11502,12 @@
             "context": "title",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Revisión"
+        },
+        "zxuubi2zymo8": {
+            "source": "Full page",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Página completa"
         },
         "zywazln5y8mu": {
             "source": "the disk is full",
