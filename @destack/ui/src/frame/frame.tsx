@@ -57,7 +57,7 @@ import {
 import { Button } from "../button/index.ts";
 import { FrameContext, useFrame } from "./context.ts";
 import { tabbablesIn } from "../focus/index.ts";
-import { Header, type HeaderElementProperties } from "../header/index.ts";
+import { Header, HeaderEnd, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { FramePane } from "./pane.tsx";
 import { FramePeekControls, FrameRoute, useFramePeek } from "./peek.tsx";
@@ -375,7 +375,9 @@ function FrameInspectorToggle(): JSX.Element {
 
     return (
         <Show when={shellState.arrangement("end") === "over" || shellState.isFolded("end")}>
-            <ShellToggle region="end" aria-label={locale().render(toggleEnd.title)} />
+            <HeaderEnd>
+                <ShellToggle region="end" aria-label={locale().render(toggleEnd.title)} />
+            </HeaderEnd>
         </Show>
     );
 }

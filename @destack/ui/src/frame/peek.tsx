@@ -31,6 +31,7 @@ import { closeItem } from "../action/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import type { ElementProperties } from "../render/index.ts";
+import { HeaderEnd } from "../header/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { Icon } from "../icon/index.ts";
 import { PageTitleContext, PageTitleState } from "../page/index.ts";
@@ -169,22 +170,24 @@ export function FramePeekControls(): JSX.Element {
 
     return (
         <Show when={navigation !== null}>
-            {controls.map(({ icon, title, run }) => (
-                <Hint text={locale().render(title)}>
-                    {(hint) => (
-                        <Button
-                            {...hint}
-                            isIconOnly
-                            variant="ghost"
-                            size="sm"
-                            aria-label={locale().render(title)}
-                            onClick={run}
-                        >
-                            <Icon icon={icon} />
-                        </Button>
-                    )}
-                </Hint>
-            ))}
+            <HeaderEnd>
+                {controls.map(({ icon, title, run }) => (
+                    <Hint text={locale().render(title)}>
+                        {(hint) => (
+                            <Button
+                                {...hint}
+                                isIconOnly
+                                variant="ghost"
+                                size="sm"
+                                aria-label={locale().render(title)}
+                                onClick={run}
+                            >
+                                <Icon icon={icon} />
+                            </Button>
+                        )}
+                    </Hint>
+                ))}
+            </HeaderEnd>
         </Show>
     );
 }
