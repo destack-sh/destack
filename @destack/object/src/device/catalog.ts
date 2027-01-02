@@ -226,6 +226,41 @@ export class DeviceCatalog {
         return this.#references(types).listed;
     }
 
+    /** Resolve the types a client lacks from the pool and new descriptions, with references. */
+    resolve(
+        known: readonly ObjectType[],
+        types: readonly sync.ObjectTypeReference[],
+        described: readonly ObjectDescription[] = [],
+    ): ObjectType[] {
+        // take the types the client lacks
+        const knownKeys = new Set(
+            known.map((object) => sync.ObjectTypeReference.key(object.typeReference)),
+        );
+        const lacking = types.filter(
+            (reference) => !knownKeys.has(sync.ObjectTypeReference.key(reference)),
+        );
+        if (lacking.length === 0) {
+            return [];
+        }
+
+        // declare the described types the pool lacks
+        const { objects } = this.pool;
+        this.declare(described.filter((each) => !objects.has(ObjectDescription.key(each))));
+
+        // list the requested and described types with their references
+        const keys = new Set([
+            ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
+            ...described.map((each) => ObjectDescription.key(each)),
+        ]);
+        const declared = [...keys]
+            .filter((key) => !knownKeys.has(key))
+            .map((key) => present(objects.get(key), `the type ${key}`));
+
+        return this.withReferences(declared).filter(
+            (type) => declared.includes(type) || !known.some((each) => each.same(type)),
+        );
+    }
+
     /** List the keys of some types without those that refer to or read a type the catalog lacks. */
     complete(keys: readonly string[]): string[] {
         // walk them together, then each alone once a reference is missing

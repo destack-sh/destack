@@ -372,6 +372,7 @@ export class DeviceReplica<
         stored: readonly ObjectType[],
         live: Map<string, readonly sync.ObjectTypeReference[]>,
         base?: DeviceReplica,
+        initial: readonly ObjectType[] = [],
     ) {
         // declare the client's tables
         this.$database = options.database;
@@ -400,10 +401,12 @@ export class DeviceReplica<
         this.#undoStacks.add(this.$undoStack);
 
         // replicate the scope's objects for the caller, and the principals storing local objects
-        this.#relations =
-            base === undefined || base.#options.objects !== options.objects
-                ? DeviceReplica.#related(Object.values(options.objects))
-                : base.#relations;
+        const own = Object.values(options.objects);
+        const kept =
+            initial.length === 0
+                ? own
+                : own.filter((type) => !initial.some((each) => each.same(type)));
+        this.#relations = DeviceReplica.#related([...kept, ...initial]);
         this.$objects = new Observable(this.#relations.objects);
         this.$scope = options.scope;
         this.$caller = options.caller;
@@ -750,11 +753,16 @@ export class DeviceReplica<
             options.beforeApply,
         );
 
-        // open the store with them, and declare the scope's live types
-        const client = new DeviceReplica(options, catalog, stored, live);
-        const declared = client.#declare(live.get(options.scope) ?? [], []);
-        await client.#migrate(declared, client.$database);
-        await client.#apply(declared);
+        // open the store with them, and include the scope's live types in one pass
+        const initial = catalog.resolve(
+            DeviceReplica.#related(own).objects,
+            live.get(options.scope) ?? [],
+        );
+        const client = new DeviceReplica(options, catalog, stored, live, undefined, initial);
+        if (client.#typesWith(initial) !== client.#types) {
+            await client.#migrate(initial, client.$database);
+            client.#serve(client.#typesWith(initial));
+        }
 
         // follow what a closed client left for a time, and its scope's access rows when it replicates any
         await client.#followLeft();
@@ -765,25 +773,32 @@ export class DeviceReplica<
 
     /** Open the client of another scope over this client's database, store and outbox. */
     async $at(scope: string): Promise<DeviceClient<Objects>> {
-        // derive the scope's options, its remote toward the scope's home
+        // wait for any running migration so a concurrent declaration on this scope is visible
+        const base = this.#base ?? this;
+        await base.#migration;
+
+        // resolve the scope's stored types and build the client with them in one pass
         const options = this.#options;
         const remote = options.publisher?.(scope) ?? options.remote;
+        const stored = this.#live.get(scope) ?? (await this.#catalog.stored(scope));
+        const own = DeviceReplica.#related(Object.values(options.objects)).objects;
+        const initial = this.#catalog.resolve(own, stored);
         const client = new DeviceReplica(
             { ...options, scope, remote },
             this.#catalog,
             [],
             this.#live,
-            this.#base ?? this,
+            base,
+            initial,
         );
 
-        // declare the scope's live types from open, or its stored rows once written afterwards
-        await client.#migrateNext(async () => {
-            // read the scope's stored types, migrating and applying any the client lacks
-            const stored = this.#live.get(scope) ?? (await this.#catalog.stored(scope));
-            const declared = client.#declare(stored, []);
-            await (client.#base ?? client).#migrate(declared, client.$database);
-            await client.#apply(declared);
-        });
+        // migrate and serve only when the base store lacks one of the scope's types
+        if (base.#typesWith(initial) !== base.#types) {
+            await client.#migrateNext(async () => {
+                await base.#migrate(initial, client.$database);
+                base.#serve(base.#typesWith(initial));
+            });
+        }
 
         // follow the scope's access rows when it replicates any
         await client.#followAccess();
@@ -932,41 +947,22 @@ export class DeviceReplica<
         types: readonly sync.ObjectTypeReference[],
         described: readonly ObjectDescription[],
     ): ObjectType[] {
-        // take the types the client lacks
-        const known = this.#known();
-        const lacking = this.#lacking(types);
-        if (lacking.length === 0) {
-            return [];
+        // resolve the missing types and log non-empty declarations
+        const declared = this.#catalog.resolve(this.$objects.value, types, described);
+        if (declared.length > 0) {
+            this.#instruments.log.debug("destack.client.declared", {
+                "destack.scope.id": this.$scope,
+                "destack.object.types": types.map((reference) =>
+                    sync.ObjectTypeReference.key(reference),
+                ),
+                "destack.object.described": described.map((each) => ObjectDescription.key(each)),
+                "destack.object.served": declared.map((type) =>
+                    sync.ObjectTypeReference.key(type.typeReference),
+                ),
+            });
         }
 
-        // declare the described types the pool lacks
-        const { pool } = this.#catalog;
-        this.#catalog.declare(
-            described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
-        );
-
-        // list the requested and described types
-        const keys = new Set([
-            ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
-            ...described.map((each) => ObjectDescription.key(each)),
-        ]);
-        const declared = [...keys]
-            .filter((key) => !known.has(key))
-            .map((key) => present(pool.objects.get(key), `the type ${key}`));
-
-        // log the declaration
-        this.#instruments.log.debug("destack.client.declared", {
-            "destack.scope.id": this.$scope,
-            "destack.object.types": lacking.map((reference) =>
-                sync.ObjectTypeReference.key(reference),
-            ),
-            "destack.object.described": described.map((each) => ObjectDescription.key(each)),
-            "destack.object.served": declared.map((type) =>
-                sync.ObjectTypeReference.key(type.typeReference),
-            ),
-        });
-
-        return this.#withReferences(declared);
+        return declared;
     }
 
     /** List some types with those they refer to or count that the client lacks. */

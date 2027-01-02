@@ -8761,3 +8761,103 @@ test("seed single-row get synchronously from an active sibling list query", asyn
     onTestFinished(() => deletedOnly.close());
     expect(deletedOnly.latest()).toBeUndefined();
 });
+
+test("resolve stored types of another version identically in open, $at and $declare", async () => {
+    // serve a later release of files from a home
+    const earlier = ownedFile(LANES, relation("owner"));
+    const later = ownedFile(LANES_NEXT, relation("owner"));
+    const laterPackage = definePackage(
+        { ...testIdentity, objects: [later] },
+        { package: LANES_NEXT },
+    );
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const otherScope = "space-01996ab0-0000-7000-8000-000000000099";
+    await using home = await TestObjectStore.open({
+        packages: [laterPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+    });
+
+    // store the later release in the device database under both scopes
+    const { environment } = home;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { file: later });
+    const first = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { file: later },
+        scope: spaceId,
+        caller,
+        remote: home.as(alice).connect(laterPackage, { scope: spaceId }),
+    });
+    const firstOther = await first.$at(otherScope);
+    await first.$declare([later.typeReference]);
+    await firstOther.$declare([later.typeReference]);
+    await firstOther.$close();
+    await first.$close();
+
+    // reopen with the earlier release as own and compare open, $at and $declare
+    const reopened = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { file: earlier },
+        scope: spaceId,
+        caller,
+        remote: home.as(alice).connect(laterPackage, { scope: spaceId }),
+    });
+    onTestFinished(() => reopened.$close());
+    const atOther = await reopened.$at(otherScope);
+    onTestFinished(() => atOther.$close());
+    const beforeDeclare = reopened.$objects.value.map(
+        (type) => `${type.package.id}:${type.name}@${type.package.version}`,
+    );
+    const fromAt = atOther.$objects.value.map(
+        (type) => `${type.package.id}:${type.name}@${type.package.version}`,
+    );
+    await reopened.$declare([later.typeReference]);
+    const afterDeclare = reopened.$objects.value.map(
+        (type) => `${type.package.id}:${type.name}@${type.package.version}`,
+    );
+
+    expect([beforeDeclare, fromAt]).toEqual([afterDeclare, afterDeclare]);
+});
+
+test("see a concurrent declaration when $at opens a scope", async () => {
+    // serve notes on a home and open a base replica on another scope
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const userScope = `user-${alice}`;
+    const base = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { draft },
+        scope: userScope,
+        caller,
+        remote: connection(alice).at(userScope),
+        publisher: (scope) => connection(alice).at(scope),
+    });
+    onTestFinished(() => base.$close());
+
+    // put note into the shared catalog pool so the space declaration enters #migrateNext at once
+    await base.$declare([note.typeReference]);
+
+    // start a declaration on spaceId and open a second $at(spaceId) while its migration runs
+    const first = await base.$at(spaceId);
+    onTestFinished(() => first.$close());
+    const declaring = first.$declare([note.typeReference]);
+    await Promise.resolve();
+    const second = await base.$at(spaceId);
+    onTestFinished(() => second.$close());
+    await declaring;
+
+    expect(second.$objects.value.some((type) => type.same(note))).toBe(true);
+});
