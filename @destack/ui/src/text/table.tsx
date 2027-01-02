@@ -3,7 +3,7 @@ import type { Hue } from "@destack/style";
 import { TextValue } from "@destack/object";
 import * as style from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
-import { text } from "@destack/theme/text";
+import { direction, text } from "@destack/theme/text";
 import { color, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { media } from "@destack/style/media.stylex";
@@ -252,7 +252,11 @@ export function TextTableBlock(properties: TextBlockProperties): JSX.Element {
                                         const content = () => (
                                             <>
                                                 <Show when={cell() !== undefined}>
-                                                    <TextLine block={filled()} element="div" />
+                                                    <TextLine
+                                                        block={filled()}
+                                                        element="div"
+                                                        xstyle={direction.row}
+                                                    />
                                                     <TextFlow blocks={filled().blocks} />
                                                 </Show>
 

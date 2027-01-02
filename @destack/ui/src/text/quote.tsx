@@ -1,4 +1,4 @@
-import { TextValue } from "@destack/object";
+import { TextBlock, TextValue } from "@destack/object";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
@@ -57,7 +57,10 @@ export function TextQuoteBlock(properties: TextBlockProperties): JSX.Element {
     const { reveal } = useContext(TextContext);
 
     return (
-        <blockquote {...style.attrs(reveal.isWaiting() && textStyles.marked)}>
+        <blockquote
+            dir={TextBlock.direction([properties.block])}
+            {...style.attrs(reveal.isWaiting() && textStyles.marked)}
+        >
             <TextLine block={properties.block} />
             <TextFlow blocks={properties.block.blocks} />
         </blockquote>
@@ -77,7 +80,11 @@ export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
     };
 
     return (
-        <div data-framed="" {...style.attrs(styles.callout, tint())}>
+        <div
+            data-framed=""
+            dir={TextBlock.direction([properties.block])}
+            {...style.attrs(styles.callout, tint())}
+        >
             {/* Icon picker if the owner handles changes, else the icon */}
             <Show
                 when={onValueChange()}

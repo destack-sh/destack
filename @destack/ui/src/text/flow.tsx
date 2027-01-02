@@ -1,4 +1,4 @@
-import { type TextBlock, TextValue } from "@destack/object";
+import { TextBlock, TextValue } from "@destack/object";
 import { nth } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, motion, radius, swatch } from "@destack/theme/tokens.stylex";
@@ -55,7 +55,7 @@ const styles = style.create({
     placeholder: {
         "::before": {
             content: "attr(data-placeholder)",
-            float: "left",
+            float: "inline-start",
             height: 0,
             color: color.mutedForeground,
             pointerEvents: "none",
@@ -294,10 +294,17 @@ function List(properties: {
         <Show
             when={properties.list === "number"}
             fallback={
-                <ul {...style.attrs(properties.list === "todo" && styles.todos)}>{items()}</ul>
+                <ul
+                    dir={TextBlock.direction(properties.blocks)}
+                    {...style.attrs(properties.list === "todo" && styles.todos)}
+                >
+                    {items()}
+                </ul>
             }
         >
-            <ol start={start()}>{items()}</ol>
+            <ol dir={TextBlock.direction(properties.blocks)} start={start()}>
+                {items()}
+            </ol>
         </Show>
     );
 }
@@ -323,7 +330,10 @@ export function TextParagraphBlock(properties: TextBlockProperties): JSX.Element
         <>
             <TextLine block={properties.block} />
             <Show when={properties.block.blocks.length > 0}>
-                <div {...style.attrs(textStyles.nested)}>
+                <div
+                    dir={TextBlock.direction([properties.block])}
+                    {...style.attrs(textStyles.nested)}
+                >
                     <TextFlow blocks={properties.block.blocks} />
                 </div>
             </Show>
@@ -361,6 +371,7 @@ export function TextLine(properties: {
             <Show when={!isBare()} fallback={<LineText block={properties.block} />}>
                 <Element
                     {...editing.attributes(properties.block)}
+                    dir={TextBlock.direction([properties.block])}
                     data-placeholder={editing.placeholder(properties.block)}
                     data-anchor={
                         HEADINGS.some((each) => each === element())

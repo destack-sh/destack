@@ -62,6 +62,7 @@ const styles = style.create({
         overflowX: "auto",
         fontFamily: font.code,
         paddingBlock: space[3],
+        textAlign: "left",
     },
     code: {
         display: "grid",

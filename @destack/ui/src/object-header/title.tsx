@@ -30,6 +30,7 @@ import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { isFocusFree } from "@destack/view/primitives/focus";
 import { debounce } from "@destack/view/primitives/scheduled";
+import { direction } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
 import { ObjectTitle, useTitleReference } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -459,7 +460,7 @@ function TitleEditor(properties: {
             data-slot="object-title"
             onFocusOut={commit}
             onKeyDown={leave}
-            {...style.attrs(isMarked() && styles.title, titleMarker)}
+            {...style.attrs(direction.row, isMarked() && styles.title, titleMarker)}
         >
             <TextEditor text={buffer} kinds={[]} marks={[]}>
                 {/* Title with its marks, until the person edits it */}
@@ -523,7 +524,7 @@ function DrawnTitle(properties: {
     };
 
     return (
-        <span aria-hidden="true" onClick={edit} {...style.attrs(styles.drawn)}>
+        <span aria-hidden="true" onClick={edit} {...style.attrs(direction.row, styles.drawn)}>
             <LineText text={properties.title} />
         </span>
     );

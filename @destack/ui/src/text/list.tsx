@@ -1,5 +1,6 @@
 import { TextValue } from "@destack/object";
 import * as style from "@destack/style";
+import { direction } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { createUniqueId, type JSX, useContext } from "@destack/view";
 import { Checkbox } from "../checkbox/index.ts";
@@ -40,7 +41,7 @@ export function TextListBlock(properties: TextBlockProperties): JSX.Element {
     const { reveal } = useContext(TextContext);
 
     return (
-        <li {...style.attrs(reveal.isWaiting() && textStyles.marked)}>
+        <li {...style.attrs(direction.row, reveal.isWaiting() && textStyles.marked)}>
             <TextLine block={properties.block} element="span" xstyle={styles.line} />
             <TextFlow blocks={properties.block.blocks} />
         </li>
@@ -56,7 +57,7 @@ export function TextTodoBlock(properties: TextBlockProperties): JSX.Element {
     const isChecked = () => TextValue.todo.parse(properties.block.value).isChecked;
 
     return (
-        <li {...style.attrs(styles.todo, reveal.isWaiting() && textStyles.marked)}>
+        <li {...style.attrs(direction.row, styles.todo, reveal.isWaiting() && textStyles.marked)}>
             <span data-decoration="" contenteditable="false" {...style.attrs(styles.box)}>
                 <Checkbox
                     aria-labelledby={id}
@@ -68,7 +69,10 @@ export function TextTodoBlock(properties: TextBlockProperties): JSX.Element {
                 />
             </span>
             <div {...style.attrs(styles.todoText)}>
-                <span id={id} {...style.attrs(styles.line, isChecked() && styles.checked)}>
+                <span
+                    id={id}
+                    {...style.attrs(direction.row, styles.line, isChecked() && styles.checked)}
+                >
                     <TextLine block={properties.block} element="span" xstyle={styles.line} />
                 </span>
                 <TextFlow blocks={properties.block.blocks} />

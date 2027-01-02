@@ -3,7 +3,7 @@ import { LocalTextBuffer, RICH_TEXT, TextSchema } from "@destack/object";
 import { present } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { ActionRegistry, flush } from "@destack/view";
-import { render, stubPopovers, wait } from "@destack/view/test";
+import { markup, render, stubPopovers, wait } from "@destack/view/test";
 import { turnBlock } from "./actions.ts";
 import { TEXT_EDITOR_BLOCKS } from "./block.tsx";
 import { TextEditorHandle } from "./handle.tsx";
@@ -276,10 +276,10 @@ test("write a heading by its shortcut", () => {
         input(content, "insertText", character);
     }
 
-    expect([afterHash, caret(), content.innerHTML]).toEqual([
+    expect([afterHash, caret(), markup(content)]).toEqual([
         { text: "#", offset: 1 },
         { text: "Notes", offset: 5 },
-        '<div data-chunk=""><h1 data-line="local:1" data-type="heading" data-anchor="local:1">Notes</h1></div>',
+        '<div data-chunk=""><h1 data-line="local:1" data-type="heading" data-anchor="local:1" dir="ltr">Notes</h1></div>',
     ]);
 });
 
@@ -323,9 +323,9 @@ test("turn a line from the slash menu by keys", () => {
     flush();
     input(content, "insertText", "G");
 
-    expect([options, content.innerHTML]).toEqual([
+    expect([options, markup(content)]).toEqual([
         ["Heading 2", "Toggle heading 2"],
-        '<div data-chunk=""><h2 data-line="local:3" data-type="heading" data-anchor="local:3">G</h2></div>',
+        '<div data-chunk=""><h2 data-line="local:3" data-type="heading" data-anchor="local:3" dir="ltr">G</h2></div>',
     ]);
 });
 
@@ -351,8 +351,8 @@ test("turn a line by the keys of its kind", () => {
     );
     flush();
 
-    expect(content.innerHTML).toEqual(
-        '<div data-chunk=""><h2 data-line="local:1" data-type="heading" data-anchor="local:1">G</h2></div>',
+    expect(markup(content)).toEqual(
+        '<div data-chunk=""><h2 data-line="local:1" data-type="heading" dir="ltr" data-anchor="local:1">G</h2></div>',
     );
 });
 
