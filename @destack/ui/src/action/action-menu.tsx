@@ -5,6 +5,7 @@ import {
     type Action,
     ActionInput,
     type ActionInputs,
+    relationship,
     toggleFavorite,
     type ValuesOf,
 } from "@destack/object";
@@ -334,14 +335,16 @@ const MENU_GROUPS = ["open", "app", "engine", "property", "restore", "remove"] a
 /** A group of a menu's entries. */
 type MenuGroup = (typeof MENU_GROUPS)[number];
 
-/** The actions of the first group in a menu, which open an object or star it. */
+/** The actions of a menu's first group. */
 const OPENING: ReadonlySet<string> = new Set(
-    [openItem, openTab, toggleFavorite].map(({ reference }) => DeclarationReference.key(reference)),
+    [openItem, openTab, toggleFavorite, relationship.action("create")].map(({ reference }) =>
+        DeclarationReference.key(reference),
+    ),
 );
 
-/** Report whether a long menu lists an entry itself: with keys, or outside the rest. */
+/** Report whether a long menu shows an entry at the top. */
 function isMain(entry: MenuEntry): boolean {
-    return entry.shortcut !== null || groupOf(entry) !== "engine";
+    return entry.shortcut !== null || (groupOf(entry) !== "engine" && !entry.isDestructive);
 }
 
 /** Read the place of the property an entry sets, the first for any other entry. */

@@ -9,6 +9,7 @@ import {
     field,
     presentable,
     trashable,
+    relationship,
 } from "@destack/object";
 import { expect, onTestFinished, test } from "@destack/test";
 import { DeclarationName } from "@destack/package";
@@ -483,6 +484,8 @@ test("fold actions without keys", async () => {
             }),
             entry("markDuplicate", { title: "Mark as duplicate", origin: { kind: "app" } }),
             entry("archive", { isRemoval: true }),
+            entry("erase", { isRemoval: true, isDestructive: true }),
+            entry("share", { action: relationship.action("create").reference }),
             entry("restore", { isRestoration: true }),
         ];
         const source: MenuSource = {
@@ -525,6 +528,7 @@ test("fold actions without keys", async () => {
     // expect the properties by their labels in their type's order, and whole titles to a search
     expect({ folded, plain: search("plain19"), property: search("status") }).toEqual({
         folded: [
+            "share",
             "Mark as duplicate",
             "copy",
             "Arrange",
