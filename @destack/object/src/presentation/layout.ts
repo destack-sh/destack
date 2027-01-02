@@ -202,6 +202,8 @@ const layoutShape = schema.object({
     display: ObjectDisplay,
     /** The fields shown beside the title, the display's default when absent. */
     fields: schema.array(schema.string().min(1)).readonly().exactOptional(),
+    /** The names of the actions a row shows while a person points at it, none when absent. */
+    actions: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** The groups folded to their headings, by their keys. */
     collapsed: ObjectGroupKeys.exactOptional(),
     /** The totals of each group and of the layout, by name, such as the sum of the estimates. */
@@ -285,7 +287,7 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
 
     /** Arrange a layout as a person did, with groups its display may not draw. */
     apply(layout: Layout, arrangement: LayoutArrangement): Layout {
-        const { name, title, icon, description, where, badge, isStart } = layout;
+        const { name, title, icon, description, where, badge, actions, isStart } = layout;
 
         return layoutShape.parse(
             schema.defined({
@@ -295,6 +297,7 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
                 description,
                 where,
                 badge,
+                actions,
                 isStart,
                 ...arrangement,
             }),
