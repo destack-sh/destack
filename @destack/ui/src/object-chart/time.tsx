@@ -63,7 +63,7 @@ function useChartPeriods<Row extends ObjectRow>(
     // place the periods by day, a date as text and a time by the start of the day
     const locale = useLocale();
     const { clock } = useEnvironment();
-    const now = useNow();
+    const now = useNow("day");
     const today = createMemo(() => TimeZone.date(locale().timeZone, now() ?? clock.now()));
     const isDate = () => query.catalog.type.field(grouping().field)?.type === "date";
     const startOf = (day: PlainDate) =>
