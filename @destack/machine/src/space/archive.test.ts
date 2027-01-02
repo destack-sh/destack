@@ -657,15 +657,20 @@ async function advanceClock(
         await simulation.idle();
 
         // let the uploads end before time moves on, and let their archives wait again
-        while (bucket.uploads.size > 0) {
-            const { uploads, waits, waiting } = bucket;
-            const end = Math.min(...[...waits].map((wait) => wait.end));
-            await (waits.size === 0
-                ? Promise.race([Promise.allSettled(uploads), waiting.promise])
-                : simulation.wait(simulation.clock.sleep(end - simulation.clock.now())));
-            await simulation.idle();
-        }
+        await waitUploads(simulation, bucket);
         remaining -= slice;
+    }
+}
+
+/** Wait for the running uploads, moving the clock only to the end of their own waits. */
+async function waitUploads(simulation: Simulation, bucket: FaultBucket): Promise<void> {
+    while (bucket.uploads.size > 0) {
+        const { uploads, waits, waiting } = bucket;
+        const end = Math.min(...[...waits].map((wait) => wait.end));
+        await (waits.size === 0
+            ? Promise.race([Promise.allSettled(uploads), waiting.promise])
+            : simulation.wait(simulation.clock.sleep(end - simulation.clock.now())));
+        await simulation.idle();
     }
 }
 
@@ -2319,17 +2324,18 @@ test("upload while a reader blocks the database", async () => {
     reader.run("BEGIN");
     reader.query("SELECT count(*) FROM sqlite_master").get();
     const start = simulation.clock.now();
-    const read = simulation.clock.sleep(ARCHIVE_INTERVAL_MILLISECONDS + 200).then(() => {
+    const read = simulation.clock.sleep(200).then(() => {
         reader.run("COMMIT");
     });
 
-    // start the upload at the end of the step, and end it once nothing reads
-    await advanceClock(simulation, bucket, ARCHIVE_INTERVAL_MILLISECONDS);
-    await read;
+    // start the upload, and end it once nothing reads
+    const upload = node.archive.sync();
+    await waitUploads(simulation, bucket);
+    await Promise.all([read, upload]);
     expect({
         isDirty: node.archive.isDirty,
         elapsed: simulation.clock.now() - start,
-    }).toEqual({ isDirty: false, elapsed: ARCHIVE_INTERVAL_MILLISECONDS + 200 });
+    }).toEqual({ isDirty: false, elapsed: 200 });
 });
 
 test("archive an unreported write at close", async () => {
