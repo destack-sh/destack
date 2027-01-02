@@ -11,7 +11,6 @@ import {
 } from "@destack/object";
 import { type JsonValue, present, schema } from "@destack/schema";
 import {
-    ActionRegistry,
     createEffect,
     createMemo,
     createSignal,
@@ -285,11 +284,7 @@ function TitleEditor(properties: {
             ...setter.on([object.reference(last.scope, last.id)]),
             [name]: value,
         };
-        try {
-            await actions.run(setter, element ?? null, values);
-        } catch (error) {
-            actions.fail(ActionRegistry.change(setter, values, null), error);
-        }
+        await actions.attempt(setter, element ?? null, values);
     };
 
     // edit the title as one line of the page's editor group
