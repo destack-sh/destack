@@ -1,21 +1,91 @@
-import { principal } from "@destack/access";
-import { eq, sql } from "@destack/db";
+import { principal, through } from "@destack/access";
+import { eq, type OpenCondition, sql } from "@destack/db";
 import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
+import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
+import { type Environment, TaskGroup, waitAborted } from "@destack/environment";
+import { argument, plural, t } from "@destack/locale";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
-import { Identifier, type JsonObject, JsonValue, schema } from "@destack/schema";
-import { mutation, ObjectTypeReference } from "@destack/sync";
+import { Identifier, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { mutation, ObjectTypeReference, Scope } from "@destack/sync";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { draft } from "../../tests/fixture/local.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { ObjectRemote } from "../replica/remote.ts";
-import type { ObjectType } from "../object/object.ts";
+import { defineObject, definePackage, field, type ObjectType } from "../index.ts";
+import { Layout } from "../presentation/layout.ts";
+import { nested, presentable, shareable } from "../trait/index.ts";
+import { LANES } from "../test/lane.ts";
 import { edit, note, notebook } from "../test/note.ts";
 import { space } from "../test/space.ts";
-import { testSimulation } from "../test/index.ts";
+import { testIdentity, TestObjectStore, testSimulation } from "../test/index.ts";
 import { typeDeclaration } from "./catalog.ts";
 import { DeviceReplica } from "./index.ts";
+
+/** A page with a layout of the pages that someone commented. */
+const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+        scope: space,
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        traits: [
+            shareable({}),
+            presentable({
+                title: "title",
+                layouts: [
+                    Layout.of({
+                        name: "discussed",
+                        title: t`Discussed`,
+                        display: { kind: "list" },
+                        where: { remarks: { text: { isNull: false } } },
+                    }),
+                ],
+            }),
+        ],
+    },
+    (method) => ({ create: method.create({ permission: "manage" }) }),
+    { package: LANES },
+);
+
+/** A remark on a page. */
+const remark = defineObject(
+    {
+        name: "remark",
+        plural: "remarks",
+        title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+        scope: space,
+        fields: { text: field.string().optional() },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [nested({ in: page, delete: "cascade", add: "write" })],
+    },
+    (method) => ({ create: method.create({ permission: "write" }) }),
+    { package: LANES },
+);
+
+/** Connect to a database with a session log, as a browser's worker does, over an image if given. */
+async function connect(environment: Environment, image?: Uint8Array) {
+    const client = await WasmClient.memory(environment);
+    if (image !== undefined) {
+        await client.deserialize(image);
+    }
+    const database = connectWasmSqlite(client, [], { name: "device", log: "session", environment });
+    onTestFinished(() => database.close());
+
+    return database;
+}
+
+/** Close a database and connect to it again. */
+async function reconnect(database: Awaited<ReturnType<typeof connect>>, environment: Environment) {
+    const image = await database.$client.serialize();
+    await database.close();
+
+    return await connect(environment, image);
+}
 
 /** Serve Alice's notes, and open her device of drafts over one database, as often as asked. */
 async function openNotes(objects: Readonly<Record<string, ObjectType>> = { draft }) {
@@ -23,9 +93,7 @@ async function openNotes(objects: Readonly<Record<string, ObjectType>> = { draft
     const simulation = testSimulation();
     const alice = Identifier.create("user", simulation.environment("test"));
     const { connection, database: home, environment } = await serveNotes({ simulation });
-    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const database = await connect(environment);
     await DeviceReplica.migrate(database, spaceId, objects);
 
     // open the device without pushing, or run it until its stack closes
@@ -38,14 +106,14 @@ async function openNotes(objects: Readonly<Record<string, ObjectType>> = { draft
         remote: connection(alice).at(spaceId),
     };
     const open = () => DeviceReplica.open(options);
-    const start = async () => {
+    const start = async (connected: DatabaseConnection) => {
         const stack = new AsyncDisposableStack();
         onTestFinished(() => stack.disposeAsync());
 
-        return await DeviceReplica.start(options, stack);
+        return await DeviceReplica.start({ ...options, database: connected }, stack);
     };
 
-    return { simulation, database, home, open, start };
+    return { simulation, database, home, environment, open, start };
 }
 
 /** List the names of a device's types. */
@@ -113,7 +181,7 @@ test.for([
     { stored: "without a type it counts" },
 ] as const)("open with a stored type $stored and push the queued change", async ({ stored }) => {
     // declare notes and queue a notebook on a device that does not push
-    const { database, home, open, start } = await openNotes();
+    const { database, home, environment, open, start } = await openNotes();
     const first = await open();
     await first.$declare([note.typeReference]);
     await first.$call(first.$type(notebook.typeReference), "create", { name: "Travel" }).predicted;
@@ -149,10 +217,11 @@ test.for([
         }
     });
 
-    // open without the notes, with the change and its row still stored
-    const second = await start();
+    // open the database again without the notes, with the change and its row still stored
+    const reopened = await reconnect(database, environment);
+    const second = await start(reopened);
     const opened = names(second);
-    const queued = (await database.select().from(mutation)).map((row) => row.state);
+    const queued = (await reopened.select().from(mutation)).map((row) => row.state);
 
     // declare the notes again, which pushes the change
     await second.$declare([note.typeReference]);
@@ -166,6 +235,116 @@ test.for([
     });
 });
 
+test("open offline with stored types from before a layout", async () => {
+    // serve a page with a remark, and another page
+    const simulation = testSimulation();
+    const pages = definePackage({ ...testIdentity, objects: [page, remark] }, { package: LANES });
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    await using served = await TestObjectStore.open({
+        packages: [pages],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+        simulation,
+    });
+    const { environment } = served;
+    const home = served.as(alice).client(pages);
+    const discussed = await home.page.create({ spaceId, title: "Discussed" });
+    await home.remark.create({
+        spaceId,
+        parent: page.reference(spaceId, discussed.id),
+        text: "Good",
+    });
+    await home.page.create({ spaceId, title: "Quiet" });
+
+    // read the pages on a device, and close it with a page that it did not send
+    let database = await connect(environment);
+    const start = async (remote: ObjectRemote) => {
+        database = await reconnect(database, environment);
+        const client = await DeviceReplica.open({
+            environment,
+            database,
+            objects: { draft },
+            scope: spaceId,
+            caller,
+            remote,
+        });
+        const tasks = new TaskGroup();
+        tasks.run((signal) => client.$run(signal));
+        const close = async () => {
+            await simulation.wait(tasks.close());
+            await simulation.wait(client.$close());
+        };
+
+        return { client, close };
+    };
+    const list = async (client: DeviceReplica, where: OpenCondition = {}) => {
+        // read what the device shows at first, without waiting for its home
+        const type = client.$type(page.typeReference);
+        const listed = client.$collection(type).findMany({ where }).subscribe();
+        onTestFinished(() => listed.close());
+        const rows = await simulation.wait(listed.read());
+
+        return rows.map((row) => schema.looseObject({ title: schema.string() }).parse(row).title);
+    };
+    const off: ObjectRemote = {
+        ...ObjectRemote.unanswered(),
+        push: async (_home, _batch, signal) => {
+            // wait until stopped, as a push without a connection does
+            await waitAborted(present(signal, "the push's signal"));
+            throw signal?.reason;
+        },
+    };
+    const online = () => served.as(alice).connect(pages, { scope: spaceId });
+    const first = await start(online());
+    await simulation.wait(first.client.$declare([page.typeReference]));
+    await expect.poll(async () => await list(first.client)).toHaveLength(2);
+    await first.close();
+    const unsent = await start(off);
+    await unsent.client.$collection(page).create({ spaceId, title: "Unsent" }).predicted;
+    await unsent.close();
+
+    // delete the stored remark, as a device of before the layout lacks it
+    await database.transaction(async (transaction) => {
+        const key = ObjectTypeReference.key(remark.typeReference);
+        await transaction.delete(typeDeclaration).where(eq(typeDeclaration.key, key));
+    });
+
+    // open it offline: the pages list, and only the layout refuses
+    const offline = await start(off);
+    await simulation.wait(offline.client.$declare([page.typeReference]));
+    const followed = { remarks: { text: "Good" } };
+    const away = {
+        types: names(offline.client),
+        pages: (await list(offline.client)).toSorted(),
+        discussed: await refusal(list(offline.client, followed)),
+    };
+    await offline.close();
+
+    // open it online: the change is sent, and the layout lists its page
+    const again = await start(online());
+    await simulation.wait(again.client.$declare([page.typeReference]));
+    await expect.poll(() => list(again.client)).toHaveLength(3);
+    await expect.poll(() => names(again.client)).toEqual(["draft", "page", "remark", "space"]);
+    await expect
+        .poll(async () =>
+            (await home.page.findMany({ scope: spaceId })).map(({ title }) => title).toSorted(),
+        )
+        .toEqual(["Discussed", "Quiet", "Unsent"]);
+    await expect.poll(() => list(again.client, followed)).toEqual(["Discussed"]);
+    await again.close();
+
+    expect(away).toEqual({
+        types: ["draft", "page", "space"],
+        pages: ["Discussed", "Quiet", "Unsent"],
+        discussed: [
+            "SERVICE_UNAVAILABLE",
+            "TYPE_UNAVAILABLE",
+            "type of 'page.remarks' is unavailable: not described yet",
+        ],
+    });
+});
+
 test.for([{ release: "2020.1.0" }, { release: "2099.1.0" }] as const)(
     "take the device's own type over a stored one of release $release",
     async ({ release }) => {
@@ -173,11 +352,11 @@ test.for([{ release: "2020.1.0" }, { release: "2099.1.0" }] as const)(
         const { database, open } = await openNotes();
         const description = ObjectDescription.of(draft);
         const fields = JsonValue.object(description.definition["fields"]);
-        const [field] = Object.values(fields);
+        const [title] = Object.values(fields);
         const changed: JsonObject = {
             ...description,
             package: { ...description.package, version: release },
-            definition: { ...description.definition, fields: { ...fields, extra: field ?? null } },
+            definition: { ...description.definition, fields: { ...fields, extra: title ?? null } },
         };
         database.state.declare([typeDeclaration]);
         await database.transaction(async (transaction) => {

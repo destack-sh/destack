@@ -440,10 +440,10 @@ export class ChannelReplica<
             (reference) => pool.objects.get(ObjectTypeReference.key(reference)) ?? [],
         );
 
-        // add the types their rollups read, which another tab of the page may have declared
+        // add the types they read, which another tab of the page may have declared
         const known = this.$objects.value;
         const added = new RelationGraph([...pool.objects.values()])
-            .withRollups(declared)
+            .withRead(declared)
             .filter((type) => declared.includes(type) || !known.some((each) => each.same(type)));
 
         // relate them with their extensions, then tell the tab's readers

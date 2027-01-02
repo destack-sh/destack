@@ -2038,7 +2038,7 @@ export class ObjectStore {
             described.set(key, description);
             const read = [
                 ...type.attachments.map(({ object }) => object),
-                ...this.graph(type).withRollups([type]),
+                ...this.graph(type).withRead([type]),
             ];
             pending.push(
                 ...loaded.references(description.definition),

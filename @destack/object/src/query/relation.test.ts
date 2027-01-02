@@ -9,8 +9,9 @@ import { DeviceReplica } from "../device/index.ts";
 import { field } from "../field/field.ts";
 import { defineObject, ObjectType } from "../object/index.ts";
 import { device } from "../object/device.ts";
+import { Layout } from "../presentation/layout.ts";
 import { term } from "../test/term.ts";
-import { nested, shareable } from "../trait/index.ts";
+import { nested, presentable, shareable } from "../trait/index.ts";
 import { RelationGraph } from "./query.ts";
 import objectPackage from "../package.ts";
 import { note } from "../../tests/fixture/approval.ts";
@@ -135,6 +136,56 @@ test("serve each type with its extensions and their text types", () => {
         "text-chunk",
         "text-node",
     ]);
+});
+
+test("read the types that the layouts of a type follow", () => {
+    // list the pages with a comment
+    const page = defineObject(
+        {
+            name: "page",
+            plural: "pages",
+            title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+            scope: device,
+            storage: "local",
+            fields: { title: field.string() },
+            access,
+            traits: [
+                presentable({
+                    title: "title",
+                    layouts: [
+                        Layout.of({
+                            name: "discussed",
+                            title: t`Discussed`,
+                            display: { kind: "list" },
+                            where: { comments: { text: { isNull: false } } },
+                        }),
+                    ],
+                }),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const comment = defineObject(
+        {
+            name: "comment",
+            plural: "comments",
+            title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
+            scope: device,
+            storage: "local",
+            fields: { text: field.string().optional() },
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: page, delete: "cascade", add: "write" })],
+        },
+        (method) => ({ create: method.create({ permission: "read" }) }),
+    );
+
+    // expect the comments beside the pages, and the pages alone without them
+    const read = (known: readonly ObjectType[]) =>
+        new RelationGraph(known).withRead([page]).map(({ name }) => name);
+    expect({ both: read([page, comment]), alone: read([page]) }).toEqual({
+        both: ["page", "comment"],
+        alone: ["page"],
+    });
 });
 
 test("refuse an attachment type listed twice", () => {
