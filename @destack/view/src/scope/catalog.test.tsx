@@ -1476,3 +1476,75 @@ test("list cards beside those counted", async () => {
 
     await expect.poll(() => element.textContent).toBe("Bread,Milk,Salt 2");
 });
+
+test("look for an object once a list is empty", async () => {
+    // count how many times the layout asks for a single-row existence probe
+    let probes = 0;
+    const Probed = (): JSX.Element => {
+        const client = useClient({ card });
+        const query = new LayoutQuery(
+            {
+                groups: (options) => {
+                    if (options.limit === 1) {
+                        probes += 1;
+                    }
+
+                    return client.card.groups(options);
+                },
+                totals: (options) => client.card.totals(options),
+                facet: (options) => client.card.facet(options),
+                countBy: (options) => client.card.countBy(options),
+                totalsBy: (options) => client.card.totalsBy(options),
+            },
+            { catalog: new LayoutCatalog(card), within: {} },
+        );
+        const rows = () =>
+            query.groups().flatMap((group) => group.leaves().flatMap((leaf) => leaf.rows));
+
+        return (
+            <Loading fallback="loading">
+                <Show
+                    when={query.isEmpty() && query.groups.status() === "complete"}
+                    fallback={<output>{`${rows().length}:shown`}</output>}
+                >
+                    <output>{`${rows().length}:${String(query.isNone())}`}</output>
+                </Show>
+                <button type="button" onClick={() => query.setFilter({ title: "Missing" })} />
+            </Loading>
+        );
+    };
+    const view = defineView({
+        name: "probed",
+        title: t`Cards`,
+        objects: [card, layout, property],
+        routes: [
+            defineRoute("/", { title: t`Cards`, component: async () => ({ default: Probed }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+
+    // serve one card, then filter it out so the empty check runs
+    const { simulation } = testWorld();
+    const store = await TestObjectStore.open({
+        packages: [objectPackage, definePackage({ ...testIdentity, objects: [card] })],
+        scope: principal.space.reference(Scope.universe.id, SPACE_ID),
+        owners: [USER],
+        simulation,
+    });
+    onTestFinished(async () => await store[Symbol.asyncDispose]());
+    const space = await store.replicate(
+        { card, layout, property },
+        { scope: SPACE_ID, caller: USER },
+    );
+    await space.card.create({ title: "Bread" });
+    const element = await renderSpace(() => <Outlet view={view} />, space);
+
+    // non-empty list never subscribes to the limit: 1 probe
+    await expect.poll(() => element.querySelector("output")?.textContent).toBe("1:shown");
+    expect(probes).toBe(0);
+
+    // filtering to zero rows subscribes lazily and still finds the unfiltered card
+    element.querySelector("button")?.click();
+    await expect.poll(() => element.querySelector("output")?.textContent).toBe("0:false");
+    expect(probes).toBeGreaterThan(0);
+});

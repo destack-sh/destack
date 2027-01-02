@@ -696,8 +696,8 @@ export class LayoutQuery<Row extends ObjectRow> {
             ),
         );
 
-        // read one object within: the layout without its condition, groups or hidden objects
-        this.#first = deferred(
+        // read one object of the layout on demand, without its condition and groups
+        this.#first = lazy(() =>
             useQuery(() => {
                 const {
                     where: _where,
@@ -873,6 +873,11 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Report whether no object exists within, whatever the layout and the person's filter. */
     isNone(): boolean {
+        // answer from the rows on the page
+        if (this.groups().some((group) => group.leaves().some((leaf) => leaf.rows.length > 0))) {
+            return false;
+        }
+
         return this.#first().every((group) => group.rows.length === 0);
     }
 
