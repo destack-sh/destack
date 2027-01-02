@@ -63,6 +63,8 @@ export class LogTail<Entry extends TailEntry> {
     #generation = -1;
     /** Whether the latest read reached the log's head. */
     #isLast = false;
+    /** The resets so far, each dropping the read in flight. */
+    #resets = 0;
     /** The read in flight, which every follower woken by the same commits joins. */
     #reading: Promise<void> | undefined;
 
@@ -109,7 +111,15 @@ export class LogTail<Entry extends TailEntry> {
         // append the read's entries, keeping its head and log start
         try {
             const from = Math.max(start, this.#sequence);
+            const resets = this.#resets;
             const { entries, sequence, logStart, isLast } = await read(from);
+
+            // drop a read that began before a reset
+            if (this.#resets !== resets) {
+                return;
+            }
+
+            // move the window to its end
             this.#generation = generation;
             this.#start ??= start;
             this.#isLast = isLast;
@@ -190,7 +200,8 @@ export class LogTail<Entry extends TailEntry> {
 
     /** Forget the window, as a new epoch or a restore leaves it stale. */
     reset(): void {
-        // empty the window and its bounds
+        // empty the window and its bounds, dropping the read in flight
+        this.#resets += 1;
         this.#entries = [];
         this.#sizes = [];
         this.#bytes = 0;

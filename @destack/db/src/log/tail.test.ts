@@ -47,3 +47,30 @@ test("read again after a failed read", async () => {
         isLast: true,
     });
 });
+
+test("drop a read that began before a reset", async () => {
+    // reset the tail while it reads an old entry
+    const tail = new LogTail<TailEntry>();
+    const old = { sequence: 9, transaction: "transaction-9", table: "note", scope: "space" };
+    const reading = Promise.withResolvers<void>();
+    const advancing = tail.advance(5, 0, undefined, async () => {
+        await reading.promise;
+
+        return { entries: [old], sequence: 9, logStart: 0, isLast: true };
+    });
+    tail.reset();
+    reading.resolve();
+    await advancing;
+    expect(tail.page(0, new Set(["note"]), undefined, 10)).toBeUndefined();
+
+    // expect the new log's entry alone
+    const entry = { ...old, sequence: 1, transaction: "transaction-1" };
+    await tail.advance(5, 0, undefined, () =>
+        Promise.resolve({ entries: [entry], sequence: 1, logStart: 0, isLast: true }),
+    );
+    expect(tail.page(0, new Set(["note"]), undefined, 10)).toEqual({
+        entries: [entry],
+        sequence: 1,
+        isLast: true,
+    });
+});
