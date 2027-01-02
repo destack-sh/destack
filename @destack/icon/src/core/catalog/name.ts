@@ -7687,6 +7687,7 @@ export const FILL_ICON_NAMES = [
     "fill/explode",
     "fill/exploded-view",
     "fill/exposure",
+    "fill/exposure-compensation",
     "fill/extra-life",
     "fill/extrude",
     "fill/eye",

@@ -723,7 +723,6 @@ export const UNFILLED = [
     "expander",
     "export",
     "exposure-bracket",
-    "exposure-compensation",
     "expression",
     "extend-line",
     "external-link",
