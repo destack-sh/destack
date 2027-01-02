@@ -531,6 +531,8 @@ export const CollectionDescription = schema.object({
     package: PackageVersion,
     /** The name, unique in the package. */
     name: schema.string().min(1),
+    /** The format of the records, where a new number lists everything again. */
+    format: schema.number().int().positive().default(1),
     /** The record types, parents first. */
     types: schema.array(DeclarationReference).min(1),
     /** The account, null for public addresses. */
@@ -804,6 +806,8 @@ export function defineCollection<Cursor = never>(
         readonly name: string;
         /** The record types, parents first. */
         readonly records: readonly RecordType[];
+        /** The format of the records, 1 by default, raised once they have more values. */
+        readonly format?: number;
         /** The account, absent for public addresses. */
         readonly account?: CollectionAccount;
         /** Report whether a response means a limit, besides the status 429. */
@@ -839,6 +843,7 @@ export function defineCollection<Cursor = never>(
         CollectionDescription.parse({
             package: owner,
             name,
+            format: definition.format,
             types: records.map((record) => record.reference),
             account: account ?? null,
             of: definition.of?.name ?? null,

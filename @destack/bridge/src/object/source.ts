@@ -158,6 +158,16 @@ export const SourceListing = schema.object({
 /** The progress of a listing. */
 export type SourceListing = schema.Infer<typeof SourceListing>;
 
+/** What a source reads with its cursor. */
+export const SourceFormat = schema.object({
+    /** The format of the collection. */
+    collection: schema.number().int().positive(),
+    /** The keys of the record types that the app maps, in order. */
+    types: schema.array(schema.string().min(1)),
+});
+/** What a source reads with its cursor. */
+export type SourceFormat = schema.Infer<typeof SourceFormat>;
+
 /** How a provider reports the changes of a source. */
 export const SourceWatch = Object.assign(
     schema.object({
@@ -229,6 +239,8 @@ export const source = defineObject(
 
             /** The cursor of the next listing, absent for a full listing. */
             cursor: field.string().optional().guard({ read: "write" }).hidden(),
+            /** What the source reads with the cursor, absent for a cursor of format 1. */
+            format: field.json(SourceFormat).optional().hidden(),
             /**
              * The progress of the current listing, absent for none.
              *

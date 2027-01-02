@@ -1888,6 +1888,49 @@ test("remove the missing guests of a whole event", async () => {
     });
 });
 
+test("list everything once in a new format", async () => {
+    // change a file without a new version, which its cursor hides
+    const { running, follow, read, serve, served, update } = await open();
+    await using _ = running;
+    await follow();
+    const titles = async () => (await read()).entries.map(([title]) => title);
+    const hide = (...names: string[]) => {
+        served.items = names.map((name) => item(name.toLowerCase(), name));
+    };
+    hide("One", "Two");
+    await update(FILES.package);
+    const same = await titles();
+
+    // read the file again in a new format, then by its cursor
+    await update(FILES.package, { event: { format: 2 } });
+    const renewed = await titles();
+    hide("Three");
+    await update(FILES.package, { event: { format: 2 } });
+    const hidden = await titles();
+    await serve({});
+    expect({ same, renewed, hidden, changed: await titles() }).toEqual({
+        same: ["New Year"],
+        renewed: ["One", "Two"],
+        hidden: ["One", "Two"],
+        changed: ["Three"],
+    });
+});
+
+test("list everything for a new type of the app", async () => {
+    // follow a file with an app that maps no guests
+    const { running, follow, read, served, update } = await open();
+    await using _ = running;
+    served.items = [item("a", "One", { guests: ["ada@example.org"] })];
+    const { inside } = agendaSource.description;
+    await update(agenda.package, { agenda: { inside: [nth(inside, 0)] } });
+    await follow();
+    const before = (await read()).guests;
+
+    // map the guests
+    await update(agenda.package, { agenda: { inside } });
+    expect([before, (await read()).guests]).toEqual([[], ["ada@example.org"]]);
+});
+
 test("list a failed source after an update", async () => {
     // fail for hours
     const { running, follow, read, serve, served, objects, update } = await open();

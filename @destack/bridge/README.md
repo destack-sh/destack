@@ -135,7 +135,7 @@ A listing has these fields, where only the first three are required.
 | `"unknown"`    | no deletions              | all objects stay                           |
 
 `next` has a `cursor` in the shape that the collection declares.
-The server starts a full listing for a cursor of another shape.
+The server starts a full listing for a cursor of another shape, and once for a collection with a new `format`.
 
 | `next.kind` | When the server lists again                             |
 | ----------- | ------------------------------------------------------- |

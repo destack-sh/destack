@@ -99,6 +99,7 @@ test("describe a collection and a source of one record type", () => {
             name: "event",
             types: [EventRecord.reference],
             interval: null,
+            format: 1,
             limit: null,
             paths: [],
             account: {
