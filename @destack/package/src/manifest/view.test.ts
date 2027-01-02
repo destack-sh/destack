@@ -205,6 +205,13 @@ test("match and write route paths", () => {
         ViewDescription.shows(bare, "/contact/"),
     ]).toEqual([true, false, true, true, false]);
 
+    // answer each path of a person's view, and the routes of a public one
+    expect([
+        ViewDescription.answers({ ...tasks, audience: "person" }, "/contact/"),
+        ViewDescription.answers({ ...blog, audience: "anyone" }, "/contact/"),
+        ViewDescription.answers({ ...blog, audience: "anyone" }, "/blog/hello"),
+    ]).toEqual([true, false, true]);
+
     // write each pattern's path back, encoding parameters and keeping a wildcard's slashes
     expect([
         ViewRoute.write({ path: "/", search: "view" }, {}),
