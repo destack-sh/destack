@@ -371,10 +371,11 @@ export class SpaceExport {
 
             return (await Array.fromAsync(pages)).flat().map((row) => parse(row));
         };
-        const [rows, revisions, builds] = await Promise.all([
+        const [rows, revisions, builds, access] = await Promise.all([
             rowsOf(installation.table, (row) => InstallationRow.parse(row)),
             rowsOf(installationRevision.table, (row) => RevisionRow.parse(row)),
             rowsOf(build.table, (row) => BuildRow.parse(row)),
+            rowsOf(accessRelationship, (row) => row),
         ]);
 
         // find the code and the trust of each installation
@@ -407,6 +408,13 @@ export class SpaceExport {
         return new InstallationImport({
             installations: releases,
             builds: new Set(recorded.map(({ id }) => id)),
+            secrets: new Set(
+                access
+                    .filter(({ subjectType }) => subjectType === principal.installation.name)
+                    .filter(({ objectType }) => objectType === secret.name)
+                    .filter(({ relation }) => relation === "custodian")
+                    .map(({ objectId }) => objectId),
+            ),
         });
     }
 
