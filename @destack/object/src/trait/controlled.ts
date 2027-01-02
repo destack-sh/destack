@@ -8,6 +8,7 @@ import { derivePermissions, type TraitBehavior, callableTrait } from "./trait.ts
 import { ObjectError } from "../error/error.ts";
 import { MethodBuilder } from "../method/builder.ts";
 import { AWAITING_APPROVAL, Condition, Report, type Status } from "../object/status.ts";
+import type { ObjectType } from "../object/object.ts";
 import type { TraitTable } from "../object/table.ts";
 
 /** The conditions of a controlled record, by name. */
@@ -21,6 +22,8 @@ export const ConditionDeclaration = schema.object({
     title: Message,
     /** The text of each reason a person may read, by reason. */
     reasons: schema.record(schema.string().min(1), Message).exactOptional(),
+    /** The field with the time since when it has a reason, by reason. */
+    times: schema.record(schema.string().min(1), schema.string().min(1)).exactOptional(),
 });
 /** A condition of a type. */
 export type ConditionDeclaration = schema.Infer<typeof ConditionDeclaration>;
@@ -110,6 +113,7 @@ const controlledTrait: TraitBehavior<ControlledDefinition> = {
         finalize: Controlled.finalize,
         ...(Controlled.isApproving(options) ? { approvePlan: Controlled.approvePlan } : {}),
     }),
+    validate: (_options, object) => Controlled.requireTimes(object),
 };
 
 /** Reconcile records with a controller. */
@@ -122,6 +126,7 @@ function observeChanges(
             readonly name: string;
             readonly table: Table;
             readonly package: { readonly name: string; readonly version: string };
+            readonly controlled: Pick<ControlledDeclaration, "conditions">;
         };
         readonly environment: Environment;
     },
@@ -138,11 +143,31 @@ function observeChanges(
         readonly fields?: Readonly<Record<string, unknown>> | undefined;
     },
 ): Row {
-    // refuse an observation of a generation the record has not arrived at
-    const { observedGeneration, condition, decision, fields } = input;
+    // decide the condition unless it is older
+    const { observedGeneration, condition, decision } = input;
     const { object } = context;
+    const previous = target.conditions[condition];
+    const now = context.environment.clock.now();
+    const isNewer =
+        decision !== undefined && observedGeneration >= (previous?.observedGeneration ?? 0);
+    const next = isNewer ? Condition.of(previous, decision, observedGeneration, now) : undefined;
+
+    // derive the time of each reason that has a field
+    const { times = {} } = object.controlled.conditions[condition] ?? {};
+    const derived: Readonly<Record<string, unknown>> =
+        next === undefined
+            ? {}
+            : Object.fromEntries(
+                  Object.entries(times).map(([reason, name]) => [
+                      name,
+                      next.reason === reason ? next.changedAt : null,
+                  ]),
+              );
+    const fields: Readonly<Record<string, unknown>> = { ...input.fields, ...derived };
+
+    // refuse an observation of a generation the record has not arrived at
     const known = new Set(object.table[TABLE].fields);
-    const unknown = Object.keys(fields ?? {}).find((name) => !known.has(name));
+    const unknown = Object.keys(fields).find((name) => !known.has(name));
     if (observedGeneration > target.generation) {
         throw ObjectError.of(
             "GENERATION_CONFLICT",
@@ -157,18 +182,9 @@ function observeChanges(
         );
     }
 
-    // replace the condition unless it is older, keeping when it last changed
-    const previous = target.conditions[condition];
-    const isNewer =
-        decision !== undefined && observedGeneration >= (previous?.observedGeneration ?? 0);
-    const now = context.environment.clock.now();
+    // replace the condition
     const conditions =
-        decision === undefined || !isNewer
-            ? target.conditions
-            : {
-                  ...target.conditions,
-                  [condition]: Condition.of(previous, decision, observedGeneration, now),
-              };
+        next === undefined ? target.conditions : { ...target.conditions, [condition]: next };
 
     // log the observation in the observing span
     const { name, version } = object.package;
@@ -184,12 +200,12 @@ function observeChanges(
             "destack.status.status": decision?.status ?? "",
             "destack.status.reason": decision?.reason ?? "",
             "destack.status.message": decision?.message ?? "",
-            "destack.status.fields": Object.keys(fields ?? {}).join(","),
+            "destack.status.fields": Object.keys(fields).join(","),
         },
     });
 
     return {
-        ...Table.parse(object.table, fields === undefined ? {} : schema.jsonObject().parse(fields)),
+        ...Table.parse(object.table, schema.jsonObject().parse(fields)),
         conditions,
     };
 }
@@ -242,6 +258,30 @@ export const Controlled = {
             finalizers,
             stalls: [...new Set([AWAITING_APPROVAL, ...(definition.stalls ?? [])])],
         };
+    },
+
+    /** Require a text and an optional time field for each timed reason. */
+    requireTimes(object: ObjectType): void {
+        for (const [name, { reasons = {}, times = {} }] of Object.entries(
+            object.controlled.conditions,
+        )) {
+            for (const [reason, property] of Object.entries(times)) {
+                // refuse a reason without a text
+                if (!Object.hasOwn(reasons, reason)) {
+                    throw new TypeError(
+                        `reason '${reason}' of '${object.name}.${name}' is invalid: must be listed`,
+                    );
+                }
+
+                // refuse another field
+                const field = object.fields[property];
+                if (field?.type !== "time" || field.required) {
+                    throw new TypeError(
+                        `field '${property}' of '${object.name}' is invalid: must be an optional time`,
+                    );
+                }
+            }
+        }
     },
 
     /** Require valid revisions and generations. */
