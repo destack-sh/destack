@@ -4,7 +4,7 @@ import type { ScreenSize } from "@destack/object";
 import { isSameList } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
-import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { SearchContext } from "../highlight/index.ts";
@@ -15,7 +15,13 @@ import { Inspector } from "../inspector/index.ts";
 import { isRenderedAtOnce, onNear } from "../near/near.ts";
 import { SearchField } from "../search-field/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
-import { WidgetContent, WidgetGallery, WidgetGalleryItem, WidgetPreview } from "../widget/index.ts";
+import {
+    WidgetContent,
+    WidgetFailure,
+    WidgetGallery,
+    WidgetGalleryItem,
+    WidgetPreview,
+} from "../widget/index.ts";
 import {
     createEffect,
     createMemo,
@@ -295,7 +301,7 @@ function ScreenGalleryItem(properties: {
                 onClick={add}
             >
                 <Show when={isNear()} fallback={<div ref={setElement} />}>
-                    <AsyncBoundary fallback={null} failure={BoundaryFailure}>
+                    <AsyncBoundary fallback={null} failure={WidgetFailure}>
                         <WidgetContent>
                             <Content {...values()} />
                         </WidgetContent>

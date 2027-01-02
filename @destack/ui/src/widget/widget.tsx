@@ -30,9 +30,11 @@ import {
 } from "@destack/view";
 import { followElement } from "../scroll-area/anchor.ts";
 import { Scroll, scrollFade } from "../position/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { tileSizes } from "../tile/index.ts";
 import { tiles } from "../tile/tile.stylex.ts";
+import type { ViewErroredProperties } from "@destack/view/declare";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import {
     DragAnnouncer,
@@ -245,6 +247,14 @@ const styles = style.create({
         "::before": {
             content: "none",
         },
+    },
+    // center the mark of a failure
+    failure: {
+        display: "grid",
+        flexGrow: 1,
+        alignContent: "center",
+        textAlign: "center",
+        padding: space[2],
     },
     // center what stands without a title
     flow: {
@@ -2100,6 +2110,15 @@ export function WidgetFigureContent(
     properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
     return renderElement("div", "widget-figure-content", properties, [styles.figureContent]);
+}
+
+/** Render a widget's failure in the middle of the card, with a retry. */
+export function WidgetFailure(properties: ViewErroredProperties): JSX.Element {
+    return (
+        <div data-slot="widget-failure" {...style.attrs(styles.failure)}>
+            <BoundaryFailure {...properties} />
+        </div>
+    );
 }
 
 /** Render what a widget shows without any object: an icon and a few words. */
