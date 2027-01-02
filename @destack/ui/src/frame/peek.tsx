@@ -33,6 +33,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import type { ElementProperties } from "../render/index.ts";
 import { HeaderEnd } from "../header/index.ts";
+import { OpenChange } from "../layer/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
@@ -189,7 +190,7 @@ function FramePeekButtons(properties: {
 }): JSX.Element {
     // offer the page only where the object does not cover the list
     const locale = useLocale();
-    const { isNarrow } = usePeekState();
+    const { isNarrow, close } = usePeekState();
     const controls = () => [
         ...(isNarrow()
             ? []
@@ -203,7 +204,7 @@ function FramePeekButtons(properties: {
         {
             icon: "x",
             title: t.context("action")`Close`,
-            run: () => properties.navigation.close(),
+            run: (event: MouseEvent) => close(new OpenChange("close-press", event)),
         } as const,
     ];
 
@@ -218,7 +219,7 @@ function FramePeekButtons(properties: {
                             variant="ghost"
                             size="sm"
                             aria-label={locale().render(control().title)}
-                            onClick={() => control().run()}
+                            onClick={(event) => control().run(event)}
                         >
                             <Icon icon={control().icon} />
                         </Button>

@@ -7,14 +7,18 @@ import {
     createContext,
     createSignal,
     createUniqueId,
+    flush,
     type JSX,
     omit,
     Show,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
+import { settleMotions } from "@destack/view/motion";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
+import { Swipe } from "../interaction/index.ts";
 import { OpenChange, type OpenProperties, OpenState } from "../layer/index.ts";
 import { createNarrow } from "../position/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
@@ -35,6 +39,9 @@ const CONTENT_MINIMUM = "320px";
 
 /** The panel's narrowest width, room for a label and a value side by side. */
 const PANEL_MINIMUM = "320px";
+
+/** The pixels a finger travels before the panel follows, past a tap's tremble. */
+const SWIPE_DISTANCE = 10;
 
 /** The panel's widest share, in percent, leaving the content room for its titles. */
 const PANEL_MAXIMUM = 75;
@@ -58,8 +65,14 @@ export interface PeekState {
     readonly isOpen: Accessor<boolean>;
     /** Whether the panel covers the content. */
     readonly isNarrow: Accessor<boolean>;
-    /** Close the panel for a reason. */
+    /** Whether the panel slides off the content before it closes. */
+    readonly isLeaving: Accessor<boolean>;
+    /** The finger's move of the panel over the content. */
+    readonly swipe: Swipe;
+    /** Close the panel for a reason, once it slid off the content it covers. */
     readonly close: (change: OpenChange) => void;
+    /** Register the panel's element, whose motion ends before the panel closes. */
+    readonly setPanel: (element: HTMLElement) => void;
     /** The id of the panel's title, which names the panel. */
     readonly titleId: string;
 }
@@ -94,6 +107,8 @@ const styles = style.create({
         position: "absolute",
         inset: 0,
         zIndex: 1,
+        // leave a finger's sideways moves to the swipe, as WebKit decides at the touch
+        touchAction: "pan-y pinch-zoom",
     },
     header: {
         display: "flex",
@@ -133,10 +148,57 @@ export function Peek(properties: PeekProperties): JSX.Element {
     const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
+    const isNarrow = createNarrow(element);
+    let panel: HTMLElement | undefined;
+
+    // slide off until the peek closes or opens again
+    const [isLeaving, setLeaving] = createSignal<boolean>(
+        () => {
+            state.isOpen();
+
+            return false;
+        },
+        { ownedWrite: true },
+    );
+    const leave = async (change: OpenChange) => {
+        // slide a panel off the content it covers
+        if (isNarrow() && panel !== undefined) {
+            setLeaving(true);
+            flush();
+            await settleMotions(panel);
+        }
+
+        // show the panel again if the peek stays open
+        if (!state.follow(false, change)) {
+            setLeaving(false);
+        }
+    };
+
+    // follow a finger toward the end edge
+    const locale = useLocale();
+    const swipe = new Swipe(
+        {
+            sides: () => [locale().direction === "rtl" ? "left" : "right"],
+            distance: SWIPE_DISTANCE,
+            canStart: (event) =>
+                event.pointerType === "touch" && isNarrow() && !isPannable(event.target),
+            onSwipeEnd: ({ side }) => {
+                if (side !== undefined) {
+                    peek.close(new OpenChange("swipe"));
+                }
+            },
+        },
+        useEnvironment().clock,
+    );
     const peek: PeekState = {
         isOpen: state.isOpen,
-        isNarrow: createNarrow(element),
-        close: (change) => void state.follow(false, change),
+        isNarrow,
+        isLeaving,
+        swipe,
+        close: (change) => void leave(change).catch(reportError),
+        setPanel: (created) => {
+            panel = created;
+        },
         titleId: createUniqueId(),
     };
 
@@ -155,13 +217,30 @@ export function Peek(properties: PeekProperties): JSX.Element {
     );
 }
 
+/** Report whether a finger on an element scrolls sideways or draws instead of swiping. */
+function isPannable(target: EventTarget | null): boolean {
+    // look up to the panel
+    let element = target instanceof Element ? target : null;
+    while (element !== null && element.getAttribute("data-slot") !== "peek-panel") {
+        const { overflowX, touchAction } = getComputedStyle(element);
+        const isScrolling = overflowX === "auto" || overflowX === "scroll";
+        if (touchAction === "none" || (isScrolling && element.scrollWidth > element.clientWidth)) {
+            return true;
+        }
+        element = element.parentElement;
+    }
+
+    return false;
+}
+
 /** Render what a peek's panel shows beside, which keeps the focus and the keys. */
 export function PeekContent(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // hide the covered content, and leave content beside the panel its least width
     const peek = usePeekState();
-    const isCovered = () => peek.isOpen() && peek.isNarrow();
+    const isMoving = () => peek.swipe.isSwiping() || peek.isLeaving();
+    const isCovered = () => peek.isOpen() && peek.isNarrow() && !isMoving();
     const isBeside = () => peek.isOpen() && !peek.isNarrow();
 
     return (
@@ -171,6 +250,7 @@ export function PeekContent(
             xstyle={[
                 styles.content,
                 isBeside() && styles.beside,
+                peek.isNarrow() && transition.slide,
                 isCovered() && styles.covered,
                 properties.xstyle,
             ]}
@@ -197,10 +277,19 @@ export function PeekPanel(
             rest,
             () => [
                 [surface.page, styles.panel],
-                peek.isNarrow() && styles.over,
-                transition.panelEnd,
+                peek.isNarrow()
+                    ? [
+                          styles.over,
+                          transition.slide,
+                          transition.push,
+                          peek.isLeaving() && transition.pushed,
+                          peek.swipe.style(),
+                      ]
+                    : transition.panelEnd,
             ],
             {
+                ...peek.swipe.attributes(),
+                ref: peek.setPanel,
                 "aria-labelledby": peek.titleId,
                 onKeyDown: (event: KeyboardEvent) => {
                     // close on Escape
