@@ -8,6 +8,7 @@ import { Transaction } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, present, schema } from "@destack/schema";
 import { defineObject, device, field, tablesOf, controlled } from "../index.ts";
+import { Controlled } from "./controlled.ts";
 import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
@@ -741,3 +742,82 @@ test("control local objects", async () => {
 
 /** The generation and change time of conditions made at the start of a world at generation 1. */
 const observedAtStart = { observedGeneration: 1, changedAt: 0 };
+
+test("derive a time from a condition", async () => {
+    // declare a job whose end has a time
+    const job = defineObject({
+        name: "job",
+        plural: "jobs",
+        title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
+        scope: space,
+        fields: { endedAt: field.time().optional(), note: field.string().optional() },
+        access: { permissions: { read: none() } },
+        traits: [
+            controlled({
+                conditions: {
+                    running: {
+                        controller: "run",
+                        title: t`Run`,
+                        reasons: { Ended: t`The job ended.` },
+                        times: { Ended: "endedAt" },
+                    },
+                },
+            }),
+        ],
+    });
+
+    // observe each decision after the one before
+    const simulation = testSimulation({ start: 0 });
+    const environment = simulation.environment("test");
+    const observed = [];
+    let conditions: Parameters<typeof Controlled.observeChanges>[1]["conditions"] = {};
+    for (const reason of ["Synced", "Ended", "Ended", "Synced"]) {
+        await simulation.jump(environment.clock.now() + 1000);
+        const status = reason === "Synced" ? "true" : "false";
+        const row = Controlled.observeChanges(
+            { object: job, environment },
+            { id: "job-1", scope: spaceId, generation: 1, conditions },
+            {
+                observedGeneration: 1,
+                condition: "running",
+                decision: { status, reason, message: "" },
+            },
+        );
+        conditions = Controlled.status({ generation: 1, ...row })?.conditions ?? {};
+        observed.push(row["endedAt"]);
+    }
+    expect(observed).toEqual([null, 2000, 2000, null]);
+});
+
+test("refuse a time without its reason or field", () => {
+    expect(() => define({ Lost: "endedAt" }).requireValid()).toThrow(
+        "reason 'Lost' of 'job.running' is invalid: must be listed",
+    );
+    expect(() => define({ Ended: "startedAt" }).requireValid()).toThrow(
+        "field 'startedAt' of 'job' is invalid: must be an optional time",
+    );
+});
+
+/** Declare a job whose reasons have some times. */
+function define(times: Readonly<Record<string, string>>) {
+    return defineObject({
+        name: "job",
+        plural: "jobs",
+        title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
+        scope: space,
+        fields: { endedAt: field.time().optional(), startedAt: field.time() },
+        access: { permissions: { read: none() } },
+        traits: [
+            controlled({
+                conditions: {
+                    running: {
+                        controller: "run",
+                        title: t`Run`,
+                        reasons: { Ended: t`The job ended.` },
+                        times,
+                    },
+                },
+            }),
+        ],
+    });
+}
