@@ -65,11 +65,11 @@ interface RequestState extends Partial<ConnectionProgress> {
 /**
  * Connect bridges through Home: in place, or in a window beside the page for an account.
  *
- * It looks every two seconds while the window is open, and whenever the person comes back.
+ * A look for the account runs every two seconds while the window is open, and on each return.
  */
 export function useConnectionRequest(
-    look: (isBack: boolean) => Promise<void>,
     report: (error: unknown) => void,
+    look?: () => Promise<void>,
 ): ConnectionRequest {
     // follow the last request until the page ends
     const actions = useActions();
@@ -86,9 +86,9 @@ export function useConnectionRequest(
         // tell a failing look once
         const { promise, resolve } = Promise.withResolvers<boolean>();
         let isReported = false;
-        const check = async (isBack: boolean) => {
+        const check = async () => {
             try {
-                await look(isBack);
+                await look?.();
             } catch (error) {
                 // keep looking after a failure
                 if (!isReported) {
@@ -106,9 +106,9 @@ export function useConnectionRequest(
                 end(true);
                 setState(undefined);
             }
-            check(isClosed).catch(report);
+            check().catch(report);
         }, LOOK_MILLISECONDS);
-        window.addEventListener("focus", () => void check(true), { signal: back.signal });
+        window.addEventListener("focus", () => void check(), { signal: back.signal });
 
         // end with the window or the next request
         const end = (isBack: boolean) => {
@@ -170,7 +170,7 @@ export function useConnectionRequest(
         try {
             const isAdded = await shell.add(bridge);
             if (isAdded) {
-                await look(true);
+                await look?.();
             }
             setState(undefined);
 

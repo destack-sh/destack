@@ -14,7 +14,6 @@ import {
     type Accessor,
     type JSX,
     Show,
-    untrack,
     useClient,
     useLocale,
     useObjectAppearance,
@@ -24,7 +23,7 @@ import {
 import { ActionButton } from "../action/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Button } from "../button/index.ts";
-import { useConnectionRequest } from "./request.ts";
+import type { ConnectionRequest } from "./request.ts";
 
 /** A source as the app reads it. */
 export type SourceRow = FindResult<typeof source, typeof source>;
@@ -147,22 +146,6 @@ export function accountOf({
         : undefined;
 }
 
-/** Sign in to an account again and read its sources. */
-export function useSourceRequest(
-    definition: SourceType,
-    sources: () => readonly SourceRow[],
-): ReturnType<typeof useConnectionRequest> {
-    const client = useClient({ source }, { refusals: "caller" });
-    const refresh = async (isBack: boolean) => {
-        if (isBack) {
-            const refused = untrack(sources).filter((each) => accountOf(each) !== undefined);
-            await Promise.all(refused.map(({ id }) => client.source.refresh({ id })));
-        }
-    };
-
-    return useConnectionRequest(refresh, reportError);
-}
-
 /** Read how providers appear. */
 export function useProviderAppearance(): (
     provider: Pick<ProviderAppearance, "title" | "icon" | "color">,
@@ -183,7 +166,7 @@ interface SourceSolutionProperties {
     /** The source. */
     readonly source: SourceRow;
     /** The sign-in to an account. */
-    readonly request: ReturnType<typeof useSourceRequest>;
+    readonly request: ConnectionRequest;
     /** The look of the button. */
     readonly variant: "default" | "ghost" | "outline";
 }

@@ -22,6 +22,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectChip, ObjectChipTitle, ObjectChipTrigger } from "../object-chip/index.ts";
 import { ObjectSummary, ObjectSummaryLine } from "../object-summary/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
+import { useConnectionRequest } from "./request.ts";
 import {
     useSourceMessage,
     problemOf,
@@ -29,7 +30,6 @@ import {
     SourceButton,
     solutionOf,
     SourceSolution,
-    useSourceRequest,
 } from "./source.tsx";
 
 /** The most unsaved objects that the details list, a panel's height. */
@@ -112,10 +112,7 @@ function ConnectionDetailsSource(properties: {
         untrack(() => properties.definition),
         () => [properties.source],
     );
-    const request = useSourceRequest(
-        untrack(() => properties.definition),
-        () => [properties.source],
-    );
+    const request = useConnectionRequest(reportError);
 
     // read the refused objects, newest first
     const client = useClient({ record });
