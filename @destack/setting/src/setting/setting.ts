@@ -167,7 +167,7 @@ export class Setting<
             const action = {
                 name: `${name}.set`,
                 title: { ...title, values: { setting } },
-                icon: "sliders-horizontal",
+                icon: "settings",
             } as const;
             const input = ActionInput.of("value", value);
             this.#action = new Action(this.package, action, undefined, [input]);

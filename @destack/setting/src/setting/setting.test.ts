@@ -890,7 +890,7 @@ test("change a setting by its own action", () => {
             values: { setting: editor.definition.title },
         },
         name: "editor.mode.set",
-        icon: "sliders-horizontal",
+        icon: "settings",
         focus: "page",
         inputs: [ActionInput.of("value", editor.definition.schema).describe()],
     });
