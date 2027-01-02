@@ -376,6 +376,8 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
     readonly scroll?: Scroll;
     /** Render an object's row in a list and a narrow display, the type's default where absent. */
     readonly row?: (item: ObjectListItemProperties<Row>) => JSX.Element;
+    /** Choose the rows that a list shows of a group. */
+    readonly choose?: (rows: readonly Row[]) => readonly Row[];
     /** The parts that draw a display their own way, each other one by the default part. */
     readonly children?: JSX.Element;
 }
@@ -438,10 +440,17 @@ function ObjectLayoutDisplayRoot<Row extends ObjectRow>(
     // follow the objects, and the list their rows share
     const query = properties.query;
     const object = query.catalog.type;
+    const listed = () => {
+        const { choose } = properties;
+
+        return choose === undefined
+            ? query.groups()
+            : query.groups().map((group) => group.choose(choose));
+    };
     const list = new ObjectListState<Row>({
         object,
         layout: () => query.layout(),
-        groups: () => query.groups(),
+        groups: listed,
         // leave the days of a layout without a count, as its totals measure none
         count: (group) =>
             Layout.period(query.layout()) === undefined
