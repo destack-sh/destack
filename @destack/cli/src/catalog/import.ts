@@ -522,9 +522,27 @@ class Import {
         const shown = omitted.filter(({ kind }) => kind !== "event");
 
         return [...Map.groupBy(shown, ({ kind }) => kind)].flatMap(([kind, each]) => {
-            // write the members and the files as a number and the others by title
+            // read how its kind is written, and count what is missing
             const { title: label, amount, reason } = BACKUP_OMISSIONS[kind];
             const count = each.reduce((total, one) => total + one.count, 0);
+
+            // write the passwords by title, each with its number when there are several
+            if (kind === "secret") {
+                const lines = each.map(({ title, count: values }) => {
+                    const several = localization.render(amount, { count: values });
+
+                    return localization.list(values === 1 ? [title] : [title, several], {
+                        type: "unit",
+                    });
+                });
+
+                return this.#lines(localization.render(label), [
+                    ...lines,
+                    localization.render(reason),
+                ]);
+            }
+
+            // write the others in one line
             const values =
                 kind === "member" || kind === "file"
                     ? [localization.render(amount, { count })]
