@@ -150,7 +150,7 @@ export const peekRecipes = defineScenario({
     then: [{ count: row("Bread"), is: 1 }],
 });
 
-/** Open a recipe beside the list, step to the next, and close it. */
+/** Keep a recipe beside the list under the pointer and a menu, step with a key, and close it. */
 export const peekStep = defineScenario({
     of: cookbook,
     interaction: viewInteraction,
@@ -167,7 +167,20 @@ export const peekStep = defineScenario({
                 { count: row("Pancakes"), is: 1 },
             ],
         },
-        { press: "ArrowDown", then: [{ count: beside("Lentil soup"), is: 1 }] },
+        { pointerMove: row("Pancakes"), then: [{ focused: {}, is: "Pancakes" }] },
+        {
+            click: row("Pancakes"),
+            button: "secondary",
+            then: [{ count: { role: "menu" }, is: 1 }],
+        },
+        {
+            press: "Escape",
+            then: [
+                { count: { role: "menu" }, is: 0 },
+                { count: beside("Bread"), is: 1 },
+            ],
+        },
+        { press: "ArrowUp", then: [{ count: beside("Lentil soup"), is: 1 }] },
         {
             press: "Escape",
             then: [
