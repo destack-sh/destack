@@ -2370,12 +2370,9 @@ export class ControlLoop {
 
         // read one watched change past the cursor
         const relists = this.#relists.signal;
+        const after = this.#followed;
         try {
-            const page = await this.database.log.next({
-                tables: this.#watched,
-                after: this.#followed,
-                limit: 1,
-            });
+            const page = await this.database.log.next({ tables: this.#watched, after, limit: 1 });
             const isFollowed = page.changes.length === 0;
             if (isFollowed) {
                 this.#followed = Math.max(this.#followed, page.sequence);
@@ -2383,9 +2380,9 @@ export class ControlLoop {
 
             return isFollowed;
         } catch (error) {
-            // relist the follow after a compaction
+            // relist the follow after a compaction, unless the follow listed again meanwhile
             if (DatabaseError.is(error, "CHANGES_NOT_FOUND")) {
-                if (relists === this.#relists.signal) {
+                if (relists === this.#relists.signal && after === this.#followed) {
                     this.#relists.notify();
                 }
 

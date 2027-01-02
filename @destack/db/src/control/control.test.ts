@@ -2325,6 +2325,38 @@ test("follow a converted table", async () => {
     expect(passed).toEqual(["note", 3]);
 });
 
+test("list a converted table once", async () => {
+    // follow the tasks of a release, and the notes
+    const { simulation, database } = await openJobs([sizedText, note, lock]);
+    const controller = { when: { scope: "space" }, reconcile: async () => {} };
+    const controllers = [
+        { ...controller, name: "sized", table: sizedText },
+        { ...controller, name: "note", table: note },
+    ];
+    const { loop } = run(database, setOf({ controllers }));
+    await loop.idle();
+
+    // answer the idle check after the follow listed the converted table again
+    const follow = vi.spyOn(Log.prototype, "follow");
+    onTestFinished(() => void vi.restoreAllMocks());
+    const next = database.log.next.bind(database.log);
+    vi.spyOn(database.log, "next").mockImplementation(async (selection) => {
+        try {
+            return await next(selection);
+        } catch (error) {
+            await simulation.until(() => follow.mock.calls.length > 0);
+            throw error;
+        }
+    });
+    await database.migrate([sizedNumber, note, lock], { scope: TEST_SCOPE });
+    await loop.idle();
+
+    // pass a note by the log
+    await insert(database, note, { id: "note", scope: "space" });
+    await loop.idle();
+    expect(follow.mock.calls.length).toBe(1);
+});
+
 test("update a set again at each step of its activation", async () => {
     // record an open job
     const { simulation, database, write } = await openJobs();
