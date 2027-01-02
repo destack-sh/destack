@@ -1976,7 +1976,7 @@ function renderCell<Item>(
             const isFree = !isTextField(held) && !isCovered;
             const isHovering = event.pointerType === "mouse" && event.buttons === 0;
             if (grid.isFocusedOnHover() && isHovering && isFree && !isOwn) {
-                element?.focus({ preventScroll: true });
+                element?.focus({ preventScroll: true, focusVisible: false });
             }
         },
         ref: (created: HTMLElement) => (element = created),
