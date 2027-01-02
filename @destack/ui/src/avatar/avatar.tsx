@@ -27,7 +27,7 @@ import {
     defineComponent,
 } from "@destack/view/declare";
 import { t } from "@destack/locale";
-import { field } from "@destack/object";
+import { type AvatarShape, field } from "@destack/object";
 
 /** The splitter of text into the characters a person sees, such as an emoji with its modifiers. */
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -41,11 +41,38 @@ const AVATAR_SIZES = {
     xl: { title: t.context("option")`Extra large` },
 };
 
-/** The shapes of an avatar: round for a person, square for a space or organization. */
+/** The shapes of an avatar: round for a person, square for a space, a robot's head for an agent. */
 const AVATAR_SHAPES = {
     circle: { title: t.context("option")`Circle` },
     square: { title: t.context("option")`Square` },
-};
+    bot: { title: t.context("option")`Robot` },
+} satisfies Record<AvatarShape, unknown>;
+
+/** The outline of a robot's head with its antenna and ears, from the `bot` icon, 24 units wide. */
+const HEAD = `shape(
+    from 18.75% 20.83%,
+    line to 46.25% 20.83%,
+    line to 46.25% 16.12%,
+    arc to 53.75% 16.12% of 7.92% cw large,
+    line to 53.75% 20.83%,
+    line to 81.25% 20.83%,
+    arc to 89.58% 29.17% of 8.33% cw,
+    line to 89.58% 45.83%,
+    line to 97.92% 45.83%,
+    line to 97.92% 70.83%,
+    line to 89.58% 70.83%,
+    line to 89.58% 87.5%,
+    arc to 81.25% 95.83% of 8.33% cw,
+    line to 18.75% 95.83%,
+    arc to 10.42% 87.5% of 8.33% cw,
+    line to 10.42% 70.83%,
+    line to 2.08% 70.83%,
+    line to 2.08% 45.83%,
+    line to 10.42% 45.83%,
+    line to 10.42% 29.17%,
+    arc to 18.75% 20.83% of 8.33% cw,
+    close
+)`;
 
 /** The styles of an avatar and its elements. */
 const styles = style.create({
@@ -85,6 +112,24 @@ const styles = style.create({
         fontWeight: weight.medium,
         boxShadow: "none",
     }),
+    // cut the plate to the head, and center the glyph on the face below the antenna
+    head: {
+        boxSizing: "border-box",
+        paddingTop: "16.67%",
+        borderRadius: 0,
+        clipPath: HEAD,
+        boxShadow: "none",
+    },
+    // show a picture on the face, with the plate around it
+    portrait: (background: string) => ({
+        boxSizing: "border-box",
+        paddingTop: "29.17%",
+        paddingInline: "18.75%",
+        paddingBottom: "12.5%",
+        borderRadius: 0,
+        backgroundColor: background,
+        clipPath: HEAD,
+    }),
     badge: {
         position: "absolute",
         insetInlineEnd: 0,
@@ -105,6 +150,11 @@ const styles = style.create({
     grouped: {
         boxShadow: `0 0 0 ${stroke.ring} ${surfaces.ground}`,
         marginInlineStart: { default: `calc(-1 * ${space[2]})`, ":first-child": 0 },
+    },
+    // follow the head's outline, which a box's shadow does not
+    groupedHead: {
+        boxShadow: "none",
+        filter: `drop-shadow(${stroke.ring} 0 0 ${surfaces.ground}) drop-shadow(calc(-1 * ${stroke.ring}) 0 0 ${surfaces.ground}) drop-shadow(0 ${stroke.ring} 0 ${surfaces.ground}) drop-shadow(0 calc(-1 * ${stroke.ring}) 0 ${surfaces.ground})`,
     },
     count: {
         position: "relative",
@@ -194,9 +244,6 @@ export interface AvatarState {
 /** The size of an avatar, from smallest to largest. */
 export type AvatarSize = keyof typeof AVATAR_SIZES;
 
-/** The shape of an avatar. */
-export type AvatarShape = keyof typeof AVATAR_SHAPES;
-
 /** The properties of an element of an avatar, the native element's attributes included. */
 export type AvatarElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
@@ -221,7 +268,7 @@ const AVATAR_PROPERTIES = {
     shape: field
         .enum(AVATAR_SHAPES)
         .labeled(t.context("label")`shape`)
-        .described(t`The outline: round for a person, square for a space or organization.`)
+        .described(t`The outline: round for a person, square for a space, a robot for an agent.`)
         .optional(),
     color: field
         .enum(SwatchName.choices)
@@ -230,7 +277,7 @@ const AVATAR_PROPERTIES = {
         .optional(),
 };
 
-/** Render a picture of a person, round, or of a space or organization, square. */
+/** Render a picture, icon or initials in the outline of a person, a space or an agent. */
 export const Avatar = Object.assign(
     defineComponent({
         name: "avatar",
@@ -267,6 +314,7 @@ export const Avatar = Object.assign(
                             avatar.shape === "square" && squares[shown()],
                             sizes[shown()],
                             isGrouped && styles.grouped,
+                            isGrouped && avatar.shape === "bot" && styles.groupedHead,
                         ],
                         {
                             get "data-size"() {
@@ -307,6 +355,11 @@ export function AvatarImage(properties: AvatarImageProperties): JSX.Element {
     // read the avatar the image reports to
     const avatar = useAvatar();
     const rest = omit(properties, "onStatusChange");
+    const plate = () => {
+        const tint = avatar.color();
+
+        return tint === undefined ? color.muted : swatches[tint].solid;
+    };
 
     // report the image's status to the avatar and its owner
     const report = (status: AvatarImageStatus): void => {
@@ -320,7 +373,11 @@ export function AvatarImage(properties: AvatarImageProperties): JSX.Element {
                 "img",
                 "avatar-image",
                 rest,
-                () => [styles.image, avatar.status() === "loading" && styles.loading],
+                () => [
+                    styles.image,
+                    avatar.shape() === "bot" && styles.portrait(plate()),
+                    avatar.status() === "loading" && styles.loading,
+                ],
                 {
                     // report an image that loaded before the page hydrated, whose event has passed
                     ref: (image: HTMLImageElement) => {
@@ -374,6 +431,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
                     styles.fallback,
                     glyphs[avatar.size()],
                     tint !== undefined && styles.tinted(swatches[tint].solid, swatches[tint].label),
+                    avatar.shape() === "bot" && styles.head,
                 ];
             })}
         </Show>

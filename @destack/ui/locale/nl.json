@@ -1143,6 +1143,11 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Beschikbaarheid kopiëren"
         },
+        "1eb3vnfkpxqdm": {
+            "source": "The outline: round for a person, square for a space, a robot for an agent.",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "De omtrek: rond voor een persoon, vierkant voor een ruimte, een robot voor een agent."
+        },
         "1ebdutbowq9tw": {
             "source": "Todo",
             "context": "option",
@@ -4974,6 +4979,12 @@
             "context": "action",
             "locations": ["src/combobox/combobox.tsx", "src/menu/pick.tsx"],
             "translation": "‘{$title}’ maken"
+        },
+        "2mqrku79xgrms": {
+            "source": "Robot",
+            "context": "option",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "Robot"
         },
         "2mrupd410pjq9": {
             "source": "Enter a number",
@@ -10598,11 +10609,6 @@
             "context": "label",
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Geverifieerd tot {$date}"
-        },
-        "p44u48oe6aeg": {
-            "source": "The outline: round for a person, square for a space or organization.",
-            "locations": ["src/avatar/avatar.tsx"],
-            "translation": "De omtrek: rond voor een persoon, vierkant voor een ruimte of organisatie."
         },
         "p4qreg0cj4tr": {
             "source": "A cropped picture.",

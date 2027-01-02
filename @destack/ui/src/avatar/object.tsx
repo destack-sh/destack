@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { argument, t } from "@destack/locale";
-import { ObjectAppearance, Presentation } from "@destack/object";
+import { type AvatarShape, ObjectAppearance, Presentation } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -16,13 +16,7 @@ import {
     useObject,
     useObjectAppearance,
 } from "@destack/view";
-import {
-    Avatar,
-    AvatarFallback,
-    AvatarImage,
-    type AvatarShape,
-    type AvatarSize,
-} from "./avatar.tsx";
+import { Avatar, AvatarFallback, AvatarImage, type AvatarSize } from "./avatar.tsx";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
 
@@ -51,7 +45,7 @@ export interface ObjectAvatarProperties {
     readonly name?: string | undefined;
     /** How large it shows. */
     readonly size?: AvatarSize | undefined;
-    /** Its shape, round by default. */
+    /** Its shape, its type's when absent. */
     readonly shape?: AvatarShape | undefined;
     /** Its identifier, such as for the label of a button around it. */
     readonly id?: string | undefined;
@@ -238,11 +232,23 @@ function Found(properties: {
     // say its title where none stands beside it
     const label = () => (properties.role === undefined ? undefined : appearance()?.title);
 
-    // draw its icon without its color, which the disc has
-    const glyph = () => {
-        const shown = appearance();
+    // take the outline of its type where the caller sets none
+    const shape = () => properties.shape ?? appearance()?.shape;
 
-        return shown === undefined ? undefined : omit(shown, "color", "isPortrait");
+    // draw its icon without its color, which the plate has
+    const glyph = () => {
+        // skip an object that is still unread
+        const shown = appearance();
+        if (shown === undefined) {
+            return undefined;
+        }
+
+        // show the face of an agent without an icon of its own
+        const { icon } = shown;
+        const isRobot = icon !== undefined && "icon" in icon && icon.icon === "bot";
+        const face = shape() === "bot" && isRobot ? { icon: { icon: "bot-face" } as const } : {};
+
+        return { ...omit(shown, "color", "isPortrait"), ...face };
     };
 
     // follow the object whose icon is a file
@@ -273,7 +279,7 @@ function Found(properties: {
                     aria-label={label()}
                     aria-hidden={label() === undefined ? "true" : undefined}
                     size={properties.size}
-                    shape={properties.shape}
+                    shape={shape()}
                     color={appearance()?.color}
                     xstyle={properties.xstyle}
                 >
@@ -293,7 +299,7 @@ function Found(properties: {
                 aria-label={label()}
                 aria-hidden={label() === undefined ? "true" : undefined}
                 size={properties.size}
-                shape={properties.shape}
+                shape={shape()}
                 color={appearance()?.color}
                 xstyle={properties.xstyle}
             >

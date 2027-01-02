@@ -74,6 +74,28 @@ test("fill the fallback color", () => {
     ]);
 });
 
+test("set a picture on the plate of a robot", () => {
+    // draw a robot with a color and one without
+    const { container } = render(() => (
+        <>
+            <Avatar shape="bot" color="cyan">
+                <AvatarImage src="/people/ada.jpg" alt="Ada" />
+            </Avatar>
+            <Avatar shape="bot">
+                <AvatarImage src="/people/ada.jpg" alt="Ada" />
+            </Avatar>
+        </>
+    ));
+    const plates = Array.from(container.querySelectorAll("img"), (image) =>
+        image.getAttribute("style"),
+    );
+
+    expect(plates).toEqual([
+        "--x-backgroundColor: var(--destack-swatch-cyan-solid);",
+        "--x-backgroundColor: var(--destack-color-muted);",
+    ]);
+});
+
 test("overlap avatars in a group", () => {
     const { container } = render(() => (
         <>
