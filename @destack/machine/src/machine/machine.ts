@@ -99,7 +99,7 @@ import {
     SPACE_KEY,
     TokenVerifier,
 } from "@destack/access/token";
-import { ReplicaSet, Scope, type Publisher, type Subject } from "@destack/sync";
+import { type Page, ReplicaSet, Scope, type Publisher, type Subject } from "@destack/sync";
 import {
     type EphemeralHost,
     serveProcess,
@@ -254,6 +254,28 @@ interface MachineRunOptions extends MachineOpenOptions {
 /** The enrollment of a self-hosted machine, as the approving person submits it. */
 type SelfEnrollment = Extract<Enrollment, { readonly kind: "self" }>;
 
+/** The period a machine follows in: from its enrollment until it drains. */
+class FollowPeriod {
+    /** Settles the start. */
+    readonly #start = Promise.withResolvers<void>();
+    /** Ends the period's streams. */
+    readonly #end = new AbortController();
+    /** Settles once the machine read an enrollment. */
+    readonly started = this.#start.promise;
+    /** Aborts once the machine drains. */
+    readonly signal = this.#end.signal;
+
+    /** Start the follows. */
+    start(): void {
+        this.#start.resolve();
+    }
+
+    /** End the follows. */
+    end(): void {
+        this.#end.abort();
+    }
+}
+
 /** A machine: its standing at the universe, the storage of its spaces, and the spaces it serves. */
 export class Machine implements AsyncDisposable {
     /** The universe's types a machine follows: the directory's, identities and assignments. */
@@ -383,8 +405,8 @@ export class Machine implements AsyncDisposable {
     readonly #connections = new Map<string, ObjectConnection>();
     /** The connection to the account package at each universe origin, shared across spaces. */
     readonly #universeConnections = new Map<string, ObjectConnection>();
-    /** Settles once the machine's own job read an enrollment, renewed when it drains. */
-    #enrolling = Promise.withResolvers<void>();
+    /** The period the machine follows in, renewed when it drains. */
+    #period = new FollowPeriod();
     /** Whether the machine started its spaces since it last drained. */
     #isSynced = false;
     /** Whether the machine serves its spaces, and why not. */
@@ -798,9 +820,32 @@ export class Machine implements AsyncDisposable {
 
     // standing at the universe
 
-    /** Wait until this machine's own job read an enrollment, or until aborted. */
-    async #waitEnrolled(signal: AbortSignal): Promise<void> {
-        await abortable(this.#enrolling.promise, signal);
+    /** Stream a follow until the machine drains, opening it again when it received no page. */
+    async *#follow(
+        open: (period: FollowPeriod, signal: AbortSignal) => AsyncIterable<Page>,
+        signal: AbortSignal,
+    ): AsyncGenerator<Page> {
+        let isStreamed = false;
+        while (!signal.aborted && !isStreamed) {
+            // stream until the follow or the machine's period ends
+            const period = this.#period;
+            try {
+                for await (const page of open(period, AbortSignal.any([signal, period.signal]))) {
+                    isStreamed = true;
+                    yield page;
+                }
+            } catch (error) {
+                // fail on anything but the end of the period
+                if (!period.signal.aborted || signal.aborted) {
+                    throw error;
+                }
+            }
+
+            // end with the source
+            if (!period.signal.aborted) {
+                return;
+            }
+        }
     }
 
     /** Read this machine's enrollment for an action, refusing it unenrolled or revoked. */
@@ -1088,9 +1133,10 @@ export class Machine implements AsyncDisposable {
     /** Drain the machine: refuse requests, pause its follows, close its spaces and connections. */
     drain(): Promise<void> {
         return this.scope.span("destack.machine.drain", {}, async () => {
-            // refuse requests and pause the follows
+            // refuse requests and end the follows
             this.health.set("draining", "it drains its spaces");
-            this.#enrolling = Promise.withResolvers();
+            this.#period.end();
+            this.#period = new FollowPeriod();
             this.#isSynced = false;
 
             // close every space and the hosted relay before the connections they follow through
@@ -1113,7 +1159,7 @@ export class Machine implements AsyncDisposable {
             // leave draining, and resume the follows while enrolled
             this.health.set("starting", "it resumes");
             if (await this.isEnrolled()) {
-                this.#enrolling.resolve();
+                this.#period.start();
             }
 
             // serve the spaces as the replicas declare
@@ -1181,17 +1227,14 @@ export class Machine implements AsyncDisposable {
         // follow the universe and this machine's own chain at the account package, once enrolled
         if (scope === Scope.universe.id || scope === this.id) {
             const accounts = () => this.#accounts();
-            const enrolled = (signal: AbortSignal) => this.#waitEnrolled(signal);
 
             return {
-                stream: async function* (subscription, signal) {
-                    // wait until this machine is enrolled, as it follows with its enrollment's key
-                    await enrolled(signal);
-                    if (signal.aborted) {
-                        return;
-                    }
-                    yield* (await accounts()).stream(subscription, signal);
-                },
+                stream: (subscription, following) =>
+                    this.#follow(async function* (period, signal) {
+                        // wait until this machine is enrolled, as it follows with its enrollment's key
+                        await abortable(period.started, signal);
+                        yield* (await accounts()).stream(subscription, signal);
+                    }, following),
                 request: async (subscription) => {
                     await (await accounts()).request(subscription);
                 },
@@ -1266,56 +1309,60 @@ export class Machine implements AsyncDisposable {
                     await waitActiveOrMoved(JSON.stringify(row), signal);
                 }
             },
-            stream: async function* (subscription, signal) {
-                // follow the space where the directory places it
-                let isStreamed = false;
-                while (!signal.aborted) {
-                    // wait until this machine serves, then read where the directory places the space
-                    await health.waitUp(signal);
-                    const row = await readPlacement();
-                    const from = row === undefined ? undefined : JSON.stringify(row);
-                    const stack = await connectStack();
+            stream: (subscription, following) =>
+                this.#follow(async function* (_period, signal) {
+                    // follow the space where the directory places it
+                    let isStreamed = false;
+                    while (!signal.aborted) {
+                        // wait until this machine serves, then read where the directory places the space
+                        await health.waitUp(signal);
+                        const row = await readPlacement();
+                        const from = row === undefined ? undefined : JSON.stringify(row);
+                        const stack = await connectStack();
 
-                    // stream its rows, waiting out a move or a stop of this machine's serving
-                    const followerSpace = schema.identifier("space").safeParse(subscription.target);
-                    try {
-                        for await (const page of stack.stream(subscription, signal)) {
-                            isStreamed = true;
-                            yield page;
-                            if (
-                                followerSpace.success &&
-                                row !== undefined &&
-                                isOwn(row.machine.id) &&
-                                "position" in page &&
-                                page.position !== undefined
-                            ) {
-                                await recordDelivery(
-                                    followerSpace.data,
-                                    subscription.name,
-                                    page.position.sequence,
-                                );
+                        // stream its rows, waiting out a move or a stop of this machine's serving
+                        const followerSpace = schema
+                            .identifier("space")
+                            .safeParse(subscription.target);
+                        try {
+                            for await (const page of stack.stream(subscription, signal)) {
+                                isStreamed = true;
+                                yield page;
+                                if (
+                                    followerSpace.success &&
+                                    row !== undefined &&
+                                    isOwn(row.machine.id) &&
+                                    "position" in page &&
+                                    page.position !== undefined
+                                ) {
+                                    await recordDelivery(
+                                        followerSpace.data,
+                                        subscription.name,
+                                        page.position.sequence,
+                                    );
+                                }
+                            }
+                        } catch (error) {
+                            // fail on anything but a move or a stop of this machine's serving
+                            const isMoved =
+                                CallError.data(error, "MISDIRECTED_REQUEST") !== undefined;
+                            if (!isMoved && isServing()) {
+                                throw error;
+                            }
+
+                            // wait for the next placement after a move with no pages
+                            if (isMoved && !isStreamed) {
+                                await moved(from, signal);
+                                continue;
                             }
                         }
-                    } catch (error) {
-                        // fail on anything but a move or a stop of this machine's serving
-                        const isMoved = CallError.data(error, "MISDIRECTED_REQUEST") !== undefined;
-                        if (!isMoved && isServing()) {
-                            throw error;
-                        }
 
-                        // wait for the next placement after a move with no pages
-                        if (isMoved && !isStreamed) {
-                            await moved(from, signal);
-                            continue;
+                        // end once pages arrived or this machine still serves
+                        if (isStreamed || isServing()) {
+                            return;
                         }
                     }
-
-                    // end once pages arrived or this machine still serves
-                    if (isStreamed || isServing()) {
-                        return;
-                    }
-                }
-            },
+                }, following),
             request: async (subscription) => {
                 await (await this.connection(installationPackage, spaceId)).request(subscription);
             },
@@ -1768,7 +1815,7 @@ export class Machine implements AsyncDisposable {
         await this.identity.key();
 
         // let the follows of its universe start, then serve its own partition while enrolled
-        this.#enrolling.resolve();
+        this.#period.start();
         this.health.set("starting", "it opens its own partition");
         const partition = await this.#partition?.();
 

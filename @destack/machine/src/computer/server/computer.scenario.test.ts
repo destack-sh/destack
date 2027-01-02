@@ -1,6 +1,6 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { log, LogData } from "@destack/observability/object";
-import { ObjectReference, Scope, RequestId, Subject } from "@destack/sync";
+import { ObjectReference, ReplicaSet, Scope, RequestId, Subject } from "@destack/sync";
 import { fileURLToPath } from "node:url";
 import {
     AccessContext,
@@ -16,6 +16,7 @@ import { eq, ne, or } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Identifier, present, schema } from "@destack/schema";
 import { CallError } from "@destack/object";
+import { ObjectSink } from "@destack/object/server";
 import observabilityPackage from "@destack/observability/package";
 import { ObjectCollection } from "@destack/object/client";
 import { expect, type Refusal, refusal, test } from "@destack/test";
@@ -629,6 +630,78 @@ test("drain the spaces before a revoke", async () => {
         space: ["stopped", "the space closed"],
         spaces: [],
     });
+});
+
+test("drain and resume the follows", async () => {
+    // serve a space on an enrolled computer until its follows settle
+    const opened = await TestComputer.open();
+    const { machine, device } = opened;
+    const { owner, simulation } = opened.world;
+    const signedIn = await opened.signIn(OWNER_EMAIL);
+    await opened.enroll(signedIn, owner.account);
+    await opened.space(signedIn.id, owner.account, "work");
+    await simulation.idle();
+
+    // start each follow once more as the machine drains
+    const follows = await ReplicaSet.subscriptions(machine.database.snapshot(), "pull");
+    const { log: origin } = await machine.database.log.position();
+    const revision = { log: origin, epoch: "first", sequence: 0 };
+    const chain = ObjectSink.chainName(machine.id);
+    const stopping = new AbortController();
+    const restarted = Promise.allSettled(
+        follows.map((subscription) =>
+            Array.fromAsync(
+                machine
+                    .publisher(subscription.name === chain ? machine.id : subscription.scope)
+                    .stream({ ...subscription, revision, origin }, stopping.signal),
+            ),
+        ),
+    );
+
+    // drain the machine, and list the calls and replicas that failed since
+    const { spans } = simulation.telemetry;
+    const before = spans.length;
+    await simulation.wait(machine.drain());
+    await simulation.idle();
+    const failed = simulation.telemetry.spans
+        .slice(before)
+        .flatMap(({ name, status }) =>
+            status.message === undefined ? [] : [[name, status.message]],
+        );
+    const replicas = new ReplicaSet(machine.database);
+    const marked = follows
+        .map(({ name, scope }) => replicas.marked(name, scope))
+        .filter((mark) => mark !== undefined && "failure" in mark);
+
+    // stop the follows started beside the machine's own
+    stopping.abort();
+    await simulation.wait(restarted);
+
+    // create a space at the universe while the machine is drained
+    const created = await simulation.wait(
+        (await device.session(signedIn.id)).client(accountPackage).space.create({
+            accountId: owner.account,
+            name: "later",
+            title: "later",
+            machine: machine.id,
+        }),
+    );
+    const placed = () =>
+        machine.directory.snapshot
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: created.id } } });
+    await simulation.idle();
+    const isPlacedWhileDrained = (await placed()) !== undefined;
+
+    // expect no failure, and the space once the machine resumes
+    expect({ failed, marked, isPlacedWhileDrained, captured: opened.captured() }).toEqual({
+        failed: [],
+        marked: [],
+        isPlacedWhileDrained: false,
+        captured: [],
+    });
+    await simulation.wait(machine.resume());
+    await simulation.until(async () => (await placed()) !== undefined);
 });
 
 test("pause while draining", async () => {
