@@ -26,7 +26,6 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Item } from "../item/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
 import { useToast } from "../toast/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { type BackupItem, copyOf, useRestoring } from "./backups.ts";
@@ -205,7 +204,7 @@ export function BackupPreview(properties: {
     const changes = useBackupChanges(() => properties.comparison);
 
     return (
-        <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+        <AsyncBoundary>
             <BackupPackages changes={changes()} />
             <Show when={properties.comparison}>
                 {(compared) => <BackupPeople comparison={compared()} />}

@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, space, stroke } from "@destack/theme/tokens.stylex";
-import { type JSX, Repeat } from "@destack/view";
+import type { JSX } from "@destack/view";
 import { loading } from "../loader/loader.stylex.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
@@ -31,16 +31,11 @@ const styles = style.create({
         animationTimingFunction: motion.easingStandard,
         animationIterationCount: "infinite",
     },
-    // stack the lines, the last one short as a paragraph ends
+    // take the height of a line of text
     text: {
-        display: "flex",
-        flexDirection: "column",
-        gap: space[3],
-        paddingBlock: space[1],
-    },
-    line: {
         height: space[3],
-        width: { default: "100%", ":last-child": "60%" },
+        width: "60%",
+        marginBlock: space[1],
     },
 });
 
@@ -53,17 +48,7 @@ export function Skeleton(properties: SkeletonProperties): JSX.Element {
     return renderElement("div", "skeleton", properties, styles.skeleton);
 }
 
-/** The properties of a skeleton text. */
-export interface SkeletonTextProperties {
-    /** How many lines stand for the text. */
-    readonly lines: number;
-}
-
-/** Render lines in place of text whose loading takes a while. */
-export function SkeletonText(properties: SkeletonTextProperties): JSX.Element {
-    return (
-        <div data-slot="skeleton-text" aria-hidden="true" {...style.attrs(styles.text)}>
-            <Repeat count={properties.lines}>{() => <Skeleton xstyle={styles.line} />}</Repeat>
-        </div>
-    );
+/** Render a placeholder for one line of text inside a row that already shows. */
+export function SkeletonText(): JSX.Element {
+    return <Skeleton aria-hidden="true" xstyle={styles.text} />;
 }

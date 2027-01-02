@@ -128,7 +128,7 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
 function ObjectTextLoading(): JSX.Element {
     return (
         <Prose xstyle={styles.loading}>
-            <SkeletonText lines={1} />
+            <SkeletonText />
         </Prose>
     );
 }

@@ -70,7 +70,6 @@ import { Loader } from "../loader/index.ts";
 import { touch, touchLines } from "../position/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 import { margin, safeArea } from "../shell/bands.stylex.ts";
-import { SkeletonText } from "../skeleton/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
 import { Button } from "../button/index.ts";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
@@ -932,7 +931,7 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
 
     return renderElement("div", "history-list", properties, styles.list, {
         children: (
-            <Show when={history.versions()} fallback={<SkeletonText lines={4} />}>
+            <Show when={history.versions()} fallback={<Loader />}>
                 <ListBox
                     aria-label={locale().render(t.context("title")`Versions`)}
                     selectionBehavior="replace"

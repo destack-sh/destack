@@ -26,7 +26,6 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { PageDescription, PageHeader, PageIcon, PageTitle } from "../page/index.ts";
 import { Progress, ProgressRange, ProgressTrack } from "../progress/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
 import { useToast } from "../toast/index.ts";
 import { type BackupItem, copyOf, RESTORE_STEPS } from "./backups.ts";
 import { ImportContents } from "./installations.tsx";
@@ -268,7 +267,7 @@ export function BackupImport(properties: {
                     </Progress>
                 </Match>
                 <Match when={phase() === "copied"}>
-                    <AsyncBoundary fallback={<SkeletonText lines={3} />}>
+                    <AsyncBoundary>
                         <Show when={comparison()}>
                             {(compared) => (
                                 <ImportContents
