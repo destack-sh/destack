@@ -782,3 +782,44 @@ test("measure a group once", async () => {
         rows: [...patch.rows.values()].map(({ row }) => row["name"]),
     }).toEqual({ tasks: [[undefined, "First", "Second"]], readable: 1, rows: ["Inbox"] });
 });
+
+test("collect only changed queries", async () => {
+    // insert a note and a project
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note, project]);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values({ ...first, title: "Open" });
+        await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Alpha" });
+    });
+
+    // hydrate the project query alone
+    const evaluation = new Evaluation(
+        feed,
+        {
+            notes: { table: note, scopes: ["inbox"] },
+            projects: { table: project, scopes: ["inbox"] },
+        },
+        EVERYONE,
+    );
+    const position = await database.log.position();
+    const initial = await evaluation.hydrate(position, ["projects"]);
+    await Array.fromAsync(initial);
+
+    // change the project
+    await database.transaction(async (transaction) => {
+        await transaction.update(project).set({ name: "Beta" }).where(eq(project.id, "p1"));
+    });
+    const spansBefore = simulation.telemetry.spans.length;
+    const pages = await Array.fromAsync(
+        await evaluation.advance(position, true, new AbortController().signal),
+    );
+    const hydrates = simulation.telemetry.spans
+        .slice(spansBefore)
+        .filter((span) => span.name === "destack.dataflow.hydrate");
+
+    expect({
+        hydrates,
+        names: pages.flatMap((page) => page.changes.map(({ row }) => row["name"])),
+    }).toEqual({ hydrates: [], names: ["Beta"] });
+});

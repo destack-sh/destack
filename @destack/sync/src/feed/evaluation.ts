@@ -63,8 +63,8 @@ export class Evaluation {
     readonly #present: Set<string>;
     /** The current log position, absent before the first hydration. */
     #position: LogPosition | undefined;
-    /** Whether the dataflows have the subscriber's rows at the position. */
-    #isCollected: boolean;
+    /** The dataflows with the subscriber's rows at the position. */
+    readonly #collected: Set<Dataflow>;
     /** The position an advance starts from while it is decided, absent between advances. */
     #from: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
@@ -91,7 +91,7 @@ export class Evaluation {
         this.#advances = [];
         this.#idle = undefined;
         this.#from = undefined;
-        this.#isCollected = false;
+        this.#collected = new Set<Dataflow>();
         this.#key = undefined;
         this.#isRowwise = undefined;
         this.#watches = undefined;
@@ -378,19 +378,11 @@ export class Evaluation {
         this.#waiting = undefined;
     }
 
-    /** Whether the dataflows hold the subscriber's rows at the position. */
-    get isCollected(): boolean {
-        return this.#isCollected;
-    }
-
     /** Move to other queries at the current position, sending the difference. */
     async reshape(queries: Readonly<Record<string, Query>>): Promise<Page> {
         // compare the queries
         const position = this.#requirePosition();
         const difference = QueryDifference.of(this.#queries, queries);
-        if (!difference.isAdditive && !this.#isCollected) {
-            await this.collect(position);
-        }
 
         // compile the added and changed queries
         const kept = new Map<string, Dataflow>();
@@ -405,22 +397,19 @@ export class Evaluation {
             (name) => [name, present(this.#dataflows.get(name), `dataflow for '${name}'`)] as const,
         );
 
+        // collect the queries over the removed queries' tables
+        await this.#collectOver(
+            new Set(removed.flatMap(([, { nodes }]) => nodes.map(({ table }) => table))),
+            position,
+        );
+
         // select the added queries' rows at the position
-        const patches: Patch[] = [];
-        const base = this.#run(position);
-        for (const dataflow of added.values()) {
-            dataflow.forget(position);
-            const run = base.with();
-            const batches = await dataflow.hydrate(run);
-            while ((await batches.next()).done !== true) {
-                await this.#feed.scheduler.yield();
-            }
-            patches.push(run.patch);
-        }
+        const patches = await this.#select([...added.values()], position);
 
         // let go of the removed queries' rows and groups, then swap in the new queries
         const released = new Patch();
         for (const [, dataflow] of removed) {
+            this.#collected.delete(dataflow);
             for (const [key, table] of dataflow.sink.rows()) {
                 released.rows.set(key, { table, row: Key.parse(table, key), operation: "delete" });
             }
@@ -462,7 +451,7 @@ export class Evaluation {
         changes: readonly Change[],
     ): Promise<Page> {
         // collect the subscriber's rows before the changes
-        if (!this.#isCollected) {
+        if (this.#collected.size < this.#dataflows.size) {
             await this.collect(previous);
         }
         const before = this.rows();
@@ -578,7 +567,7 @@ export class Evaluation {
             }
             // decide the changed rows and the rows they invalidate by their images
             else if (this.isRowwise) {
-                this.#isCollected = false;
+                this.#collected.clear();
                 patch = await this.#decideImages(previous, position, changes, rows);
             }
             // step each query over its changes, deciding one again that reads an invalidated table
@@ -662,11 +651,9 @@ export class Evaluation {
                     pending.push(run.patch);
                 }
             }
+            this.#collected.add(dataflow);
         }
         this.#position = position;
-        if (isFull) {
-            this.#isCollected = true;
-        }
 
         // send what remains as the last page, then take the rows the queries have as the subscriber's
         const patch = this.#union(pending, false);
@@ -682,21 +669,46 @@ export class Evaluation {
     async collect(position: LogPosition): Promise<Patch> {
         // select every query's rows as of the position
         this.forget(position);
+        const patches = await this.#select([...this.#dataflows.values()], position);
+        const patch = this.#union(patches, false);
+        this.#rememberRows();
+
+        return patch;
+    }
+
+    /** Collect the remaining queries over some tables. */
+    async #collectOver(tables: ReadonlySet<Table>, position: LogPosition): Promise<void> {
+        // select the rows of the remaining queries
+        const dataflows = [...this.#dataflows.values()].filter(
+            (dataflow) =>
+                !this.#collected.has(dataflow) &&
+                dataflow.nodes.some(({ table }) => tables.has(table)),
+        );
+        await this.#select(dataflows, position);
+
+        // add the rows to the subscriber's
+        for (const key of dataflows.flatMap((dataflow) => [...dataflow.sink.rows().keys()])) {
+            this.#present.add(key);
+        }
+    }
+
+    /** Select the rows of some queries at a position. */
+    async #select(dataflows: readonly Dataflow[], position: LogPosition): Promise<Patch[]> {
+        // hydrate each query
         const patches: Patch[] = [];
         const base = this.#run(position);
-        for (const dataflow of this.#dataflows.values()) {
+        for (const dataflow of dataflows) {
+            dataflow.forget(position);
             const run = base.with();
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
                 await this.#feed.scheduler.yield();
             }
+            this.#collected.add(dataflow);
             patches.push(run.patch);
         }
-        const patch = this.#union(patches, false);
-        this.#rememberRows();
-        this.#isCollected = true;
 
-        return patch;
+        return patches;
     }
 
     /** Take every row a query's dataflow has as one the subscriber has. */
@@ -715,7 +727,7 @@ export class Evaluation {
         }
         this.#present.clear();
         this.#position = position;
-        this.#isCollected = false;
+        this.#collected.clear();
     }
 
     /** Whether every query decides each row by itself, holding no rows between changes. */
@@ -740,12 +752,16 @@ export class Evaluation {
             ),
         );
 
-        // collect the subscriber's rows before the first change
-        const watched = dataflows.flatMap((each) => each.reads());
-        const isRead = changes.some((change) => Watch.matches(watched, change));
-        if ((isRead || redecided.size > 0) && !this.#isCollected) {
-            await this.collect(previous);
-        }
+        // collect the queries over the changed tables
+        const altered = dataflows.filter(
+            (dataflow) =>
+                redecided.has(dataflow) ||
+                changes.some((change) => Watch.matches(dataflow.reads(), change)),
+        );
+        await this.#collectOver(
+            new Set(altered.flatMap(({ nodes }) => nodes.map(({ table }) => table))),
+            previous,
+        );
 
         // decide by the access after the changes
         if (invalidated !== undefined) {
