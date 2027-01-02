@@ -1,5 +1,7 @@
+import { present } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
-import { Errored, Show } from "solid-js";
+import { Errored, OBSERVE, Show } from "solid-js";
+import { attribution } from "solid-js/attribution";
 import { render } from "../test/index.ts";
 import { Loading } from "./loading.ts";
 import { createMemo, createSignal, createStream, flush } from "./reactive.ts";
@@ -66,6 +68,24 @@ test("read each answer of a stream", async () => {
         seen.push(container.textContent);
     }
     expect(seen).toEqual(["loading", "first", "second", "third"]);
+});
+
+test("land the first answer of a stream", async () => {
+    const source = new Source<string>();
+    const outcomes: string[] = [];
+    const hold = attribution.enable({ log: false });
+    const { records } = present(OBSERVE, "the records of the development build");
+    const stop = records.subscribe("flight", ({ outcome }) => void outcomes.push(outcome));
+    const { container } = render(() => {
+        const value = createStream(() => source);
+
+        return <Loading fallback="loading">{value()}</Loading>;
+    });
+    await source.answer("first");
+    await source.answer("second");
+    stop();
+    hold();
+    expect([container.textContent, outcomes]).toEqual(["second", ["landed"]]);
 });
 
 test("read the newest answer after an input loads", async () => {
