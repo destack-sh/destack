@@ -210,32 +210,39 @@ export function InspectorListSections(properties: {
 
     return (
         <Inspector>
+            {/* The page's own sections */}
             <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>
-            <InspectorListQuickFilters />
-            <InspectorListFacets />
-            <Show when={object.attaches(tagging)}>
-                <AsyncBoundary fallback={null}>
-                    <ListTags />
-                </AsyncBoundary>
-            </Show>
-            <Show when={object.attaches(revision)}>
-                <AsyncBoundary fallback={null}>
-                    <ListActivity />
-                </AsyncBoundary>
-            </Show>
-            <Show when={!("children" in properties)}>
-                <AsyncBoundary fallback={null}>
-                    <InspectorListEmpty />
-                </AsyncBoundary>
-            </Show>
+
+            {/* The list's sections, or one failure for all once the list fails */}
+            <AsyncBoundary fallback={null}>
+                <Loading fallback={null}>
+                    <InspectorListEmpty isShown={!("children" in properties)} />
+                </Loading>
+                <InspectorListQuickFilters />
+                <InspectorListFacets />
+                <Show when={object.attaches(tagging)}>
+                    <AsyncBoundary fallback={null}>
+                        <ListTags />
+                    </AsyncBoundary>
+                </Show>
+                <Show when={object.attaches(revision)}>
+                    <AsyncBoundary fallback={null}>
+                        <ListActivity />
+                    </AsyncBoundary>
+                </Show>
+            </AsyncBoundary>
         </Inspector>
     );
 }
 
-/** Render the line of an inspector without a selection, for a list without objects or a filter. */
-function InspectorListEmpty(): JSX.Element {
+/** Count the list, and render the line of an inspector for one without objects or a filter. */
+function InspectorListEmpty(properties: {
+    /** Whether the line shows, as it does without sections of the page. */
+    readonly isShown: boolean;
+}): JSX.Element {
     const state = useInspectorList();
-    const isEmpty = () => state.count() === 0 && Object.keys(state.list().filter).length === 0;
+    const isEmpty = () =>
+        state.count() === 0 && Object.keys(state.list().filter).length === 0 && properties.isShown;
 
     return (
         <Show when={isEmpty()}>

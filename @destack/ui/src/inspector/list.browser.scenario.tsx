@@ -74,6 +74,13 @@ const chore = defineObject(
                         display: { kind: "list" },
                         fields: ["status"],
                     }),
+                    Layout.of({
+                        name: "blocked",
+                        title: t.context("title")`All chores`,
+                        where: { blockers: { text: "Rain" } },
+                        display: { kind: "list" },
+                        fields: ["status"],
+                    }),
                 ],
             }),
         ],
@@ -220,6 +227,27 @@ export const inspectorListSection = defineScenario({
             as: "owner",
             input: { title: "Mop", status: "done" },
             then: [{ count: { css: "[data-slot=facet]" }, is: 0 }],
+        },
+    ],
+});
+
+/** Show one failure beside a list that the view cannot read. */
+export const inspectorListFailed = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "failed",
+    parameters: {},
+    render: () => <Outlet view={chores} />,
+    when: [
+        { call: "chore.create", as: "owner", input: { title: "Sweep", status: "open" } },
+        {
+            set: { path: "/chores", query: { layout: "blocked" } },
+            then: [
+                {
+                    texts: { css: "[data-slot=inspector] [role=alert]" },
+                    is: ["Not available right now"],
+                },
+            ],
         },
     ],
 });
