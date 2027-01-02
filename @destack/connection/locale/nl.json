@@ -13,6 +13,16 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Apps houden wat ze al hebben geladen, maar kunnen het account niet meer gebruiken."
         },
+        "1aun9c37q84nx": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{watch}}",
+                "* {{watches}}"
+            ],
+            "locations": ["src/object/watch.ts"],
+            "translation": ".input {$count :number} .match $count one {{melding}} * {{meldingen}}"
+        },
         "1auuzdivrv52": {
             "source": "{$objects} disconnected",
             "locations": ["src/object/connection.ts"],

@@ -13,6 +13,16 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Le app conservano ciò che hanno già caricato, ma non possono più usare l’account."
         },
+        "1aun9c37q84nx": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{watch}}",
+                "* {{watches}}"
+            ],
+            "locations": ["src/object/watch.ts"],
+            "translation": ".input {$count :number} .match $count one {{monitoraggio}} * {{monitoraggi}}"
+        },
         "1auuzdivrv52": {
             "source": "{$objects} disconnected",
             "locations": ["src/object/connection.ts"],

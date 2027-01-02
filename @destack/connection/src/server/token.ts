@@ -1,5 +1,6 @@
 import { ReplicaSet, type Call, RequestId, type ObjectReference, Subject } from "@destack/sync";
 import type { Environment } from "@destack/environment";
+import type { IntegrationWebhookServer } from "./webhook.ts";
 import { ObjectRemote } from "@destack/object/client";
 import {
     type Decision,
@@ -24,6 +25,7 @@ import {
     schema,
 } from "@destack/schema";
 import { Credential, Token, type TokenIdentity } from "../credential/credential.ts";
+import type { Watch } from "../object/watch.ts";
 import type { AuthorizationRequest } from "../object/authorization-request.ts";
 import type { ConnectionProtocolKind } from "../declare/protocol.ts";
 import { ConnectionError, OAuthRefusal } from "../error/error.ts";
@@ -40,6 +42,7 @@ import {
     IntegrationIssuer,
     Registration,
 } from "../object/integration.ts";
+import { REPORT_ID, REPORT_TOKEN } from "../object/loan.ts";
 import { IssuedInstallation, Issuer } from "../object/issuer.ts";
 import {
     ACCESS_TOKEN_TYPE,
@@ -53,7 +56,7 @@ import { Assertion } from "../oauth/assertion.ts";
 import { SecretReading } from "@destack/resource";
 import { secret, vault } from "@destack/vault/object";
 import type { ObjectStore } from "@destack/object/server";
-import { AccessContext, Caller } from "@destack/access";
+import { AccessContext, Caller, InstallationId, principal } from "@destack/access";
 
 /** How long before expiry an access token is refreshed: a minute. */
 export const REFRESH_MARGIN = 60_000;
@@ -85,6 +88,8 @@ export interface ConnectionCredentialOptions {
     readonly fetch: Fetch;
     /** Connect to the store of a package at an address through the host's egress. */
     readonly connect: ServerContext["connect"];
+    /** The webhooks of the integrations. */
+    readonly reports: Pick<IntegrationWebhookServer, "digest">;
     /** The environment the installation runs in. */
     readonly environment: Environment;
 }
@@ -141,6 +146,12 @@ const IntegrationPage = ListPage.schema(schema.json());
 
 /** The identifier of a client that a home registered. */
 const REGISTERED = schema.looseObject({ id: schema.identifier("integration") });
+
+/** The longest wait for the answer to a report, in milliseconds. */
+const SEND_TIMEOUT = 10_000;
+
+/** The answer of a connection to a report. */
+const REPORTED = schema.looseObject({ isWatched: schema.boolean() });
 
 /** Read an integration as another home answers it. */
 function readIntegration(answer: JsonValue): Integration {
@@ -293,9 +304,7 @@ export class ConnectionCredential {
 
         // request the tokens of an integration at its home, which has its secret
         if (isForeign || (await ReplicaSet.isReplicated(runner, row.scope, integration.table))) {
-            const home = space.identifies(row.scope)
-                ? row.scope
-                : await Account.homeOf(runner, row.scope);
+            const home = await ConnectionCredential.#homeOf(runner, row.scope);
 
             return {
                 integration: row,
@@ -454,6 +463,124 @@ export class ConnectionCredential {
                 `resource '${resource}' is forbidden: not an API of the account's integration`,
             );
         }
+    }
+
+    /** Watch the account of a connection, returning the provider's receiver, null for none. */
+    async watch(runner: Runner, row: Connection): Promise<string | null> {
+        // require a provider that reports
+        if (row.integration === null) {
+            return null;
+        }
+        const { integration: found } = await this.integration(runner, row.integration);
+        const { token } = await this.current(runner, row, runner.now);
+        if (found.webhook === null || token === undefined) {
+            return null;
+        }
+
+        // watch at the home of the integration, or here
+        const { scope, id } = found;
+        const input = {
+            token: token.accessToken,
+            connection: connection.reference(row.scope, row.id),
+        };
+        const home = await ConnectionCredential.#homeOf(runner, scope);
+        if (home === this.options.consumer.scope) {
+            await runner.mutate(this.#consumer(runner), [
+                integration.call("watch", { scope, id, ...input }),
+            ]);
+        } else {
+            const { environment } = this.options;
+            const given = { ...input, scope, id };
+            await ObjectRemote.run(
+                this.#home(home),
+                integration,
+                "watch",
+                given,
+                scope,
+                environment,
+            );
+        }
+
+        return found.webhook.target;
+    }
+
+    /** Report a change to the connection of a watch, returning whether a borrower needs it. */
+    async report(
+        runner: Runner,
+        { installation, connection: { scope, id } }: Pick<Watch, "installation" | "connection">,
+    ): Promise<boolean> {
+        // report at the home of the connection, or here
+        const input = { scope, connection: connection.identifier(id) };
+        const call = connection.call("report", input);
+        const answer =
+            installation.scope === this.options.consumer.scope
+                ? (await runner.mutate(this.#consumer(runner), [call]))[0]
+                : await ObjectRemote.run(
+                      this.#home(installation.scope),
+                      connection,
+                      "report",
+                      input,
+                      scope,
+                      this.options.environment,
+                  );
+
+        return REPORTED.parse(answer).isWatched;
+    }
+
+    /** Send a report without content to a public address, returning the status. */
+    async send(url: URL, token: string, id: string): Promise<number> {
+        const { clock, network } = this.options.environment;
+        const request = new Request(url.href, {
+            method: "POST",
+            headers: { [REPORT_TOKEN]: token, [REPORT_ID]: id },
+            redirect: "manual",
+            signal: clock.timeout(SEND_TIMEOUT),
+        });
+        try {
+            const response = await network.fetch(request, { isPublicOnly: true });
+            await response.body?.cancel();
+
+            return response.status;
+        } catch (cause) {
+            throw ConnectionError.of("SERVER_UNREACHABLE", `could not reach '${url.origin}'`, {
+                cause,
+            });
+        }
+    }
+
+    /** Refuse a report of any installation but the home of the connection's integration. */
+    async requireReporter(
+        runner: Runner,
+        caller: AccessContext,
+        id: Identifier<"connection">,
+        scope: string,
+    ): Promise<void> {
+        // find the integration, in the connection's own scope
+        const row = await runner.read(connection.table).findFirst({ where: { id, scope } });
+        const from = row?.integration?.scope;
+        const home =
+            from === undefined ? undefined : await ConnectionCredential.#homeOf(runner, from);
+
+        // compare the caller with the connections of its home
+        const reporter =
+            home === undefined
+                ? undefined
+                : principal.installation.reference(
+                      home,
+                      await InstallationId.of(
+                          { id: home },
+                          CONNECTION_INSTALLATION,
+                          this.options.environment.crypto,
+                      ),
+                  );
+        if (reporter === undefined || !Subject.same(Caller.sender(caller), reporter)) {
+            throw ConnectionError.of("CONNECTION_NOT_FOUND", `connection '${id}' not found`);
+        }
+    }
+
+    /** Find the home of a scope, which is a space or an account. */
+    static async #homeOf(runner: Runner, scope: string): Promise<string> {
+        return space.identifies(scope) ? scope : await Account.homeOf(runner, scope);
     }
 
     /** Address a stored integration's server as its client, with its vault's secret. */

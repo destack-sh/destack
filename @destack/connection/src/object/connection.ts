@@ -338,6 +338,21 @@ export const connection = defineObject(
             }),
             prepared: AuthorizationGrant,
         }),
+        /** Report a change of the account to its borrowers, as the home of the integration. */
+        report: method.mutation({
+            permission: "read",
+            target: "scope",
+            authorization: "server",
+            input: schema.object({
+                /** The connection. */
+                connection: schema.identifier("connection"),
+            }),
+            output: schema.object({
+                /** Whether a borrower takes reports. */
+                isWatched: schema.boolean(),
+            }),
+            isPredicted: false,
+        }),
         /** Delete the connection with its loans, and revoke the credential. */
         delete: method.delete({
             title: t.context("action")`Disconnect`,

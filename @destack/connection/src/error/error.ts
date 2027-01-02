@@ -72,6 +72,7 @@ export const ConnectionError = defineErrorFamily({
         MATERIAL_INVALID: {},
         REDIRECT_URI_INVALID: {},
         SECRET_INVALID: {},
+        REPORT_INVALID: {},
         SIGNING_KEY_INVALID: {},
 
         // required
@@ -102,10 +103,12 @@ export const ConnectionError = defineErrorFamily({
         CREDENTIAL_BLOCKED: {},
         ISSUER_BLOCKED: {},
         REFRESH_TOKEN_BLOCKED: {},
+        WATCH_BLOCKED: {},
 
         // unsupported
         ENDPOINT_UNSUPPORTED: {},
         REGISTRATION_UNSUPPORTED: {},
+        WEBHOOK_UNSUPPORTED: {},
 
         // unavailable
         SERVER_UNAVAILABLE: {},

@@ -1,6 +1,6 @@
 import { AccessContext, Caller, Grant } from "@destack/access";
 import { Account, user } from "@destack/account/object";
-import { now } from "@destack/db";
+import { eq, now } from "@destack/db";
 import type { ObjectReconciliation, ObjectServer, ResultOf } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { ConnectionError } from "../error/error.ts";
@@ -10,6 +10,12 @@ import { type ConnectionCredential, Runner } from "./token.ts";
 
 /** The time between two checks of a loan, a day, as each lease checks it too. */
 const CHECK_MILLISECONDS = 24 * 60 * 60_000;
+
+/** How long a report is sent again, after which the borrower lists on its own. */
+const RETRY_MILLISECONDS = 10 * 60_000;
+
+/** The statuses of a receiver that no longer exists (RFC 9110 15.5.5, 15.5.11). */
+const GONE: ReadonlySet<number> = new Set([404, 410]);
 
 /** Serve loans: each leases its connection while its person is in the borrower's space. */
 export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof loan> {
@@ -88,12 +94,43 @@ export function loanServer(tokens: ConnectionCredential): ObjectServer<typeof lo
                 },
                 handle: async (context) => context.prepared,
             },
+            watch: {
+                prepare: async (context) => {
+                    // watch the account of its connection
+                    const id = connection.identifier(context.target.parent.id);
+                    const row = await context.read(connection.table).findFirst({ where: { id } });
+
+                    return {
+                        target: await tokens.watch(
+                            context,
+                            present(row, "the connection of a loan"),
+                        ),
+                    };
+                },
+                handle: async (context) => {
+                    // store where the reports go
+                    const { receiver, token } = context.input;
+                    const isWatched = context.prepared.target !== null;
+                    await context.updateStatus(
+                        isWatched
+                            ? { receiver, token }
+                            : { receiver: null, token: null, reportedAt: null },
+                    );
+
+                    return context.prepared;
+                },
+            },
         },
         controllers: [
             {
                 name: "check",
                 when: { checkedAt: { lte: now.minus({ milliseconds: CHECK_MILLISECONDS }) } },
                 reconcile: check,
+            },
+            {
+                name: "report",
+                when: { reportedAt: { isNotNull: true } },
+                reconcile: (reconciliation) => report(reconciliation, tokens),
             },
         ],
     };
@@ -114,6 +151,57 @@ function requireMembership(found: ResultOf<typeof user, "membership">): void {
             "LOAN_DENIED",
             "loan is forbidden: its person is not in the borrower's space",
         );
+    }
+}
+
+/** Send each report to the borrower, which then reads the account itself. */
+async function report(
+    { rows, store, database, now: at }: ObjectReconciliation<typeof loan>,
+    tokens: ConnectionCredential,
+) {
+    const runner = Runner.of(store);
+    for (const { id } of rows) {
+        // read the loan with its receiver
+        const [row] = await database.select().from(loan.table).where(eq(loan.table.id, id));
+        if (row === undefined || row.reportedAt === null) {
+            continue;
+        }
+        const { receiver, token } = row;
+        if (receiver === null || token === null) {
+            throw new TypeError(`loan '${row.id}' has a report without a receiver`);
+        }
+
+        // send the report, and try again for a while
+        const url = new URL(receiver);
+        const sent = `${row.id}-${row.reportedAt}`;
+        const isRetried = at - row.reportedAt < RETRY_MILLISECONDS;
+        const status = await tokens.send(url, token, sent).catch((error: unknown) => {
+            if (isRetried || !ConnectionError.is(error, "SERVER_UNREACHABLE")) {
+                throw error;
+            }
+
+            return null;
+        });
+        const isSent = status !== null && status >= 200 && status < 300;
+        const isGone = status !== null && GONE.has(status);
+        if (isRetried && !isSent && !isGone) {
+            throw ConnectionError.of(
+                "SERVER_UNREACHABLE",
+                `could not report to '${url.host}': answered ${status}`,
+            );
+        }
+
+        // clear it unless another one came, and forget a receiver that is gone
+        const current = await runner.read(loan.table).findFirst({ where: { id } });
+        if (current !== undefined && current.reportedAt === row.reportedAt) {
+            await runner.mutate(runner.self, [
+                loan.call("update", {
+                    ...loan.target(current),
+                    reportedAt: null,
+                    ...(isGone ? { receiver: null, token: null } : {}),
+                }),
+            ]);
+        }
     }
 }
 
