@@ -447,6 +447,11 @@
             "locations": ["src/object/backup.ts"],
             "translation": "Datum"
         },
+        "2dreyttysf1fh": {
+            "source": "An app in the file did not start. Import the file again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Eine App in der Datei ist nicht gestartet. Importiere die Datei noch einmal."
+        },
         "2f1jzdwoiiptp": {
             "source": "deployed",
             "context": "label",
@@ -1164,11 +1169,6 @@
             ],
             "locations": ["src/object/database.ts"],
             "translation": ".input {$count :number} .match $count one {{Datenbank}} * {{Datenbanken}}"
-        },
-        "2dreyttysf1fh": {
-            "source": "An app in the file did not start. Import the file again.",
-            "locations": ["src/object/backup.ts"],
-            "translation": "Eine App in der Datei ist nicht gestartet. Importiere die Datei noch einmal."
         }
     }
 }
