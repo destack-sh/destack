@@ -436,8 +436,9 @@ export class Provider {
             return { provider, leased: null };
         }
 
-        // lease the account for the app
+        // lease the account at its home
         const caller = store.as(source, now);
+        const home = { scope: lent.scope, object: loan };
         const read: Snapshot["read"] = (table) => store.database.snapshot().read(table);
         const follower = await Provider.installation({ read, scope: row.scope }, row.definition);
         const known = title === null ? null : { subject, title };
@@ -449,7 +450,7 @@ export class Provider {
                 collection,
                 known,
             },
-            { query: (call) => store.query(caller, call), read },
+            { query: (call) => store.query(caller, call, undefined, { home }), read },
         );
 
         // refuse another account
