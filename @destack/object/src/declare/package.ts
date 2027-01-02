@@ -193,6 +193,18 @@ export function definePackage<const Options extends PackageOptions>(
         );
     }
 
+    // refuse a main action that a type does not have
+    for (const object of options.objects ?? []) {
+        const name =
+            object instanceof ObjectType ? object.unknownAction(options.actions ?? []) : undefined;
+        if (name !== undefined) {
+            throw PackageError.of(
+                "DEFINITION_INVALID",
+                `action '${name}' of object '${object.name}' is invalid: the object has no such action`,
+            );
+        }
+    }
+
     return handleOf(owner, options, options.description, {
         title: options.title,
         description: options.description,

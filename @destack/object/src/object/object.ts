@@ -115,7 +115,7 @@ import {
 } from "@destack/schema";
 
 import type { AuditAction } from "../audit/action.ts";
-import { Action } from "../declare/action.ts";
+import { Action, type MainActionsOptions } from "../declare/action.ts";
 import { type ActionKeysDefinition, METHOD_KEYBINDINGS } from "../declare/keybinding.ts";
 import { ActionCall } from "../declare/call.ts";
 import { ActionInput, type ActionWithin } from "../declare/input.ts";
@@ -816,6 +816,8 @@ export interface ObjectDefinition<
     readonly presets?: Readonly<Record<string, PresetDefinition>>;
     /** The attachments the objects take. */
     readonly attachments?: readonly Attachment[];
+    /** The names of the actions people run on an object most, the most frequent first. */
+    readonly actions?: readonly string[];
     /** The hosts the objects attach to, by trait or type. */
     readonly on?: readonly AttachmentOn[];
     /** Whether each object joins two other types, which relate to each other through these. */
@@ -3809,6 +3811,47 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Find the action of a reference, absent for another type's. */
     actionOf(reference: DeclarationReference): Action | undefined {
         return this.derived.actions().get(DeclarationReference.key(reference));
+    }
+
+    /** List the main ones among some actions, in the order of the type. */
+    mainActions(
+        this: ObjectType,
+        listed: readonly Action[],
+        { setters = 0 }: MainActionsOptions = {},
+    ): Action[] {
+        // take the declared order or the default one
+        const methods = Object.keys(this.methods);
+        const byKind = (...kinds: readonly MethodKind[]) =>
+            kinds.flatMap((kind) => methods.filter((name) => this.method(name).kind === kind));
+        const names = this.declared.actions ?? [...byKind("transition"), "tagging.create"];
+
+        // find the setters of shared properties
+        const byName = new Map(listed.map((action) => [action.name, action]));
+        const set = this.properties
+            .filter((name) => this.isSettable(name) && this.fields[name]?.isPersonal !== true)
+            .map((name) => this.setter(name).name)
+            .filter((name) => byName.has(name))
+            .slice(0, setters);
+
+        // list archive and delete last
+        const ranked = new Set([
+            ...names.map((name) => Action.nameOf(this, name)),
+            ...set,
+            ...byKind("archive", "unarchive", "restore", "delete").map((name) =>
+                Action.nameOf(this, name),
+            ),
+        ]);
+
+        return [...ranked].flatMap((name) => byName.get(name) ?? []);
+    }
+
+    /** Find a main action's name that no action has. */
+    unknownAction(this: ObjectType, declared: readonly Action[]): string | undefined {
+        const known = new Set(
+            [...declared, ...this.derived.actions().values()].map((action) => action.name),
+        );
+
+        return this.declared.actions?.find((name) => !known.has(Action.nameOf(this, name)));
     }
 
     /** List the actions on some rows: the declared calls applying, then one per titled method. */

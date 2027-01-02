@@ -74,6 +74,12 @@ export interface ActionDefinition<
 /** Where an action comes from: a property of a type, the app that writes it, or the engine. */
 export type ActionOrigin = "property" | "app" | "engine";
 
+/** How many of the main actions to list. */
+export interface MainActionsOptions {
+    /** The most setters of properties, none by default. */
+    readonly setters?: number;
+}
+
 /** An operation people invoke from menus, the command palette, keys or a notification. */
 export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** The inputs as declared, as a type only. */
@@ -321,6 +327,17 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** Build the name of an action on a type from its verb, such as `task.moveTo`. */
     static nameOf(type: ObjectType, verb: string): string {
         return `${Casing.camel(type.name)}.${verb}`;
+    }
+
+    /** List the main actions on some objects, in the order of their types. */
+    static main(listed: readonly Action[], options: MainActionsOptions = {}): Action[] {
+        // read the types from the actions that run on their objects
+        const types = new Set(
+            listed.flatMap(({ call }) => (call?.target === undefined ? [] : [call.object])),
+        );
+        const main = [...types].flatMap((type) => type.mainActions(listed, options));
+
+        return [...new Set(main)];
     }
 
     /** Report whether the action applies to a row where it runs, by its call's condition. */

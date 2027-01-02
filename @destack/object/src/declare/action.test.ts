@@ -1,5 +1,5 @@
 import { testIdentity } from "../test/index.ts";
-import { none, principal, Role } from "@destack/access";
+import { none, principal, Role, through } from "@destack/access";
 import { now } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
@@ -25,7 +25,7 @@ import { defineObject, device, ObjectType } from "../object/index.ts";
 import { file } from "../file/index.ts";
 import { timed } from "../trait/index.ts";
 import type { ShortcutText } from "@destack/locale";
-import { Action, defineAction } from "./action.ts";
+import { type MainActionsOptions, Action, defineAction } from "./action.ts";
 import { ActionCall } from "./call.ts";
 import { type ActionKeybindingDefinition, Keybinding } from "./keybinding.ts";
 import { Place } from "./place.ts";
@@ -57,6 +57,7 @@ import {
     orderable,
     presentable,
     shareable,
+    tagging,
     templated,
     trashable,
 } from "../index.ts";
@@ -1733,9 +1734,9 @@ test("read variables by name", async () => {
 
 test("read the installation an action runs through", () => {
     // read it where an installation runs the action, and refuse it outside one
-    const through = { ...PERSON, installation: "installation-1" };
+    const runner = { ...PERSON, installation: "installation-1" };
 
-    expect(ActionContext.read(through, "installation")).toBe("installation-1");
+    expect(ActionContext.read(runner, "installation")).toBe("installation-1");
     expect(() => ActionContext.read(PERSON, "installation")).toThrow(
         "installation is required: variable 'installation' runs outside an installation",
     );
@@ -2403,4 +2404,95 @@ test("take the selected objects of any type", () => {
         current: issue.reference("device-1", "issue-2"),
         none: undefined,
     });
+});
+
+/** Define a room with two properties and an action. */
+function defineRoom(actions?: readonly string[]) {
+    // define the type
+    const room = defineObject(
+        {
+            name: "room",
+            plural: "rooms",
+            icon: "circle",
+            title: t`rooms`,
+            scope: [principal.space],
+            ...(actions === undefined ? {} : { actions }),
+            fields: {
+                title: field.string(schema.string().max(100)).labeled(t`title`),
+                size: field.enum(["small", "large"]).labeled(t`size`),
+                floor: field.enum(["low", "high"]).labeled(t`floor`),
+                mood: field
+                    .enum(["good", "bad"])
+                    .personal()
+                    .labeled(t`mood`),
+            },
+            access: {
+                permissions: { read: through("scope", "read"), write: through("scope", "write") },
+            },
+            attachments: [tagging.attach({ by: "write" })],
+            traits: [
+                presentable({ properties: ["floor", "mood", "size"] }),
+                archivable({ by: "write" }),
+                trashable({ by: "write" }),
+            ],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+
+    // define its own action
+    const sweep = defineAction({
+        name: "room.sweep",
+        title: t`Sweep`,
+        icon: "circle",
+        input: { rooms: selected(room) },
+        call: ({ rooms }) => rooms.prepare("update", { floor: "low" }),
+    });
+
+    return { room, sweep };
+}
+
+/** List the names of a room's main actions. */
+function mainOf(actions?: readonly string[], options?: MainActionsOptions): readonly string[] {
+    // list every action from the last to the first
+    const { room, sweep } = defineRoom(actions);
+    const listed = [
+        room.action("delete"),
+        room.action("archive"),
+        ...room.setters(),
+        tagging.action("create", room),
+        sweep,
+    ];
+
+    return Action.main(listed, options).map(({ name }) => name);
+}
+
+test("list the main actions in the order of the type", () => {
+    // list the main actions of each room
+    expect({
+        derived: mainOf(),
+        declared: mainOf(["sweep", "tagging.create"]),
+        setters: mainOf(["sweep"], { setters: 1 }),
+    }).toEqual({
+        derived: ["room.tagging.create", "room.archive", "room.delete"],
+        declared: ["room.sweep", "room.tagging.create", "room.archive", "room.delete"],
+        setters: ["room.sweep", "room.setFloor", "room.archive", "room.delete"],
+    });
+});
+
+test("refuse a main action the type does not have", async () => {
+    // refuse an action the package does not list
+    const { room, sweep } = defineRoom(["sweep"]);
+    const known = definePackage({ ...testIdentity, objects: [room], actions: [sweep] });
+
+    expect([
+        Object.keys(known.actions),
+        await refusal(() => definePackage({ ...testIdentity, objects: [room] })),
+    ]).toEqual([
+        ["room.sweep"],
+        [
+            "BAD_REQUEST",
+            "DEFINITION_INVALID",
+            "action 'sweep' of object 'room' is invalid: the object has no such action",
+        ],
+    ]);
 });
