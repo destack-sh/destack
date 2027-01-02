@@ -5,7 +5,7 @@ import { schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import type { ResultOf } from "@destack/object";
 import type { MessageReason, RefusalReason } from "../error/error.ts";
-import type { PushSubscription, space } from "@destack/account/object";
+import type { PushSubscription, Recipient, space } from "@destack/account/object";
 import { type Content, type Destination, type Message, Refusal } from "../object/message.ts";
 
 /** The statuses of a recipient that forgot the endpoint, 404 and 410 (RFC 8030 7.3). */
@@ -112,6 +112,8 @@ export type Delivery =
     | (Extract<Destination, { readonly user: string; readonly channel: "email" }> & {
           /** The person's address. */
           readonly address: string;
+          /** What the letterhead links. */
+          readonly links: Recipient["links"];
       })
     | (Extract<Destination, { readonly object: ObjectReference }> & {
           /** The address in the object's field. */

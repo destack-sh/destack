@@ -77,7 +77,7 @@ A push's `urgency` is `"very-low"`, `"low"`, `"normal"` or `"high"`, and its `to
 
 | Channel     | `Destination`                                | `Content`                                                                          |
 | ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `"email"`   | `{ user }`, the owner of the home            | `{ subject, text }`                                                                |
+| `"email"`   | `{ user }`, the owner of the home            | `{ subject, text }`, or a card as `MailCard.write` writes it                       |
 | `"email"`   | `{ object, field }`, an address in an object | `{ subject, preview, html, text, locale }`, as `Email.write` writes it             |
 | `"push"`    | `{ client, user }`, a browser                | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
 | `"webhook"` | `{}`, the endpoint of the source             | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |

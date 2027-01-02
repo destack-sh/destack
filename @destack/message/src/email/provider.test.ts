@@ -1,3 +1,6 @@
+import { Letterhead } from "@destack/email/letterhead";
+import { LocaleTag } from "@destack/locale";
+import type { EmailContent } from "./message.ts";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
@@ -59,27 +62,57 @@ const ANSWERS: readonly TestMailAnswer[] = [
     MailError.of("ADDRESS_INVALID", "address is invalid: not a dot-atom addr-spec"),
 ];
 
+/** What emails to the person link. */
+const LINKS = {
+    origin: "https://universe.example.test",
+    settings: "https://example.test/notifications",
+    icon: "https://site.example.test/icon.png",
+} as const;
+
+/** What the email of a mention says. */
+const TEXT = { channel: "email", subject: "Mentioned", text: "On it" } as const;
+
 /** Send one email message through a transport answering as scripted, reading the outcome. */
 function send(
     transport: TestMailTransport,
     store: ReturnType<typeof TestMessage.store>,
+    content: EmailContent = TEXT,
 ): Promise<Outcome> {
     return emailProvider(transport).send(
         {
             id: ID,
             scope: SCOPE,
             createdAt: NOW,
-            to: { channel: "email", user: ADA, address: "ada@example.com" },
+            to: { channel: "email", user: ADA, address: "ada@example.com", links: LINKS },
             source: SOURCE,
-            content: {
-                channel: "email",
-                subject: "Mentioned",
-                text: "On it",
-            },
+            content,
         },
         store,
     );
 }
+
+test("put a card to a person on the letterhead", async () => {
+    // send a card
+    const transport = new TestMailTransport(["sent"]);
+    const store = TestMessage.store(testSimulation({ start: NOW }).environment("email"));
+    const card: EmailContent = {
+        ...TEXT,
+        preview: "On it",
+        html: "<tr><td>On it</td></tr>",
+        locale: LocaleTag.parse("en"),
+    };
+    await send(transport, store, card);
+
+    // expect the letterhead of the platform around the card
+    const letterhead = new Letterhead({
+        title: "Destack",
+        icon: new URL(LINKS.icon),
+        footer: { kind: "settings", url: new URL(LINKS.settings) },
+    });
+    expect(transport.sent).toEqual([
+        { ...letterhead.wrap(card), to: "ada@example.com", key: ID, date: NOW },
+    ]);
+});
 
 test("read transport refusals as outcomes", async () => {
     // send one email message per answer through one transport, in turn

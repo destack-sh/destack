@@ -240,7 +240,9 @@ async function observe(
 function address(to: PersonalDestination, recipient: Recipient): Delivery | undefined {
     // address an email
     if (to.channel === "email") {
-        return recipient.email === undefined ? undefined : { ...to, address: recipient.email };
+        const { email, links } = recipient;
+
+        return email === undefined ? undefined : { ...to, address: email, links };
     }
     // address a browser by its subscription
     else {
