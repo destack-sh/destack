@@ -338,7 +338,7 @@ export class Shell {
             const stop = actions.prompt(async (question) => {
                 const answer = await this.#channel.request("action.prompt", {
                     action: question.action.reference,
-                    values: question.values,
+                    values: { ...question.values, ...(await question.initial) },
                     title: question.title,
                     asked: question.asked.map((input) => input.name),
                     anchor: question.anchor,

@@ -4164,8 +4164,8 @@ test("start a creation in the only parent the person may add to", async () => {
     // ask nothing without a book and with another author's
     //  and cancel the question of a note and a label with one book, and of a note with two
     const questions: JsonObject[] = [];
-    actions.prompt(async ({ values }: ActionQuestion) => {
-        questions.push(values);
+    actions.prompt(async ({ values, initial }: ActionQuestion) => {
+        questions.push({ values, initial: await initial });
 
         return undefined;
     });
@@ -4191,7 +4191,11 @@ test("start a creation in the only parent the person may add to", async () => {
             .map((choice) => choice.title)
             .toSorted((left, right) => left.localeCompare(right)),
     }).toEqual({
-        questions: [{ parent }, { parent }, {}],
+        questions: [
+            { values: {}, initial: { parent } },
+            { values: {}, initial: { parent } },
+            { values: {}, initial: {} },
+        ],
         offered: ["Log", "Plans"],
     });
 });

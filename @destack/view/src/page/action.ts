@@ -600,6 +600,8 @@ export interface ActionQuestion {
     readonly action: Action;
     /** The values so far. */
     readonly values: JsonObject;
+    /** The objects the inputs start at, which a server may still look up. */
+    readonly initial: Promise<JsonObject>;
     /** The title of its one target, null for several or none. */
     readonly title: string | Message | null;
     /** The inputs the person still gives. */
@@ -2740,6 +2742,7 @@ export class ActionRegistry {
         const answer = await this.answer({
             action,
             values: question.values,
+            initial: Promise.resolve({}),
             title: question.title,
             asked,
             element: this.last(),
@@ -3689,7 +3692,11 @@ export class ActionRegistry {
                 (input) =>
                     input.objects?.initial !== undefined || ActionRegistry.isParent(action, input),
             );
-        const initial = isStarting ? await this.#initial(action, element, asked) : {};
+        const starting = isStarting ? this.#initial(action, element, asked) : undefined;
+
+        // open the form of a creation at once, and wait for the objects before any other
+        const isOpening = isAsked && isCreating;
+        const initial = starting === undefined || isOpening ? {} : await starting;
         const current = isAsked ? await this.#current(action, first.values, asked) : {};
         const timed =
             isCreating && isAsked && client !== undefined
@@ -3700,6 +3707,14 @@ export class ActionRegistry {
             ? await this.answer({
                   action,
                   values,
+                  initial:
+                      starting === undefined || !isOpening
+                          ? Promise.resolve({})
+                          : starting.catch((error: unknown) => {
+                                this.fail(ActionRegistry.change(action, values, null), error);
+
+                                return {};
+                            }),
                   title: call === undefined ? null : await this.#title(call, values),
                   asked,
                   element,

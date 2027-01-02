@@ -634,6 +634,7 @@ test("answer the shell's prompt through the page's own, beside its trigger", asy
             {
                 action: write,
                 values: { title: "Draft" },
+                initial: Promise.resolve({}),
                 title: null,
                 asked: write.inputs,
                 element: null,
