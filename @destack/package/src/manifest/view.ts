@@ -111,6 +111,36 @@ export const ViewRoute = Object.assign(viewRoute, {
         return patterns.length === parts.length ? parameters : null;
     },
 
+    /** Compare two routes, a fixed segment before a parameter. */
+    compare(left: { readonly path: string }, right: { readonly path: string }): number {
+        // rank each segment
+        const one = segments(left.path).map(segmentRank);
+        const other = segments(right.path).map(segmentRank);
+
+        // compare the first segments that differ, the shorter path first
+        const index = one.findIndex((each, at) => each !== other[at]);
+
+        return index === -1 ? one.length - other.length : (one[index] ?? -1) - (other[index] ?? -1);
+    },
+
+    /** Find the strongest route of an object type, and the parameter that takes the object. */
+    find<Route extends Pick<ViewRoute, "objects" | "priority">>(
+        routes: readonly Route[],
+        object: ViewRouteObject,
+    ): { readonly route: Route; readonly parameter: string } | undefined {
+        const shown = routes.flatMap((route) =>
+            Object.entries(route.objects)
+                .filter(
+                    ([, type]) => type.packageId === object.packageId && type.type === object.type,
+                )
+                .map(([parameter]) => ({ route, parameter })),
+        );
+
+        return shown.toSorted((one, other) =>
+            ViewRoutePriority.compare(one.route.priority, other.route.priority),
+        )[0];
+    },
+
     /** Find the route a view opens at: its root's, else its first list's, absent for neither. */
     start<Route extends { readonly path: string; readonly collection: unknown }>(
         routes: readonly Route[],
@@ -489,6 +519,11 @@ function segments(path: string): string[] {
     const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
 
     return trimmed === "" ? [] : trimmed.slice(1).split("/");
+}
+
+/** Rank a pattern's segment: a fixed one, a parameter, then a wildcard. */
+function segmentRank(segment: string): number {
+    return ":*".indexOf(segment.charAt(0)) + 1;
 }
 
 /** Find the one view of a category, refusing two. */

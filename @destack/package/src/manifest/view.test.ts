@@ -1,4 +1,5 @@
 import { expect, test, refusal } from "@destack/test";
+import { PackageId } from "../definition/package.ts";
 import { ViewDescription, ViewPath, ViewRoute } from "./view.ts";
 
 /** A view of no type, as an output compiles it. */
@@ -284,4 +285,24 @@ test("join and read paths below a named root and an empty root", () => {
         ],
         outside: undefined,
     });
+});
+
+test("find the strongest route of an object", () => {
+    // offer a note in an editor beside its own page, and a list
+    const note = {
+        packageId: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
+        type: "note",
+    };
+    const shared = { search: "view", title: null } as const;
+    const routes: ViewRoute[] = [
+        { ...shared, path: "/", objects: {}, priority: "default", collection: note },
+        { ...shared, path: "/edit/:note", objects: { note }, priority: "option", collection: null },
+        { ...shared, path: "/:note", objects: { note }, priority: "default", collection: null },
+    ];
+
+    // find its own page, and none for another type
+    expect([
+        ViewRoute.find(routes, note),
+        ViewRoute.find(routes, { ...note, type: "budget" }),
+    ]).toEqual([{ route: routes[2], parameter: "note" }, undefined]);
 });
