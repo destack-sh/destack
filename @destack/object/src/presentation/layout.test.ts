@@ -118,6 +118,15 @@ test("declare a layout over its reader and the time it runs", () => {
         badge: { where: { dueAt: { lt: today } }, isUrgent: true },
     });
 
+    // tell what is the reader's own from what runs at a time alone
+    const due = Layout.of({
+        name: "due",
+        title: t`Due`,
+        display: { kind: "table" },
+        where: { dueAt: { lt: today } },
+    });
+    expect([layout, due].map((each) => Layout.isPersonal(each))).toEqual([true, false]);
+
     // read the conditions with their placeholders, which bind where the layout runs
     expect(layout.where).toEqual({ owner: { id: { placeholder: "me.id" } } });
     expect(layout.badge).toEqual({

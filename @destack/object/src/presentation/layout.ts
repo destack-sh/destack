@@ -2,6 +2,8 @@ import { IconName } from "@destack/icon";
 import { Condition, type Moment, type OpenCondition, OrderBy } from "@destack/db";
 import { Measure } from "@destack/sync";
 import { type Localization, Message, t } from "@destack/locale";
+import { Template } from "../declare/template.ts";
+import { ME } from "../declare/variable.ts";
 import { ObjectError } from "../error/error.ts";
 import {
     type JsonObject,
@@ -463,6 +465,14 @@ export const Layout = Object.assign(layoutSchema, {
             ...declared.map((each) => stored.find((row) => row.name === each.name) ?? each),
             ...stored.filter((row) => !names.has(row.name)),
         ];
+    },
+
+    /** Report whether a layout shows what is the reader's own, as its condition reads them. */
+    isPersonal({ where }: Layout): boolean {
+        return (
+            where !== undefined &&
+            new Template(where).variables.some((name) => Template.root(name) === ME)
+        );
     },
 
     /** Read the first field a layout groups by, refusing a layout grouping none. */
