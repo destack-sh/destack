@@ -94,10 +94,14 @@ export function serveDevice(
                 const { name } = request;
                 const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
                 const database = await instruments.span("destack.device.database", {}, async () => {
+                    // list tables while OPFS opens
                     const pool = `destack-${request.scope}`;
-                    const client = await WasmClient.opfs(name, traced, pool);
+                    const connecting = WasmClient.opfs(name, traced, pool);
+                    connecting.catch(() => undefined);
+                    const tables = DeviceReplica.tables(stored);
+                    const client = await connecting;
 
-                    return connectWasmSqlite(client, DeviceReplica.tables(stored), {
+                    return connectWasmSqlite(client, tables, {
                         name,
                         log: "session",
                         environment: traced,
