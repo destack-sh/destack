@@ -20,15 +20,20 @@ export const Replay = {
 
     /** Report whether a retry replays an outcome instead of running the call again. */
     isFinal(outcome: Outcome | undefined): boolean {
+        // replay a success, and run a missing or cancelled outcome again
+        if (outcome === undefined || outcome.kind === "cancelled") {
+            return false;
+        } else if (outcome.kind === "success") {
+            return true;
+        }
+
+        // replay a broken method, and run one without a grant again
+        const { error } = outcome;
+        const reason = error.domain === import.meta.destack.package.name ? error.reason : undefined;
+
         return (
-            outcome !== undefined &&
-            (outcome.kind === "success" ||
-                (outcome.kind !== "cancelled" &&
-                    FINAL_STATUSES.has(Failure.status(outcome.error)) &&
-                    !(
-                        outcome.error.reason === "GRANT_DENIED" &&
-                        outcome.error.domain === import.meta.destack.package.name
-                    )))
+            reason === "METHOD_BROKEN" ||
+            (reason !== "GRANT_DENIED" && FINAL_STATUSES.has(Failure.status(error)))
         );
     },
 };

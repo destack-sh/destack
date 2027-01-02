@@ -6212,6 +6212,8 @@ const chore = defineObject(
         copy: method.mutation({ title: t`Copy`, permission: "write" }),
         /** Mark the chore on its home only. */
         stamp: method.mutation({ title: t`Stamp`, permission: "write", isPredicted: false }),
+        /** Count the chores by a field that no chore has, on the home. */
+        count: method.mutation({ title: t`Count`, permission: "write" }),
         /** Stamp the chore through a nested call. */
         restamp: method.mutation({ title: t`Restamp`, permission: "write" }),
     }),
@@ -6232,6 +6234,17 @@ const chore = defineObject(
             },
         },
         stamp: { handle: async (call) => call.target },
+        count: {
+            handle: async (call) => {
+                // break on the home alone
+                if (!call.isPredicted) {
+                    const where = { name: "Sweep", room: "Hall" };
+                    await call.read(call.object).findMany({ where });
+                }
+
+                return call.target;
+            },
+        },
         restamp: {
             handle: async (call) => {
                 // stamp the chore in the call's own transaction
@@ -6344,6 +6357,27 @@ test("predict a nested create under its home's identifier", async () => {
         predicted: stored,
         rows: [original.id, stored].toSorted(),
         refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
+    });
+});
+
+test("refuse a broken method and send the next change", async () => {
+    // call a method that breaks on the home, then create another chore
+    const { client, original, simulation, world } = await openChores();
+    const counted = client.chore.count({ ...chore.in(spaceId), id: original.id });
+    const predicted = (await counted.predicted).id;
+    const created = client.chore.create({ ...chore.in(spaceId), name: "Dust" });
+    const refused = await simulation.wait(refusal(counted.then(() => undefined)));
+    const { name } = await simulation.wait(created);
+
+    // expect one refusal, whose cause the home reports
+    const reported = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+    expect({ predicted, refused, name, reported }).toEqual({
+        predicted: original.id,
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
+        name: "Dust",
+        reported: ["method 'chore.count' is broken: condition is invalid: missing field 'room'"],
     });
 });
 

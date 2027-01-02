@@ -1,4 +1,4 @@
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import { Follower, type Moment } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -4371,7 +4371,13 @@ export class ObjectStore {
                 if (failure === undefined || !this.#decides(mutation, failure.error)) {
                     throw error;
                 }
-                outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
+
+                // capture and hide a broken method, and answer any other refusal as it is
+                const isBroken = failure.error.code === "INTERNAL_SERVER_ERROR";
+                const answered = isBroken
+                    ? Failure.of(CallError.report(error, this.environment.telemetry))
+                    : failure.error;
+                outcomes.push({ id: mutation.id, outcome: { error: answered } });
 
                 // log the refusal
                 this.instruments.log.warn("destack.object.mutation.refused", {
@@ -4608,10 +4614,12 @@ export class ObjectStore {
                 return false;
             }
 
-            // leave what an earlier release does not understand to the later one
+            // leave what an earlier release does not understand or breaks on to the later one
             const isLater = Version.compare(call.release, object.package.version) > 0;
+            const isEarlier =
+                failure.code === "BAD_REQUEST" || failure.code === "INTERNAL_SERVER_ERROR";
 
-            return !(isLater && failure.code === "BAD_REQUEST");
+            return !(isLater && isEarlier);
         });
     }
 
