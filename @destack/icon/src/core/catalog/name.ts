@@ -6627,7 +6627,6 @@ export const FILL_ICON_NAMES = [
     "fill/channels-combine",
     "fill/channels-split",
     "fill/character-controller",
-    "fill/chart-area-percent",
     "fill/chart-area-stacked",
     "fill/chart-bar-big",
     "fill/chart-bar-of-pie",

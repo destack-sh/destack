@@ -294,6 +294,7 @@ export const UNFILLED = [
     "chart-annotation",
     "chart-arc-diagram",
     "chart-area",
+    "chart-area-percent",
     "chart-axis-titles",
     "chart-bar",
     "chart-bar-decreasing",
