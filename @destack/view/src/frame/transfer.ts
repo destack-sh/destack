@@ -72,7 +72,7 @@ export function acceptsTransfer(type: ObjectType, types: readonly string[]): boo
 }
 
 /** Run what takes a transfer on an app's page until the signal aborts. */
-export function connectTransfer(shell: Pick<Shell, "open" | "title">, signal: AbortSignal): void {
+export function connectTransfer(shell: Pick<Shell, "open" | "read">, signal: AbortSignal): void {
     // work in the space as the person
     const actions = useActions();
     const client = useClient({ file, link });
@@ -127,7 +127,7 @@ export function connectTransfer(shell: Pick<Shell, "open" | "title">, signal: Ab
             const action = actions.require(values.creation);
             const call = present(action.call, `the call of action '${action.name}'`);
             const [first] = values.transfer.objects;
-            const title = first === undefined ? null : await shell.title(first.object);
+            const title = first === undefined ? null : (await shell.read(first.object)).title;
             const input = {
                 ...action.pick(values.values ?? {}),
                 ...(call.title === undefined || title === null ? {} : { [call.title]: title }),

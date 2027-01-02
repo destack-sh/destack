@@ -39,7 +39,6 @@ import {
     type FrameAppearance,
     type FrameLifecycle,
     type FramePlacement,
-    type FrameLocation,
     type HeaderInset,
     type FrameQuestion,
 } from "./method.ts";
@@ -59,7 +58,7 @@ const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailab
 const BESIDE: FramePlacement = "beside";
 
 /** The list of tasks the framed app shows of another app. */
-const TASKS: FrameLocation = { installation: "tasks", path: "/tasks" };
+const TASKS = "/tasks/projects";
 
 /** The status the framed app shows. */
 const cursor = defineStatus({ name: "cursor", title: t`Cursor` });
@@ -120,7 +119,7 @@ function frameApp(page: ActionPage | null = null) {
     const updated: { key: string; change: LocationChange }[] = [];
     const traversed: number[] = [];
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
-    const shown: { location: FrameLocation; placement: FramePlacement }[] = [];
+    const shown: { path: string; placement: FramePlacement }[] = [];
     const ran: { action: DeclarationReference; input: JsonObject }[] = [];
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
@@ -140,6 +139,7 @@ function frameApp(page: ActionPage | null = null) {
     };
     const frame = new Frame({
         isOwn: false,
+        path: () => undefined,
         send: () => undefined,
         add: async (id) => {
             shell.added.push(id);
@@ -152,7 +152,7 @@ function frameApp(page: ActionPage | null = null) {
         traverse: (delta) => void shell.traversed.push(delta),
         leave: () => {},
         open: (object, placement) => void shell.opened.push({ object, placement }),
-        show: (location, placement) => void shell.shown.push({ location, placement }),
+        show: (path, placement) => void shell.shown.push({ path, placement }),
         run: (action, input) => void shell.ran.push({ action, input }),
         blur: (direction) => void shell.blurred.push(direction),
         prompt: async (question) => {
@@ -341,7 +341,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("cover.set", { isCovered: true });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
-    app.channel.notify("location.show", { location: TASKS, placement: BESIDE });
+    app.channel.notify("location.show", { path: TASKS, placement: BESIDE });
     await app.channel.request("action.run", OPENING);
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
@@ -398,7 +398,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 updated: [{ key: "list", change: { focus: TASK } }],
                 traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
-                shown: [{ location: TASKS, placement: BESIDE }],
+                shown: [{ path: TASKS, placement: BESIDE }],
                 ran: [OPENING],
                 blurred: ["forward"],
                 prompted: [],
@@ -1321,7 +1321,9 @@ test("look a contact up for a mounted app", async () => {
     const object = Contact.subject(Contact.email("mira@example.org"));
     const app = connect(framed.element.contentWindow, APP_ORIGIN, framed.closing.signal);
     app.channel.notify("appearance.follow", { objects: [object] });
-    await expect.poll(() => app.called.appearances).toEqual([{ object, appearance: null }]);
+    await expect
+        .poll(() => app.called.appearances)
+        .toEqual([{ object, appearance: null, path: null }]);
     expect(opened).toEqual([]);
 
     // follow it in the mounted app
@@ -1330,7 +1332,9 @@ test("look a contact up for a mounted app", async () => {
     mounted.frame.connect(port1, document.createElement("div"), signal, log);
     const other = speak(port2, signal);
     other.channel.notify("appearance.follow", { objects: [object] });
-    await expect.poll(() => other.called.appearances).toEqual([{ object, appearance: null }]);
+    await expect
+        .poll(() => other.called.appearances)
+        .toEqual([{ object, appearance: null, path: null }]);
     await expect.poll(() => opened).toEqual([Scope.universe.id]);
 });
 

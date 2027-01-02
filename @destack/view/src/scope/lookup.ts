@@ -45,6 +45,11 @@ export interface LookupObject {
 }
 /** Refers to an object a view shows. */
 export const LookupObject = {
+    /** Take a row with its own page, undefined for an extension, which its host's page shows. */
+    page(type: ObjectType, row: ObjectRow): LookupObject | undefined {
+        return type.isExtension ? undefined : { type, row };
+    },
+
     /** Reference an object. */
     reference({ type, row }: LookupObject): ObjectReference {
         return type.reference(row.scope, row.id);

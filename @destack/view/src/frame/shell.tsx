@@ -1,13 +1,18 @@
+import { HOME_INSTALLATION } from "@destack/account/object";
+import { ViewAddress } from "../declare/address.ts";
+import { ViewPath } from "@destack/package/manifest";
 import type { PageAuthorization } from "../browser/authorization.ts";
 import { Keyboard, t } from "@destack/locale";
 import {
+    ObjectPermalink,
     type Choice,
     currentObject,
     selectedObjects,
     defineAction,
     type ObjectAppearance,
     ObjectConnectionState,
-    type Transfer,
+    Transfer,
+    Keybinding,
 } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
@@ -46,15 +51,13 @@ import {
 } from "../solid/reactive.ts";
 import { MenuChoice, type MenuEntry, type MenuSource } from "../page/menu.ts";
 import { type StatusEntry, useStatuses } from "../status/status.ts";
-import { Keybinding } from "@destack/object";
-import { ObjectPath } from "../declare/address.ts";
 import { writeClipboard } from "../primitives/clipboard.ts";
 import { isEscapeTaken } from "../primitives/escape.ts";
 import type { ActionEntry } from "../palette/entry.ts";
 import { FrameActions } from "./actions.ts";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
-import type { FrameLocation, FrameResult, HeaderInset } from "./method.ts";
+import type { FrameResult, HeaderInset } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
 import { connectTransfer } from "./transfer.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
@@ -117,6 +120,14 @@ export const sendTo = defineAction({
     input: { objects: selectedObjects },
 });
 
+/** The shell's answer about an object an app follows. */
+interface ShellObject {
+    /** How the object appears, null while the person cannot read it. */
+    readonly appearance: ObjectAppearance | null;
+    /** The path of the object's page at the space's origin, null without one. */
+    readonly path: string | null;
+}
+
 /** The shell around an app as the app sees it: what the app tells it and asks of it. */
 export class Shell {
     /** The shell's origin, which serves the space's Home at its root. */
@@ -142,7 +153,7 @@ export class Shell {
     /** The objects to follow once the current task ends. */
     #unsent: ObjectReference[] = [];
     /** How the followed objects appear as the shell last set them, or why it failed, by key. */
-    readonly #appearances: Accessor<ReadonlyMap<string, ObjectAppearance | Error | null>>;
+    readonly #appearances: Accessor<ReadonlyMap<string, ShellObject | Error>>;
     /** Whether the app's first content is there. */
     readonly #hasContent: Accessor<boolean>;
     /** Set that the app's first content is there. */
@@ -152,8 +163,8 @@ export class Shell {
     /** Change how the followed objects appear. */
     readonly #setAppearances: (
         change: (
-            appearances: ReadonlyMap<string, ObjectAppearance | Error | null>,
-        ) => ReadonlyMap<string, ObjectAppearance | Error | null>,
+            appearances: ReadonlyMap<string, ShellObject | Error>,
+        ) => ReadonlyMap<string, ShellObject | Error>,
     ) => void;
     /** The app's sync, through which the shell dismisses and retries its changes. */
     readonly #sync = Promise.withResolvers<SyncState>();
@@ -207,7 +218,7 @@ export class Shell {
             },
         );
         const [appearances, setAppearances] = createSignal<
-            ReadonlyMap<string, ObjectAppearance | Error | null>
+            ReadonlyMap<string, ShellObject | Error>
         >(new Map(), { ownedWrite: true, name: "shell appearances" });
         const [hasContent, setContent] = createSignal(false, {
             ownedWrite: true,
@@ -234,11 +245,11 @@ export class Shell {
         const handlers: FrameHandlers<"frame"> = {
             "installation.set": (shown) => void setInstallation(shown),
             "badges.set": ({ objects }) => void setBadges(objects),
-            "appearance.set": ({ object, appearance }) => {
+            "appearance.set": ({ object, appearance, path }) => {
                 // set it while the app still follows it
                 const key = ObjectReference.key(object);
                 if (this.#readers.has(key)) {
-                    this.#setAppearances((known) => new Map(known).set(key, appearance));
+                    this.#setAppearances((known) => new Map(known).set(key, { appearance, path }));
                 }
             },
             "appearance.fail": ({ object, failure }) => {
@@ -373,12 +384,33 @@ export class Shell {
     object(href: string): ObjectReference | undefined {
         const address = URL.parse(href);
 
-        return address?.origin === this.origin ? ObjectPath.from(address.pathname) : undefined;
+        // read the path below Home
+        const path =
+            address?.origin === this.origin
+                ? ViewPath.relative(`/${HOME_INSTALLATION}`, address.pathname)
+                : undefined;
+
+        return path === undefined ? undefined : ObjectPermalink.from(path);
     }
 
-    /** Write the address at the shell's origin that shows an object. */
+    /** Write an object's address, its permalink until the shell sends the short one. */
     address(object: ObjectReference): string {
-        return `${this.origin}${ObjectPath.of(object)}`;
+        // follow the object while a link shows it
+        if (getOwner() !== null) {
+            this.#join(object);
+        }
+
+        // read the short path the shell sent
+        const answer = this.#appearances().get(ObjectReference.key(object));
+        const path = answer === undefined || answer instanceof Error ? null : answer.path;
+
+        // write the permalink at Home
+        const permalink = ViewAddress.path({
+            installation: HOME_INSTALLATION,
+            path: ObjectPermalink.of(object),
+        });
+
+        return `${this.origin}${path ?? permalink}`;
     }
 
     /** Leave the shell's page for the app's requests to its person. */
@@ -401,9 +433,9 @@ export class Shell {
         this.#channel.notify("object.open", { object, placement });
     }
 
-    /** Ask the shell to show a location of an app, such as another app's list. */
-    show(location: FrameLocation, placement: FramePlacement): void {
-        this.#channel.notify("location.show", { location, placement });
+    /** Ask the shell to show the page at a path of the space, such as another app's list. */
+    show(path: string, placement: FramePlacement): void {
+        this.#channel.notify("location.show", { path, placement });
     }
 
     /** Tell the shell the actions the app runs where the person is. */
@@ -499,7 +531,49 @@ export class Shell {
 
     /** Follow how an object appears through the shell while the caller lives, null when missing. */
     appearance(object: ObjectReference): Accessor<ObjectAppearance | null> {
-        // count the reader, following the object for the first
+        // read it as the shell last set it
+        const key = ObjectReference.key(object);
+        this.#join(object);
+
+        return createMemo(() => {
+            // read the shell's last answer
+            const known = this.#appearances();
+            const answer = known.get(key);
+
+            // throw the shell's failure to the reader
+            if (answer instanceof Error) {
+                throw answer;
+            }
+
+            // wait for the shell's first answer
+            if (answer === undefined) {
+                throw new NotReadyError(null);
+            }
+
+            return answer.appearance;
+        });
+    }
+
+    /** Read an object's title, null when missing, and its address once. */
+    async read(
+        object: ObjectReference,
+    ): Promise<{ readonly title: string | null; readonly address: string }> {
+        return await createRoot(async (dispose) => {
+            // follow how the object shows until the shell answers
+            const appearance = this.appearance(object);
+            const shown = await until(() => ({
+                title: appearance()?.title ?? null,
+                address: this.address(object),
+            }));
+            dispose();
+
+            return shown;
+        });
+    }
+
+    /** Count the caller as a reader of an object while the caller lives. */
+    #join(object: ObjectReference): void {
+        // follow the object for the first reader
         const key = ObjectReference.key(object);
         const readers = this.#readers.get(key);
         this.#readers.set(key, (readers ?? 0) + 1);
@@ -511,37 +585,6 @@ export class Shell {
         onCleanup(() => {
             this.#readers.set(key, (this.#readers.get(key) ?? 0) - 1);
             queueMicrotask(() => this.#unfollow(object));
-        });
-
-        // read it as the shell last set it
-        return createMemo(() => {
-            // read the shell's last answer
-            const known = this.#appearances();
-            const appearance = known.get(key);
-
-            // throw the shell's failure to the reader
-            if (appearance instanceof Error) {
-                throw appearance;
-            }
-
-            // wait for the shell's first answer
-            if (appearance === undefined) {
-                throw new NotReadyError(null);
-            }
-
-            return appearance;
-        });
-    }
-
-    /** Read the title of an object of any app once, null when missing. */
-    async title(object: ObjectReference): Promise<string | null> {
-        return await createRoot(async (dispose) => {
-            // follow how the object shows until the shell answers
-            const appearance = this.appearance(object);
-            const shown = await until(() => ({ title: appearance()?.title ?? null }));
-            dispose();
-
-            return shown.title;
         });
     }
 
@@ -1110,8 +1153,24 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
     const stop = actions.handle(copyLink, {
         run: async ({ values: { object } }) => {
             // write the address
-            const path = ObjectPath.of(object);
-            await writeClipboard(new URL(path, shell.origin).href);
+            const formats = shell.read(object).then(({ title, address }) => {
+                const texts = new Map<string, string>();
+                Transfer.write(
+                    { objects: [{ object, title: title ?? address }], content: {}, name: null },
+                    { setData: (type, text) => void texts.set(type, text) },
+                    () => address,
+                );
+
+                return texts;
+            });
+            const blob = async (type: string) =>
+                new Blob([(await formats).get(type) ?? ""], { type });
+            await writeClipboard([
+                new ClipboardItem({
+                    "text/html": blob("text/html"),
+                    "text/plain": blob("text/plain"),
+                }),
+            ]);
 
             // tell the person, in the place of the last such toast
             const toast = shell.toast({
@@ -1135,7 +1194,7 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
             const objects = await Promise.all(
                 [values.objects].flat().map(async (object) => ({
                     object,
-                    title: (await shell.title(object)) ?? shell.address(object),
+                    title: (await shell.read(object)).title ?? shell.address(object),
                 })),
             );
             await shell.send({ objects, content: {}, name: null }, element);

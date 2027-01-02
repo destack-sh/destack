@@ -1,9 +1,11 @@
+import type { LookupObject } from "../scope/lookup.ts";
+import { ObjectPermalink } from "@destack/object";
+import { HOME_INSTALLATION } from "@destack/account/object";
 import { principal } from "@destack/access";
 import { present, type schema } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { ObjectPath, ViewAddress } from "../declare/address.ts";
+import { ViewAddress } from "../declare/address.ts";
 import type { RouteParameters, View } from "../declare/view.ts";
-import type { FrameLocation } from "../frame/method.ts";
 import { FrameNavigation } from "../frame/navigation.ts";
 import { FramePlacement } from "../frame/placement.ts";
 import { useShell } from "../frame/shell.tsx";
@@ -16,7 +18,7 @@ export interface LinkAttributes {
     /** The location's address, at the shell where one frames the view. */
     readonly href: string;
     /** The path of the object the location shows, which the actions on the link read. */
-    readonly [ObjectPath.attribute]: string | undefined;
+    readonly [ObjectPermalink.attribute]: string | undefined;
     /** Move the page for a plain primary click. */
     readonly onClick: (event: MouseEvent) => void;
 }
@@ -29,7 +31,7 @@ export interface ViewLink<State extends schema.Object> {
     /** Link an anchor to a location of the view. */
     <Declared extends RouteParameters>(to: ViewDestination<State, Declared>): LinkAttributes;
     /** Link an anchor to an object, none for a person or an agent without a route of the view. */
-    readonly object: (object: ObjectReference) => LinkAttributes | undefined;
+    readonly object: (object: ObjectReference, found?: LookupObject) => LinkAttributes | undefined;
     /** Link an anchor to a location above the page, stepping back where it is the entry behind. */
     readonly up: <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
@@ -38,8 +40,8 @@ export interface ViewLink<State extends schema.Object> {
     readonly open: (object: ObjectReference, placement: LinkPlacement) => void;
     /** Open an object here and move the focus into it, through the shell that frames the view. */
     readonly enter: (object: ObjectReference) => void;
-    /** Show a location of an app, such as another app's list, through the view's shell. */
-    readonly show: (location: FrameLocation, placement: FramePlacement) => void;
+    /** Show the page at a path of the space, such as another app's list. */
+    readonly show: (path: string, placement: FramePlacement) => void;
 }
 
 /** Link anchors to locations of a view and to objects: real addresses, moved within the page. */
@@ -50,14 +52,17 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     const shell = useShell();
     const environment = useEnvironment();
 
-    // read a location of the view as its shell takes it
-    const locationOf = <Declared extends RouteParameters>(
+    // write the path of a location of the view at the space's origin
+    const pathOf = <Declared extends RouteParameters>(
         to: ViewDestination<State, Declared>,
-    ): FrameLocation => {
+    ): string => {
         const { installation, root } = mount().context;
         const address = new URL(navigate.href(to), environment.navigation.currentEntry.url);
 
-        return { installation: installation.name, path: FrameNavigation.path(address, root) };
+        return ViewAddress.path({
+            installation: installation.name,
+            path: FrameNavigation.path(address, root),
+        });
     };
 
     // write a location's address, at the shell where one frames the view
@@ -66,9 +71,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     ): string => {
         const host = view.render.mode === "static" ? null : mount().host;
 
-        return host === null
-            ? navigate.href(to)
-            : new URL(ViewAddress.path(locationOf(to)), host.origin).href;
+        return host === null ? navigate.href(to) : new URL(pathOf(to), host.origin).href;
     };
 
     // link a location of the view, moved within the page
@@ -77,7 +80,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         move: () => void = () => navigate(to, { history: "push" }),
     ): LinkAttributes => ({
         href: addressOf(to),
-        [ObjectPath.attribute]: shownBy(to),
+        [ObjectPermalink.attribute]: shownBy(to),
         onClick: (event: MouseEvent) => {
             // leave a handled click, and any other button to the browser
             if (event.defaultPrevented || event.button !== 0) {
@@ -93,7 +96,7 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
             // show it where the click asks through the shell
             else if (shell !== null) {
                 event.preventDefault();
-                shell.show(locationOf(to), placement);
+                shell.show(pathOf(to), placement);
             }
         },
     });
@@ -129,9 +132,12 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     };
 
     // link an object to the view's route showing it, else to Home, which the shell opens it in
-    const objectLink = (object: ObjectReference): LinkAttributes | undefined => {
+    const objectLink = (
+        object: ObjectReference,
+        found?: LookupObject,
+    ): LinkAttributes | undefined => {
         // link the view's own route
-        const destination = view.destination(object);
+        const destination = view.destination(object, found?.row);
         if (destination !== undefined) {
             return link(destination);
         }
@@ -140,10 +146,19 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
             return undefined;
         }
 
-        // link Home's route of the object at the host, opened by the shell where the click asks
+        // link the object at the shell, else at the host
         return {
-            href: new URL(ObjectPath.of(object), hostOf(object).origin).href,
-            [ObjectPath.attribute]: ObjectPath.of(object),
+            href:
+                shell === null
+                    ? new URL(
+                          ViewAddress.path({
+                              installation: HOME_INSTALLATION,
+                              path: ObjectPermalink.of(object),
+                          }),
+                          hostOf(object).origin,
+                      ).href
+                    : shell.address(object),
+            [ObjectPermalink.attribute]: ObjectPermalink.of(object),
             onClick: (event: MouseEvent) => {
                 if (!event.defaultPrevented && event.button === 0) {
                     event.preventDefault();
@@ -169,9 +184,9 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
         }
     };
 
-    // show an app's location through the shell
-    const show = (location: FrameLocation, placement: FramePlacement): void =>
-        present(shell, "the shell").show(location, placement);
+    // show a page of the space through the shell
+    const show = (path: string, placement: FramePlacement): void =>
+        present(shell, "the shell").show(path, placement);
 
     return Object.assign(link, { object: objectLink, up, open, enter, show });
 }
@@ -190,5 +205,5 @@ function shownBy<State extends schema.Object, Declared extends RouteParameters>(
         .flatMap((name) => objects[name] ?? [])
         .at(-1);
 
-    return last === undefined ? undefined : ObjectPath.of(last);
+    return last === undefined ? undefined : ObjectPermalink.of(last);
 }

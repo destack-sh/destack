@@ -37,6 +37,7 @@ import {
     t,
 } from "@destack/locale";
 import {
+    ObjectPermalink,
     type ActionDescription,
     Casing,
     type Action,
@@ -83,7 +84,6 @@ import {
 } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
 import { ViewError } from "../error/index.ts";
-import { ObjectPath } from "../declare/address.ts";
 import { ViewState } from "../declare/state.ts";
 import { openLayerOf } from "../primitives/escape.ts";
 import {
@@ -257,9 +257,9 @@ class ActionElement {
 
     /** Read the object the element links, undefined for any other element. */
     linked(): ObjectReference | undefined {
-        const path = this.element?.getAttribute(ObjectPath.attribute) ?? null;
+        const path = this.element?.getAttribute(ObjectPermalink.attribute) ?? null;
 
-        return path === null ? undefined : ObjectPath.from(path);
+        return path === null ? undefined : ObjectPermalink.from(path);
     }
 
     /** Whether the element has no places and no handlers. */
@@ -3054,7 +3054,7 @@ export class ActionRegistry {
               : null;
 
         // take what is around a plain link, whose object only a menu acts on
-        const link = pressed?.closest(`[${ObjectPath.attribute}]`) ?? null;
+        const link = pressed?.closest(`[${ObjectPermalink.attribute}]`) ?? null;
         const isPlain = link !== null && this.#upsert(link).isEmpty;
 
         return isPlain ? link.parentElement : pressed;

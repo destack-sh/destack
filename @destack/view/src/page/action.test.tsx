@@ -1,4 +1,3 @@
-import { ObjectPath } from "../declare/address.ts";
 import { Localization, type Message, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { Failure } from "@destack/error";
@@ -15,6 +14,7 @@ import {
 } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import {
+    ObjectPermalink,
     Undoable,
     archivable,
     templated,
@@ -1158,7 +1158,7 @@ test("act on the object of a link, unless selected around it", () => {
     actions.place(() => Place.selected([one, two]), row);
     const read = (linked: ObjectReference) => {
         const link = document.createElement("a");
-        link.setAttribute(ObjectPath.attribute, ObjectPath.of(linked));
+        link.setAttribute(ObjectPermalink.attribute, ObjectPermalink.of(linked));
         row.append(link);
         const places = actions.places(link);
 
@@ -1185,7 +1185,7 @@ test("press a key on a link for the object around it", () => {
     const row = document.createElement("div");
     const link = document.createElement("a");
     link.href = "#note";
-    link.setAttribute(ObjectPath.attribute, ObjectPath.of(linked));
+    link.setAttribute(ObjectPermalink.attribute, ObjectPermalink.of(linked));
     row.append(link);
     document.body.append(row);
     onTestFinished(() => row.remove());

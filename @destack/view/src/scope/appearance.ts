@@ -8,7 +8,7 @@ import { createEffect } from "../solid/effect.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { type ObjectAccessor, useObjectAt, useObjects } from "./lookup.ts";
+import { type LookupObject, type ObjectAccessor, useObjectAt, useObjects } from "./lookup.ts";
 import { useActionContext } from "./query.ts";
 
 /** Follow how the object at an email contact's address appears, null when none is there. */
@@ -29,7 +29,10 @@ export function useContactAppearance(contact: Contact): Accessor<ObjectAppearanc
 export function useObjectAppearance(
     given: Accessor<ObjectReference>,
     name: Accessor<string | undefined> = () => undefined,
-): ObjectAccessor<ObjectAppearance | undefined> {
+): ObjectAccessor<ObjectAppearance | undefined> & {
+    /** The object where the view has the row, undefined where the shell answers. */
+    readonly object: Accessor<LookupObject | undefined>;
+} {
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
     const context = useActionContext();
@@ -142,5 +145,5 @@ export function useObjectAppearance(
     // remember the appearance
     const shown = createMemo(() => appearance() ?? undefined, { lazy: true });
 
-    return Object.assign(shown, { isComplete });
+    return Object.assign(shown, { isComplete, object: () => found()[0] });
 }

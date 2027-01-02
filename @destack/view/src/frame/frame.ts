@@ -1,3 +1,4 @@
+import type { LookupObject } from "../scope/lookup.ts";
 import { type Clock, type Environment, Outage } from "@destack/environment";
 import { Failure } from "@destack/error";
 import type { PackageId } from "@destack/package";
@@ -60,7 +61,6 @@ import type {
     FramePlacement,
     HeaderInset,
     FrameQuestion,
-    FrameLocation,
     FrameRect,
     FrameToast,
     ToastOutcome,
@@ -88,8 +88,10 @@ export interface FrameShell {
     readonly leave: (url: string, history: "push" | "replace") => void;
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
-    /** Show a location of an app, such as another app's list. */
-    readonly show: (location: FrameLocation, placement: FramePlacement) => void;
+    /** Write the path of the page that shows an object, undefined without one. */
+    readonly path: (object: LookupObject) => string | undefined;
+    /** Show the page at a path of the space, such as another app's list. */
+    readonly show: (path: string, placement: FramePlacement) => void;
     /** Start an action of the shell with some input where the person is, as the app asks. */
     readonly run: (action: DeclarationReference, input: JsonObject) => void;
     /** Take focus as it leaves the app. */
@@ -120,6 +122,8 @@ export interface FrameShell {
 interface FrameAnswer {
     /** How it appears, null for one missing and absent while its home may still bring it. */
     readonly shown: ObjectAppearance | null | undefined;
+    /** The path of the object's page, null without one. */
+    readonly path: string | null;
     /** Whether its home answered. */
     readonly isComplete: boolean;
 }
@@ -349,7 +353,7 @@ export class Frame {
                 readonly object: ObjectReference;
                 readonly placement: FramePlacement;
             }) => this.#shell.open(opened.object, opened.placement),
-            "location.show": ({ location, placement }) => this.#shell.show(location, placement),
+            "location.show": ({ path, placement }) => this.#shell.show(path, placement),
             "action.run": ({
                 action,
                 input,
@@ -690,7 +694,7 @@ export class Frame {
 
                 // set each change on the channel
                 createEffect(answer, {
-                    effect: ({ shown, isComplete }) => {
+                    effect: ({ shown, path, isComplete }) => {
                         // wait for an object its home may still bring
                         if (shown === undefined && !isComplete) {
                             return;
@@ -702,6 +706,7 @@ export class Frame {
                                 channel.notify("appearance.set", {
                                     object,
                                     appearance: shown ?? null,
+                                    path,
                                 }),
                             )
                             .catch(reportError);
@@ -731,17 +736,26 @@ export class Frame {
         if (!principal.contact.is(object)) {
             const appearance = useObjectAppearance(() => object);
 
-            return () => ({ shown: appearance(), isComplete: appearance.isComplete() });
+            return () => {
+                const found = appearance.object();
+                const path = found === undefined ? undefined : this.#shell.path(found);
+
+                return {
+                    shown: appearance(),
+                    path: path ?? null,
+                    isComplete: appearance.isComplete(),
+                };
+            };
         }
         // read a contact by its address for a mounted app
         else if (this.#isMounted) {
             const appearance = useContactAppearance(Contact.read(object.id));
 
-            return () => ({ shown: appearance(), isComplete: true });
+            return () => ({ shown: appearance(), path: null, isComplete: true });
         }
         // answer none otherwise
         else {
-            return () => ({ shown: null, isComplete: true });
+            return () => ({ shown: null, path: null, isComplete: true });
         }
     }
 

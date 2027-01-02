@@ -19,7 +19,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 82, oldest: 79 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 83, oldest: 83 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -78,16 +78,6 @@ export const FrameEntry = schema.object({
 });
 /** An entry of a framed app's history, as its shell keeps it. */
 export type FrameEntry = schema.Infer<typeof FrameEntry>;
-
-/** A location of an app: its installation and a path below its view. */
-export const FrameLocation = schema.object({
-    /** The name of the app's installation. */
-    installation: schema.string().min(1),
-    /** The path below the app's view. */
-    path: ViewPath,
-});
-/** A location of an app: its installation and a path below its view. */
-export type FrameLocation = schema.Infer<typeof FrameLocation>;
 
 /** A box in a frame's own viewport, in CSS pixels, a point being a box without size. */
 export const FrameRect = schema.object({
@@ -288,6 +278,8 @@ export const FRAME_METHODS = {
         parameters: schema.object({
             object: ObjectReference,
             appearance: ObjectAppearance.schema.nullable(),
+            /** The path of the object's page at the space's origin, null without one. */
+            path: ViewPath.nullable(),
         }),
     }),
     /** Fail how an object the app follows appears, when the shell cannot read it. */
@@ -463,10 +455,10 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ object: ObjectReference, placement: FramePlacement }),
     }),
-    /** Show a location of an app, such as another app's list, where the placement asks. */
+    /** Show the page at a path of the space, such as another app's list. */
     "location.show": FrameMethod.define({
         from: "frame",
-        parameters: schema.object({ location: FrameLocation, placement: FramePlacement }),
+        parameters: schema.object({ path: ViewPath, placement: FramePlacement }),
     }),
     /** Set the actions the app runs where the person is. */
     "actions.set": FrameMethod.define({

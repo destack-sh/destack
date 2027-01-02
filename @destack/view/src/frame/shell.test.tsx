@@ -4,6 +4,7 @@ import { PageAuthorization } from "../browser/authorization.ts";
 import { activate } from "../test/activation.ts";
 import type { ConfirmationRequest } from "../declare/confirmation.ts";
 import { Failure } from "@destack/error";
+import { ObjectPermalink } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
@@ -186,7 +187,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
                 // answer each follow at once, as an app that cannot read the object does
                 followed.push(...objects);
                 for (const object of objects) {
-                    channel.notify("appearance.set", { object, appearance: null });
+                    channel.notify("appearance.set", { object, appearance: null, path: null });
                 }
             },
             "appearance.unfollow": () => undefined,
@@ -279,6 +280,20 @@ test("follow an appearance once", async () => {
     await shell.actions();
     await shell.actions();
     expect(followed).toEqual([TASK]);
+});
+
+test("write the short address of a linked object", async () => {
+    const { shell, channel, followed } = await connect(new ActionRegistry());
+
+    // link the task, then send its path after the shell's first answer
+    const address = createRoot(() => createMemo(() => shell.address(TASK)));
+    expect(address()).toBe(`${shell.origin}/home${ObjectPermalink.of(TASK)}`);
+    await vi.waitFor(() => expect(followed).toEqual([TASK]));
+    await shell.actions();
+    channel.notify("appearance.set", { object: TASK, appearance: null, path: "/tasks/LAUNCH-7" });
+
+    // expect the short address once the path arrives
+    await vi.waitFor(() => expect(address()).toBe(`${shell.origin}/tasks/LAUNCH-7`));
 });
 
 test("throw an appearance the shell fails to read", async () => {
@@ -654,6 +669,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     const { port1, port2 } = new MessageChannel();
     const frame = new Frame({
         isOwn: false,
+        path: () => undefined,
         send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,
@@ -766,6 +782,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const actions = new ActionRegistry();
     const frame = new Frame({
         isOwn: false,
+        path: () => undefined,
         send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,

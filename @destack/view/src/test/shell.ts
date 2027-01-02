@@ -1,7 +1,7 @@
 import { MemoryNavigation } from "@destack/environment/browser";
 import { onTestFinished } from "@destack/test";
 import { FrameChannel } from "../frame/channel.ts";
-import type { FrameDocument, FrameLocation } from "../frame/method.ts";
+import type { FrameDocument } from "../frame/method.ts";
 import type { FramePlacement } from "../frame/placement.ts";
 import { Shell } from "../frame/shell.tsx";
 import { ActionRegistry } from "../page/action.ts";
@@ -38,7 +38,7 @@ export async function frameShell(path: string) {
 
     // answer as the shell, keeping each document the app describes
     const documents: FrameDocument[] = [];
-    const locations: { location: FrameLocation; placement: FramePlacement }[] = [];
+    const locations: { path: string; placement: FramePlacement }[] = [];
     const contents: (string | null)[] = [];
     const channel = new FrameChannel<"shell">(
         await connected.promise,
