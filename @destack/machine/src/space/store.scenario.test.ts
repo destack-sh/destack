@@ -189,7 +189,7 @@ test("refuse untracked reads", async () => {
         "the binders' installation",
     );
     const message =
-        "object 'sheet' records history but reads through 'binder', which has no history";
+        "object 'sheet' records history but reads through 'binder', which has no history: add tracked() to the traits of 'binder'";
 
     // refuse it alone, naming why, and keep the space up
     expect({
