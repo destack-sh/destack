@@ -234,17 +234,10 @@ export function useSearch(
     const results = createStream(find, { equals: (one, other) => JsonValue.equals(one, other) });
     const result = createDeferred(results, { loadingValue: undefined });
 
-    // read the types the searched scopes know
-    const searchable = () => {
-        const known = actions.clients().flatMap((replica) => replica.$objects.value);
-        const types = (options.types ?? known).filter((type) => type.isSearchable);
-
-        // list a type of several scopes once
-        return [...new Map(types.map((type) => [type.key, type])).values()];
-    };
-
-    // relate a lone type as the replica that reads it does
-    const relations = useObjectRelations(() => present(searchable()[0], "the type it searches"));
+    // read the types and filters
+    const known = useSearchTypes();
+    const searchable = () => options.types?.filter((type) => type.isSearchable) ?? known();
+    const filters = useSearchFilters(searchable);
 
     // wait for the answer to the text and the question now
     const status = (): QueryStatus => {
@@ -302,65 +295,7 @@ export function useSearch(
         ready: async () => await settle?.(),
         facets: () => result()?.facets,
         types: searchable,
-        filters: () => {
-            // read the searched types by app
-            const apps = [...new Map(searchable().map((type) => [type.package.id, type])).values()];
-
-            // filter by app, type and author, then by the times every record has
-            const app = new ActionInput({
-                name: "packageId",
-                label: t.context("label")`app`,
-                presence: "optional",
-                type: {
-                    kind: "choice",
-                    choices: apps.map((type) => ({
-                        value: type.package.id,
-                        title: type.package.name,
-                    })),
-                    machine: undefined,
-                },
-            });
-            const type = new ActionInput({
-                name: "type",
-                label: t.context("label")`type`,
-                presence: "optional",
-                type: {
-                    kind: "choice",
-                    choices: searchable().map((each) => ({
-                        value: each.name,
-                        title: locale().capitalize(locale().render(each.title, { count: 1 })),
-                        ...(each.declared.icon === undefined ? {} : { icon: each.declared.icon }),
-                    })),
-                    machine: undefined,
-                },
-            });
-            const author = searchable()
-                .map((each) => each.fields["createdBy"]?.actionInput("createdBy", "optional"))
-                .find((input) => input !== undefined);
-
-            // filter by each attachment of the types once, such as tags
-            const attached = searchable().flatMap((each) => each.attachedFilters);
-            const shared = [
-                ...[app, type, ...(author === undefined ? [] : [author])].map(
-                    (input) => new FilterField(input),
-                ),
-                ...new Map(attached.map((filter) => [filter.input.name, filter])).values(),
-                ...RECORD_TIMES.map((input) => new FilterField(input)),
-            ];
-
-            // add a lone type's own filters
-            const [lone, ...others] = searchable();
-            const names = new Set(shared.map(({ input }) => input.name));
-
-            return lone === undefined || others.length > 0
-                ? shared
-                : [
-                      ...shared,
-                      ...lone
-                          .filters({}, relations())
-                          .filter(({ input }) => !names.has(input.name)),
-                  ];
-        },
+        filters,
         count: (name: string, value: JsonValue) => {
             // count a subject by its identifier
             const facet = result()?.facets?.[FACETS[name] ?? name];
@@ -377,6 +312,88 @@ export function useSearch(
             }
         },
     });
+}
+
+/** Read the types of objects that a search finds. */
+export function useSearchTypes(): Accessor<readonly ObjectType[]> {
+    const actions = useContext(ActionRegistryContext);
+
+    // list a type of several scopes once
+    return () => {
+        const types = actions
+            .clients()
+            .flatMap((replica) => replica.$objects.value)
+            .filter((type) => type.isSearchable);
+
+        return [...new Map(types.map((type) => [type.key, type])).values()];
+    };
+}
+
+/** Read the filters of types of objects. */
+export function useSearchFilters(
+    types: Accessor<readonly ObjectType[]>,
+): Accessor<readonly FilterField[]> {
+    // read the relations of a single type
+    const locale = useLocale();
+    const relations = useObjectRelations(() => present(types()[0], "the type it searches"));
+
+    return () => {
+        // read the searched types by app
+        const apps = [...new Map(types().map((type) => [type.package.id, type])).values()];
+
+        // filter by app, type, author and time
+        const app = new ActionInput({
+            name: "packageId",
+            label: t.context("label")`app`,
+            presence: "optional",
+            type: {
+                kind: "choice",
+                choices: apps.map((type) => ({
+                    value: type.package.id,
+                    title: type.package.name,
+                })),
+                machine: undefined,
+            },
+        });
+        const type = new ActionInput({
+            name: "type",
+            label: t.context("label")`type`,
+            presence: "optional",
+            type: {
+                kind: "choice",
+                choices: types().map((each) => ({
+                    value: each.name,
+                    title: locale().capitalize(locale().render(each.title, { count: 1 })),
+                    ...(each.declared.icon === undefined ? {} : { icon: each.declared.icon }),
+                })),
+                machine: undefined,
+            },
+        });
+        const author = types()
+            .map((each) => each.fields["createdBy"]?.actionInput("createdBy", "optional"))
+            .find((input) => input !== undefined);
+
+        // filter by attachments, such as tags
+        const attached = types().flatMap((each) => each.attachedFilters);
+        const shared = [
+            ...[app, type, ...(author === undefined ? [] : [author])].map(
+                (input) => new FilterField(input),
+            ),
+            ...new Map(attached.map((filter) => [filter.input.name, filter])).values(),
+            ...RECORD_TIMES.map((input) => new FilterField(input)),
+        ];
+
+        // add the filters of a single type
+        const [lone, ...others] = types();
+        const names = new Set(shared.map(({ input }) => input.name));
+
+        return lone === undefined || others.length > 0
+            ? shared
+            : [
+                  ...shared,
+                  ...lone.filters({}, relations()).filter(({ input }) => !names.has(input.name)),
+              ];
+    };
 }
 
 /** What the searches of every replica found together. */
