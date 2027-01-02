@@ -381,6 +381,37 @@ test.for([{ release: "2020.1.0" }, { release: "2099.1.0" }] as const)(
     },
 );
 
+test("delete stored types with a layout of another release", async () => {
+    // store pages whose layout has a display that this release does not know
+    const { database, open } = await openNotes();
+    const first = await open();
+    await first.$close();
+    const [described, referenced] = [page, space].map((type) => ObjectDescription.of(type));
+    const text = JSON.stringify(described);
+    const changed = text.replace('"display":{"kind":"list"}', '"display":{"kind":"other"}');
+    expect(changed).not.toBe(text);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(typeDeclaration).values([
+            {
+                scope: spaceId,
+                key: ObjectTypeReference.key(page.typeReference),
+                description: schema.jsonObject().parse(JSON.parse(changed)),
+            },
+            {
+                scope: spaceId,
+                key: ObjectTypeReference.key(space.typeReference),
+                description: schema.jsonObject().parse(referenced),
+            },
+        ]);
+    });
+
+    // open with the device's own types alone, and the stored ones gone
+    const client = await open();
+    onTestFinished(() => client.$close());
+    const stored = await database.select({ key: typeDeclaration.key }).from(typeDeclaration);
+    expect({ types: names(client), stored }).toEqual({ types: ["draft"], stored: [] });
+});
+
 test("skip idle stored types when opening a scope", async () => {
     // declare notes without creating any rows or keeping any queries, so notes are idle on reopen
     const { simulation, open } = await openNotes();

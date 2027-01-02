@@ -107,13 +107,18 @@ export class DeviceCatalog {
             }
         }
 
-        // refuse a scope's types that count a type without a description
+        // refuse a scope's types that are invalid or count a type without a description
         const catalog = new DeviceCatalog(pool, database, instruments);
         for (const [scope, declared] of scopes) {
             if (invalid.has(scope)) {
                 continue;
             }
             const types = declared.flatMap(({ key }) => pool.objects.get(key) ?? []);
+            const refused = DeviceCatalog.#refuse(types);
+            if (refused !== undefined) {
+                invalid.set(scope, refused);
+                continue;
+            }
             const counting = types.filter((type) => RelationGraph.counted(type).length > 0);
             const [missing] = counting.length === 0 ? [] : catalog.#references(counting).missing;
             if (missing !== undefined) {
@@ -148,6 +153,29 @@ export class DeviceCatalog {
         }
 
         return await DeviceCatalog.open(database, known, instruments);
+    }
+
+    /** Read the members of stored types that have schemas of their own, returning why one is invalid. */
+    static #refuse(types: readonly ObjectType[]): Error | undefined {
+        for (const type of types) {
+            // parse what a type otherwise parses on first use
+            try {
+                void type.presentation;
+                void type.search;
+            } catch (error) {
+                if (!(error instanceof schema.Error || error instanceof TypeError)) {
+                    throw error;
+                }
+
+                return ObjectError.of(
+                    "DECLARATION_INVALID",
+                    `stored type '${sync.ObjectTypeReference.key(type.typeReference)}' is invalid: ${error.message}`,
+                    { cause: error },
+                );
+            }
+        }
+
+        return undefined;
     }
 
     /** Declare one scope's stored types a pool lacks, returning why one is invalid. */
