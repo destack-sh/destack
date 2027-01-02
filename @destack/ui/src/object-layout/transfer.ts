@@ -10,6 +10,7 @@ import { type JsonObject, present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
+    ActionRegistry,
     createEffect,
     createSignal,
     untrack,
@@ -222,32 +223,38 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
         // leave the object itself out
         const host = reference(id);
         const objects = links.objects.filter((each) => each.object.id !== id);
-        if (objects.length > 0) {
-            await actions.run(linkTo, null, { host, transfer: { ...links, objects } });
-        }
+        const linked =
+            objects.length === 0
+                ? undefined
+                : await actions.attempt(linkTo, null, { host, transfer: { ...links, objects } });
 
-        // attach the files at once, reporting each that fails
-        const outcomes = await Promise.allSettled(
+        // attach the files at once, telling the person of each that fails
+        const attached = await Promise.all(
             files.map(async (file) => {
-                const transfer = await scheduler.task(async () =>
-                    Transfer.ofFile(await Drawing.convert(file)),
-                );
-                await actions.run(attachTo, null, { host, transfer });
+                try {
+                    const transfer = await scheduler.task(async () =>
+                        Transfer.ofFile(await Drawing.convert(file)),
+                    );
+
+                    return await actions.run(attachTo, null, { host, transfer });
+                } catch (error) {
+                    actions.fail(ActionRegistry.change(attachTo, {}, null), error);
+
+                    return undefined;
+                }
             }),
         );
-        const failures = outcomes.filter((outcome) => outcome.status === "rejected");
-        failures.forEach(({ reason }) => reportError(reason));
 
         // tell where they went
-        if (objects.length > 0 || failures.length < files.length) {
+        if (linked !== undefined || attached.some((each) => each !== undefined)) {
             const message =
-                objects.length > 0
+                linked !== undefined
                     ? t`Linked to ${argument("object")}`
                     : t`Attached to ${argument("object")}`;
             await shell?.toast({
                 id: "object.placed",
                 type: "default",
-                icon: objects.length > 0 ? "link" : "paperclip",
+                icon: linked !== undefined ? "link" : "paperclip",
                 title: { ...message, values: { object: untrack(() => titleOf(id)) } },
                 description: null,
                 button: null,

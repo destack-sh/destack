@@ -64,6 +64,8 @@ test("attach files beside a refused one", async () => {
     });
     const failures: unknown[] = [];
     vi.spyOn(globalThis, "reportError").mockImplementation((error) => void failures.push(error));
+    const told: string[] = [];
+    onTestFinished(actions.report(({ kind }) => void told.push(kind)));
     const { container } = render(() => <Reports />, { actions });
 
     // drop three files on the row
@@ -78,9 +80,11 @@ test("attach files beside a refused one", async () => {
 
     expect({
         names: names.toSorted((one, other) => one.localeCompare(other)),
+        told,
         failures: failures.map(String),
     }).toEqual({
         names: ["a.txt", "c.txt"],
+        told: ["failed"],
         failures: ["TypeError: 'b.txt' is refused"],
     });
 });
