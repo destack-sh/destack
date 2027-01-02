@@ -703,11 +703,11 @@ export class Catalog {
     }
 
     /** List the served entries a store cannot serve, with why: served twice, or lacking a store. */
-    static #refusals(served: readonly Served[], options: CatalogStores): Map<Served, TypeError> {
+    static #refusals(served: readonly Served[], options: CatalogStores): Map<Served, Error> {
         // check the store's own packages first, so an installation never takes their types
         const packages = new Set<string>();
         const types = new Map<string, Served>();
-        const refusals = new Map<Served, TypeError>();
+        const refusals = new Map<Served, Error>();
         const ordered = [
             ...served.filter((entry) => entry.server === undefined),
             ...served.filter((entry) => entry.server !== undefined),
@@ -743,7 +743,13 @@ export class Catalog {
         entry: Served,
         routed: ReadonlyMap<string, Served>,
         options: CatalogStores,
-    ): TypeError | undefined {
+    ): Error | undefined {
+        // refuse an installed type that this release of the engine cannot read
+        const invalid = entry.server === undefined ? undefined : type.findInvalid();
+        if (invalid !== undefined) {
+            return invalid;
+        }
+
         // refuse a type served twice, and one under the shared replica procedures' name
         const earlier = routed.get(ObjectTypeReference.key(type.typeReference));
         if (earlier !== undefined) {

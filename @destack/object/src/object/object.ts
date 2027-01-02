@@ -6361,6 +6361,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Find why a member that a release parses on first use is invalid, absent for a valid type. */
+    findInvalid(): Error | undefined {
+        try {
+            void this.presentation;
+            void this.search;
+
+            return undefined;
+        } catch (error) {
+            if (!(error instanceof schema.Error || error instanceof TypeError)) {
+                throw error;
+            }
+
+            return ObjectError.of(
+                "DECLARATION_INVALID",
+                `object type '${ObjectTypeReference.key(this.typeReference)}' is invalid: ${error.message}`,
+                { cause: error },
+            );
+        }
+    }
+
     /** Require valid members and traits once, as describing or serving the type does. */
     requireValid(): void {
         if (!this.isValid) {

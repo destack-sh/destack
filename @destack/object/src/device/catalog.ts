@@ -114,7 +114,7 @@ export class DeviceCatalog {
                 continue;
             }
             const types = declared.flatMap(({ key }) => pool.objects.get(key) ?? []);
-            const refused = DeviceCatalog.#refuse(types);
+            const [refused] = types.flatMap((type) => type.findInvalid() ?? []);
             if (refused !== undefined) {
                 invalid.set(scope, refused);
                 continue;
@@ -153,29 +153,6 @@ export class DeviceCatalog {
         }
 
         return await DeviceCatalog.open(database, known, instruments);
-    }
-
-    /** Read what stored types parse on first use, returning why one is invalid. */
-    static #refuse(types: readonly ObjectType[]): Error | undefined {
-        for (const type of types) {
-            // parse what a type otherwise parses on first use
-            try {
-                void type.presentation;
-                void type.search;
-            } catch (error) {
-                if (!(error instanceof schema.Error || error instanceof TypeError)) {
-                    throw error;
-                }
-
-                return ObjectError.of(
-                    "DECLARATION_INVALID",
-                    `stored type '${sync.ObjectTypeReference.key(type.typeReference)}' is invalid: ${error.message}`,
-                    { cause: error },
-                );
-            }
-        }
-
-        return undefined;
     }
 
     /** Declare one scope's stored types a pool lacks, returning why one is invalid. */

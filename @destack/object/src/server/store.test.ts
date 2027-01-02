@@ -23,6 +23,9 @@ import {
     authored,
     nested,
     shareable,
+    presentable,
+    searchable,
+    Layout,
     type Location,
 } from "../index.ts";
 import {
@@ -1216,6 +1219,67 @@ test("serve the others beside an installation whose types fail the store", async
         again: both,
         removed: one,
     });
+});
+
+test("serve the others beside an installation with a layout of another release", async () => {
+    // declare songs in a list
+    const id = schema.identifier("package").parse("package-01996ab0-0000-7000-8000-0000000000e4");
+    const module = { package: { id, name: "@app/songs", version: "2026.9.0" } };
+    const song = defineObject(
+        {
+            name: "song",
+            plural: "songs",
+            title: t`${plural(argument("count"), { one: "song", other: "songs" })}`,
+            scope: space,
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            access: { permissions: ["read", "write"] },
+            traits: [
+                presentable({
+                    title: "title",
+                    layouts: [Layout.of({ name: "all", title: t`All`, display: { kind: "list" } })],
+                }),
+                searchable({}),
+            ],
+        },
+        (method) => ({ create: method.create({ permission: "write" }) }),
+        module,
+    );
+    const songs = definePackage({ ...testIdentity, objects: [song] }, module);
+    const reference = space.reference(Scope.universe.id, spaceId);
+    const objects = await TestObjectStore.open({
+        packages: [
+            Package.of(objectPackage, {
+                objects: [...Object.values(objectPackage.objects), space],
+            }),
+        ],
+        scope: reference,
+        tables: song.tables,
+    });
+    onTestFinished(() => objects[Symbol.asyncDispose]());
+    const { store, environment: world } = objects;
+
+    // install the songs with a display that this release does not know
+    const declarations = declarationsOf(songs).map((each) => {
+        const text = JSON.stringify(each.description ?? {});
+        const changed = text.replace('"display":{"kind":"list"}', '"display":{"kind":"other"}');
+
+        return { ...each, description: schema.jsonObject().parse(JSON.parse(changed)) };
+    });
+    const installation = new ObjectHandlerClient({
+        server: await testServerContext(songs, spaceId, world),
+        declarations,
+        send: () => Promise.reject(new TypeError("the songs do not have handlers")),
+    });
+    store.apply(store.servers, [installation]);
+
+    // expect a search of the others, and the songs refused alone
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const { hits } = await store.search(alice, spaceId, "moon", { limit: 10 });
+    expect({
+        hits,
+        types: store.objects.filter((type) => type.same(song)),
+        refused: store.refused.map(({ packageId }) => packageId),
+    }).toEqual({ hits: [], types: [], refused: [id] });
 });
 
 test("check a home's parent against its chain", async () => {
