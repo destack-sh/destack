@@ -313,11 +313,11 @@ test("take and leave values of a field beside the other conditions", () => {
         without,
         steps: [
             step(() => {}),
-            step(() => filter.toggleValue("state", "done")),
-            step(() => filter.toggleValue("state", "done", true)),
-            step(() => filter.toggleValue("state", null)),
-            step(() => filter.toggleValue("state", "open")),
-            step(() => filter.toggleValue("state", "open")),
+            step(() => filter.toggleValues("state", ["done"])),
+            step(() => filter.toggleValues("state", ["done"], true)),
+            step(() => filter.toggleValues("state", [null])),
+            step(() => filter.toggleValues("state", ["open"])),
+            step(() => filter.toggleValues("state", ["open"])),
         ],
     }).toEqual({
         without: { estimate: 2 },
@@ -349,13 +349,13 @@ test("take and leave values of a field beside the other conditions", () => {
 
 test("choose the values of a boolean, which leaves none out but the missing one", () => {
     const filter = new ObjectFilterState({ filters: FILTERS });
-    filter.toggleValue("isPinned", null);
+    filter.toggleValues("isPinned", [null]);
     flush();
 
     expect([
         filter.where(),
-        [true, false, null].map((value) => filter.isExcludable("isPinned", value)),
-        ["open", null].map((value) => filter.isExcludable("state", value)),
+        [true, false, null].map((value) => filter.isExcludable("isPinned", [value])),
+        ["open", null].map((value) => filter.isExcludable("state", [value])),
     ]).toEqual([{ isPinned: { isNull: true } }, [false, false, true], [true, true]]);
 });
 
@@ -364,7 +364,7 @@ test("take a value beside conditions of which any holds", () => {
         filters: FILTERS,
         defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
     });
-    filter.toggleValue("state", "done");
+    filter.toggleValues("state", ["done"]);
     flush();
 
     // leave the alternatives whole, the value beside them

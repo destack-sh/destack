@@ -501,32 +501,34 @@ export class ObjectFilterState {
             : { id: this.#next(), kind: "set", match: "AND", items: [root] };
     }
 
-    /** Whether a field can leave a value out, as a boolean's other value says the same. */
-    isExcludable(field: string, value: JsonValue): boolean {
-        const name = comparisonOf(value === null, true);
+    /** Whether a field can leave values out, as a boolean's other value says the same. */
+    isExcludable(field: string, values: readonly JsonValue[]): boolean {
+        // find the comparison
+        const isNone = values.includes(null);
+        const name = comparisonOf(isNone, true);
         const comparison = this.comparisons(field).find((each) => each.name === name);
 
-        return comparison?.write(value === null ? [] : [value]) !== undefined;
+        return comparison?.write(isNone ? [] : values) !== undefined;
     }
 
-    /** Add a value to those the filter takes or leaves of a field, or remove it from them. */
-    toggleValue(name: string, value: JsonValue, isExcluded = false): void {
+    /** Add values to a field's filter, or remove them where it has them all. */
+    toggleValues(name: string, values: readonly JsonValue[], isExcluded = false): void {
         // go on with the values of the same rule
-        const current = this.choice(name);
-        const values = current?.isExcluded === isExcluded ? current.values : [];
-        const isChosen = values.some((each) => canonicalize(each) === canonicalize(value));
+        const choice = this.choice(name);
+        const current = choice?.isExcluded === isExcluded ? choice.values : [];
+        const keys = new Set(values.map((value) => canonicalize(value)));
+        const others = current.filter((value) => !keys.has(canonicalize(value)));
+        const isChosen = current.length - others.length === keys.size;
 
         // compare with several values where the field can, and never beside none
         const comparison = isExcluded ? IS_NOT : IS;
         const isMany =
             this.comparisons(name).find((each) => each.name === comparison)?.arity === "many";
-        const kept = values.filter(
-            (each) => canonicalize(each) !== canonicalize(value) && each !== null && isMany,
-        );
+        const kept = isMany ? others.filter((value) => value !== null) : [];
 
         // write them
         this.choose(name, {
-            values: isChosen ? kept : value === null ? [null] : [...kept, value],
+            values: isChosen ? kept : values.includes(null) ? [null] : [...kept, ...values],
             isExcluded,
         });
     }
