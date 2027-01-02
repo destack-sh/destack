@@ -625,11 +625,22 @@ export class ScenarioServer {
             const imageDigest = await store.putImage(image);
             const built = clock.now();
 
-            // describe the page's context
+            // link the page's bundle, preloads and stylesheets
+            note("bundle");
+            const resolved = clock.now();
             const page = present(
                 reader.manifest.outputs["browser"]?.scenario,
                 "the package's scenario page",
             );
+            const linker = new BuildLinker(store, "development");
+            const bundle = await linkScenario(linker, store, image, imageDigest);
+            const head = await this.#head(imageDigest, page, bundle);
+
+            // describe the page's context, with the catalogs of each package it imports
+            const { id, name } = BuildManifest.package(reader.manifest);
+            const catalogs = bundle
+                .catalogs(BuildBundle.path(name, page.entrypoint))
+                .map((catalog) => ({ path: Catalog.path(catalog, id), digest: catalog.digest }));
             const context = {
                 installation: { id: INSTALLATION, name: "home" },
                 space: SPACE,
@@ -645,18 +656,10 @@ export class ScenarioServer {
                 timeZone: "UTC",
                 universe: UNIVERSE,
                 pages: UNIVERSE,
-                catalogs: await CatalogSet.group(
-                    (await reader.files()).filter(({ path }) => Catalog.isPath(path)),
-                    store.environment.crypto,
-                ),
+                catalogs: await CatalogSet.group(catalogs, store.environment.crypto),
             } satisfies ViewContext;
 
-            // link the page's bundle, preloads and stylesheets
-            note("bundle");
-            const resolved = clock.now();
-            const linker = new BuildLinker(store, "development");
-            const bundle = await linkScenario(linker, store, image, imageDigest);
-            const head = await this.#head(imageDigest, page, bundle);
+            // link the page of the static site
             const siteView = ViewDescription.site(reader.manifest.outputs, undefined);
             const siteHead =
                 siteView === undefined
