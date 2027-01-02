@@ -270,6 +270,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "{$objects} kon niet worden hernoemd"
         },
+        "1xf2w9gnqp16y": {
+            "source": "members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "leden, ruimtes, apps en facturering"
+        },
         "1zzq01v5rplqt": {
             "source": "email",
             "context": "label",
@@ -556,12 +562,6 @@
             ],
             "locations": ["src/object/security-event.ts"],
             "translation": ".input {$count :number} .match $count one {{beveiligingsgebeurtenis}} * {{beveiligingsgebeurtenissen}}"
-        },
-        "31e0nyvskrusq": {
-            "source": "Members, spaces, apps and billing",
-            "context": "option",
-            "locations": ["src/object/account.ts"],
-            "translation": "Leden, ruimtes, apps en facturering"
         },
         "31q4bmuuddzy2": {
             "source": "Allow email",

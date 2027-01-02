@@ -130,7 +130,7 @@ export const account = defineObject(
                 except: ["handle", "name", "kind", "region", "revision", "deletedAt"],
             },
             descriptions: {
-                manage: t.context("option")`Members, spaces, apps and billing`,
+                manage: t.context("option")`members, spaces, apps and billing`,
             },
             reserved: ["administer", "replicate", "serve", "sell", "claim", "place", "provision"],
             elevated: { delete: sudo, administer: sudo, impersonate: sudo },

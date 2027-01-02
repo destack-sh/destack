@@ -21,7 +21,7 @@ const contact = defineObject({
             write: relation("owner"),
             export: relation("owner"),
         },
-        descriptions: { export: t`Names and addresses` },
+        descriptions: { export: t`names and addresses` },
     },
 });
 
@@ -49,9 +49,13 @@ test("merge the access to the same things", () => {
         },
         {
             ...things,
+            title: {
+                ...t.context("label")`${argument("things")}, including ${argument("covered")}`,
+                values: { things: things.title, covered: t`names and addresses` },
+            },
             actions: ["export"],
             asks: [],
-            limits: [t`Names and addresses`, t`Through ${"print"}`],
+            limits: [t`Through ${"print"}`],
         },
     ]);
 });
