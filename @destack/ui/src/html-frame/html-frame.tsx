@@ -20,13 +20,16 @@ const NONCE_BYTES = 16;
 
 /** The styles of a frame and its notice. */
 const styles = style.create({
-    // stand on white in both themes, as foreign HTML sets its own dark text
+    // stand on white in the dark theme, as foreign HTML sets its own dark text
+    sheet: {
+        overflow: "clip",
+        borderRadius: radius[2],
+        backgroundColor: "light-dark(transparent, white)",
+    },
     frame: {
         display: "block",
         inlineSize: "100%",
         borderWidth: 0,
-        borderRadius: radius[2],
-        backgroundColor: "white",
         colorScheme: "light",
     },
     height: (height: number) => ({ blockSize: `${String(height)}px` }),
@@ -99,14 +102,16 @@ export function HtmlFrame(properties: {
             </Show>
 
             {/* Text on an origin of its own */}
-            <iframe
-                ref={(element: HTMLIFrameElement) => (frame = element)}
-                title={properties.title}
-                srcdoc={source()}
-                onLoad={() => send(properties.pictures ?? {})}
-                sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-                {...style.attrs([styles.frame, styles.height(report().height)])}
-            />
+            <div {...style.attrs(styles.sheet)}>
+                <iframe
+                    ref={(element: HTMLIFrameElement) => (frame = element)}
+                    title={properties.title}
+                    srcdoc={source()}
+                    onLoad={() => send(properties.pictures ?? {})}
+                    sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                    {...style.attrs([styles.frame, styles.height(report().height)])}
+                />
+            </div>
         </div>
     );
 }
