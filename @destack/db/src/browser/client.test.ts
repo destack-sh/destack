@@ -326,6 +326,57 @@ onSqlite("create a session log's triggers at a table's first committed write", a
     }).toEqual({ opened: 0, afterRollback: 0, afterSavepoint: 0, kept: 3, sequence: 3 });
 });
 
+onSqlite("write before a stored database migrates", async () => {
+    // store a database, then open it again
+    const world = testSimulation().environment("test");
+    const open = async () => {
+        const client = await WasmClient.file("stored.db", world);
+        const database = connectWasmSqlite(client, changeTables, {
+            name: "stored",
+            log: "session",
+            environment: world,
+        });
+        onTestFinished(() => database.close());
+
+        return database;
+    };
+    const stored = await open();
+    await stored.migrate(changeTables, { scope: TEST_SCOPE });
+    await writeNote(stored, "note-stored");
+    const before = await stored.log.position();
+    await stored.close();
+    const database = await open();
+    const read = async () => {
+        const triggers = await database.values(
+            sql`SELECT name FROM sqlite_temp_schema WHERE type = 'trigger' ORDER BY name`,
+        );
+        const { epoch, sequence } = await database.log.position();
+
+        return { triggers, epoch, sequence };
+    };
+
+    // write before the migration, and again after it
+    await database.declareApplied(changeTables);
+    await writeNote(database, "note-early");
+    const early = await read();
+    await database.migrate(changeTables, { scope: TEST_SCOPE });
+    await writeNote(database, "note-late");
+    const late = await read();
+
+    // expect one new epoch, and the same triggers before and after the migration
+    expect({
+        isRenewed: early.epoch !== before.epoch,
+        triggers: early.triggers.length,
+        sequence: early.sequence,
+        late,
+    }).toEqual({
+        isRenewed: true,
+        triggers: 3,
+        sequence: 3,
+        late: { ...early, sequence: 6 },
+    });
+});
+
 onSqlite("keep session change logs in memory, renewing the epoch on reopen", async () => {
     // compare durable vs session log writes across 20 transactions on file-backed WASM SQLite
     const world = testSimulation().environment("test");
@@ -430,4 +481,11 @@ function noteRow(id: string) {
         editedAt: 1790244000123,
         attachment: new Uint8Array(),
     };
+}
+
+/** Write a note in a transaction. */
+async function writeNote(database: DatabaseConnection, id: string): Promise<void> {
+    await database.transaction((transaction) =>
+        transaction.insert(note).values(noteRow(id)).execute(),
+    );
 }
