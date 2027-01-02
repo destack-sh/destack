@@ -34,6 +34,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "{$setting} ändern"
         },
+        "3j0yia8u3qf9x": {
+            "source": "Could not save the setting",
+            "locations": ["src/object/setting.ts"],
+            "translation": "Die Einstellung konnte nicht gespeichert werden"
+        },
         "3vxg2tj73qo8a": {
             "source": [
                 ".input {$count :number}",

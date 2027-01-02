@@ -104,11 +104,13 @@ export const setting = defineObject(
         create: method.create({ isUndoable: false }),
         /** Set a setting's value at its place, replacing the value placed there before. */
         set: method.create({
+            failure: t`Could not save the setting`,
             onConflict: { key: "placement", update: ["mode", "value", "edition"] },
             isUndoable: false,
         }),
         /** Set a setting's value at its place as an edit, which undo reverts. */
         edit: method.create({
+            failure: t`Could not save the setting`,
             onConflict: { key: "placement", update: ["mode", "value", "edition"] },
         }),
         /** Change a setting's value at its place. */
