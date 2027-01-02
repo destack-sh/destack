@@ -4210,9 +4210,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return method === undefined ? undefined : this.action(method);
     }
 
-    /** Build the action moving objects, if the type has a titled move clients call. */
-    movement(this: ObjectType): Action | undefined {
-        return this.#first("move");
+    /** Build the action moving objects to values of fields: the titled move, else an update. */
+    movement(this: ObjectType, fields: readonly string[] = []): Action | undefined {
+        const move = this.#first("move");
+
+        return move === undefined && fields.length > 0 ? this.updater(fields) : move;
     }
 
     /** Build the action of the first titled method of a kind clients call, if the type has one. */

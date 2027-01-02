@@ -413,11 +413,14 @@ test("find a type's movement", () => {
         { name: "card", plural: "cards", ...shape, traits: [orderable({ move: "write" })] },
         () => ({}),
     );
-    const plain = defineObject({ name: "plain", plural: "plains", ...shape }, () => ({}));
+    const plain = defineObject({ name: "plain", plural: "plains", ...shape }, (method) => ({
+        update: method.update(),
+    }));
 
-    // offer the ordering's move, and none for the type that does not move
+    // offer the ordering's move, else the update of the given fields
     expect(ordered.movement()?.name).toBe(Action.nameOf(ordered, "move"));
     expect(plain.movement()).toBeUndefined();
+    expect(plain.movement(["title"])?.name).toBe(Action.nameOf(plain, "update"));
 });
 
 test("find the update taking several inputs", () => {
