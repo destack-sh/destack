@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M3 5.5L12.5 3L15 12.5L5.5 15Z" data-fill="body"/>
-    <path d="M17.5 8.5L21.5 9.7L18.3 21L8 18"/>
-    <path d="M6 9L10.5 7.8" data-fill="cut"/>
+    <path d="M9 13.9L3.6 14.65L2.15 4.4L12.25 3L12.95 8" data-fill="body"/>
+    <path d="M5 11.25L7.25 8.25L9 10.25" data-fill="cut"/>
+    <g transform="rotate(8 16 15)">
+        <path d="M11.5 10.75H20.5V20H11.5Z" data-fill="apart"/>
+        <path d="M13.5 17.75L15.5 14.5L17 16.25L18.5 14.5" data-fill="cut"/>
+    </g>
 </svg>
