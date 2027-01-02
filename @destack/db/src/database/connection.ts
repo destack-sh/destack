@@ -706,6 +706,10 @@ export class DatabaseConnection<
                 "destack.migration.manager": manager,
                 "destack.migration.steps": plan.steps.length,
             });
+        }
+
+        // prepare the change, also of a state without steps
+        if (!plan.isEmpty) {
             await options.beforeApply?.(plan);
         }
 
