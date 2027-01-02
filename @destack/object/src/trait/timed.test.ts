@@ -16,6 +16,7 @@ import {
     shareable,
     tracked,
     type ObjectType,
+    presentable,
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -1179,4 +1180,55 @@ test.for([
 
     // compare with plain spaces, as Intl writes narrow ones
     expect(written?.replaceAll(/\s/gu, " ")).toEqual(text);
+});
+
+test("read the time of an object", () => {
+    // define a letter by when it was sent, a visit by its start, and a page by its last edit
+    const common = {
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+        scope: space,
+        access: { permissions: { read: through("scope", "read") } },
+    } as const;
+    const letter = defineObject({
+        ...common,
+        name: "letter",
+        plural: "letters",
+        fields: { name: field.string(), sentAt: field.time() },
+        traits: [presentable({ time: "sentAt" })],
+    });
+    const visit = defineObject({
+        ...common,
+        name: "visit",
+        plural: "visits",
+        fields: { name: field.string(), day: field.date().optional() },
+        traits: [timed({ start: "day" }), presentable({ time: "day" })],
+    });
+    const page = defineObject({
+        ...common,
+        name: "page",
+        plural: "pages",
+        fields: { name: field.string() },
+        traits: [presentable({})],
+    });
+
+    // read each time in Zurich
+    const moment = { now: 0, timeZone: "Europe/Zurich" };
+    expect({
+        letter: letter.time({ sentAt: 5, updatedAt: 9 }, moment),
+        visit: visit.time({ day: "2026-01-02", updatedAt: 9 }, moment),
+        undated: visit.time({ day: null, updatedAt: 9 }, moment),
+        page: page.time({ updatedAt: 9 }, moment),
+    }).toEqual({ letter: 5, visit: Date.UTC(2026, 0, 1, 23), undated: undefined, page: 9 });
+
+    // refuse a field without a time
+    const note = defineObject({
+        ...common,
+        name: "note",
+        plural: "notes",
+        fields: { name: field.string() },
+        traits: [presentable({ time: "name" })],
+    });
+    expect(() => note.presentation).toThrow(
+        "object 'note' presents 'name' as its time, which is not a time or a 'timed' field",
+    );
 });

@@ -60,6 +60,7 @@ import {
     RequestId,
 } from "@destack/sync";
 import {
+    type Moment,
     Expression,
     Condition,
     type InsertRecord,
@@ -2197,6 +2198,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return title !== undefined && this.fields[title]?.isObjectReference === true
             ? title
             : undefined;
+    }
+
+    /** The time field that titles an object without a title, such as a backup's, else none. */
+    get titleTime(): string | undefined {
+        const { reference } = this.presentation;
+
+        return reference !== undefined && Presentable.isTime(this.fields, reference)
+            ? reference
+            : undefined;
+    }
+
+    /** Read the time people read an object by: its own, else its last edit, absent for neither. */
+    time(row: JsonObject, moment: Moment): number | undefined {
+        // read the start of an object that takes place
+        const placed = this.timed;
+        const { time } = this.presentation;
+        if (time !== undefined && time === placed?.property) {
+            return placed.period(row, moment)?.start;
+        }
+
+        // read the field, or the last edit
+        const value = row[time ?? "updatedAt"];
+
+        return typeof value === "number" ? value : undefined;
     }
 
     /** The text field of the title, absent for a title of another kind. */

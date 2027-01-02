@@ -34,6 +34,9 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
 /** The fields an object is titled by when its type names none, the first one it has. */
 const TITLE_FIELDS = ["title", "name"] as const;
 
+/** The times that records store besides their fields. */
+const STORED_TIMES: ReadonlySet<string> = new Set(["createdAt", "updatedAt"]);
+
 /** The kinds of value that refer to an object. */
 const REFERRING_KINDS: ReadonlySet<string> = new Set(["object", "person"]);
 
@@ -91,10 +94,14 @@ export interface PresentableOptions {
      * The field titling each object, a string or a reference, `title` or `name` when absent.
      *
      * A variant titles an object by what its current kind refers to, such as an attendee's `who`.
-     * A second one refers to the object that titles one without a title, such as `form.object`.
+     * A second one titles an object without a title: a reference, such as `form.object`, or a time.
      */
-    readonly title?: string | readonly [field: string, reference: string];
-    /** The time that an object without a title reads as, such as when a backup was made. */
+    readonly title?: string | readonly [field: string, other: string];
+    /**
+     * The time people read an object by, such as when an email was sent, else its last edit.
+     *
+     * The field that a `timed` type places its objects by gives the start of each.
+     */
     readonly time?: string;
     /** The titles of the type's predefined objects by their identifiers, in place of the field. */
     readonly titles?: Readonly<Record<string, Message>>;
@@ -214,9 +221,9 @@ export type PresentationFieldsOf<Presenting> = Presenting extends PresentableDef
 const PresentationSchema = schema.object({
     /** The field titling each object, absent for a type titled by its identifier. */
     title: schema.string().min(1).exactOptional(),
-    /** The reference whose object titles one without a title: a field, a variant or its member. */
+    /** What titles an object without a title: a reference, a variant or its member, or a time. */
     reference: schema.string().min(1).exactOptional(),
-    /** The time that an object without a title reads as. */
+    /** The field of the time people read an object by. */
     time: schema.string().min(1).exactOptional(),
     /** The titles of predefined objects by their identifiers. */
     titles: schema.record(schema.string().min(1), Message).exactOptional(),
@@ -296,7 +303,7 @@ export const Presentation = Object.assign(PresentationSchema, {
     /** The tones of values, the stronger first. */
     tones: VALUE_TONES,
 
-    /** Read an object's title from its row, else its time, none when it has neither. */
+    /** Read an object's title from its row, else the time that titles it, none without either. */
     title(
         presentation: Presentation,
         row: Readonly<Record<string, JsonValue | undefined>>,
@@ -316,7 +323,8 @@ export const Presentation = Object.assign(PresentationSchema, {
         }
 
         // write the time of an object without a title
-        const time = presentation.time === undefined ? undefined : row[presentation.time];
+        const { reference } = presentation;
+        const time = reference === undefined ? undefined : row[reference];
 
         return typeof time === "number" ? localization.date(time, TITLE_TIME) : undefined;
     },
@@ -456,7 +464,7 @@ export const Presentable = {
 
     /** Resolve a definition's presentation to its fields, a title for every type. */
     of(
-        definition: Pick<ObjectDefinition, "name" | "presentable" | "fields" | "nested">,
+        definition: Pick<ObjectDefinition, "name" | "presentable" | "fields" | "nested" | "timed">,
     ): Presentation {
         // title by the given field or the first title field, decorating only a presentable type
         const options = Presentable.options(definition) ?? {};
@@ -478,12 +486,23 @@ export const Presentable = {
                 `object '${definition.name}' presents '${title}', which is not a string or a reference field`,
             );
         }
-        if (reference !== undefined && !Presentable.isReference(fields, reference)) {
+        const isTitling =
+            reference === undefined ||
+            Presentable.isTime(fields, reference) ||
+            Presentable.isReference(fields, reference);
+        if (!isTitling) {
             throw new TypeError(
-                `object '${definition.name}' takes its title from '${reference}', which is not a reference`,
+                `object '${definition.name}' takes its title from '${reference}', which is not a reference or a time field`,
             );
         }
-        const { byline, subtitle } = options;
+        const { byline, subtitle, time } = options;
+        const { timed } = definition;
+        const placed = timed === undefined ? [] : "in" in timed ? [timed.in] : [timed.start];
+        if (time !== undefined && !Presentable.isTime(fields, time) && !placed.includes(time)) {
+            throw new TypeError(
+                `object '${definition.name}' presents '${time}' as its time, which is not a time or a 'timed' field`,
+            );
+        }
         if (byline !== undefined && !Presentable.isByline(fields[byline])) {
             throw new TypeError(
                 `object '${definition.name}' presents '${byline}' as its byline, which is not a string, a person or a reference field`,
@@ -717,6 +736,11 @@ export const Presentable = {
                     ),
                 ))
         );
+    },
+
+    /** Decide whether a name is that of a time: a field, or a stored time. */
+    isTime(fields: Readonly<Record<string, Field>>, name: string): boolean {
+        return fields[name]?.type === "time" || STORED_TIMES.has(name);
     },
 
     /** Decide whether a field says who an object is from: text, a person or another object. */
