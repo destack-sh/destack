@@ -76,46 +76,42 @@ export interface ObjectLayoutDrop {
     readonly values: JsonObject;
     /** The element shown around. */
     readonly element: Element | null;
-    /** Move the type's own objects there, by the type's movement by default. */
-    readonly onMove?: (moved: readonly ObjectReference[]) => void;
 }
 
 /**
  * Take objects dropped between rows, none where the type's own do not move and others create none.
  *
- * The type's own objects of an open space move by the type's movement, or as the drop says.
+ * The type's own objects of an open space only move, and others create an object.
  */
-export function useObjectLayoutDrop(
+export function useObjectLayoutDrop<Drop extends ObjectLayoutDrop>(
     object: ObjectType,
-    isMoving: boolean = object.movement() !== undefined,
-): ((drop: ObjectLayoutDrop) => void) | undefined {
+    onMove: ((moved: readonly ObjectReference[], drop: Drop) => void) | undefined,
+): ((drop: Drop) => void) | undefined {
     // take links where a shell knows the objects
     const shell = useShell();
     const actions = useActions();
     const mount = useMount();
     const create = acceptsTransfer(object, ["object"]) ? object.creation() : undefined;
-    const movement = object.movement();
-    if (shell === null || (create === undefined && !isMoving)) {
+    if (shell === null || (create === undefined && onMove === undefined)) {
         return undefined;
     }
 
-    return ({ items, values, element, onMove }) => {
+    return (drop) => {
         // tell the type's own objects of an open space from others
+        const { items, values, element } = drop;
         const source = { getData: (type: string) => DragItem.text(items, type) };
         const transfer = Transfer.read(source, (address) => shell.object(address));
         const clients = mount().clients();
         const { own = [], others = [] } = Object.groupBy(transfer.objects, (each) =>
-            isMoving && object.isTypeOf(each.object) && clients.has(each.object.scope)
-                ? "own"
-                : "others",
+            object.isTypeOf(each.object) && clients.has(each.object.scope) ? "own" : "others",
         );
-        const moved = own.map((each) => each.object);
 
         // move the type's own there
-        if (moved.length > 0 && onMove !== undefined) {
-            onMove(moved);
-        } else if (moved.length > 0 && movement !== undefined) {
-            actions.start(movement, element, { ...movement.pick(values), ...movement.on(moved) });
+        if (own.length > 0) {
+            onMove?.(
+                own.map((each) => each.object),
+                drop,
+            );
         }
 
         // create one object there from the others

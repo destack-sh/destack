@@ -33,7 +33,7 @@ import {
 import { text } from "@destack/theme/text";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import { LINK_TYPE } from "../drag/index.ts";
-import { useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
+import { type ObjectLayoutDrop, useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
 import { bar } from "../shell/bands.stylex.ts";
 import { createContainer, createNarrow } from "../position/index.ts";
 import {
@@ -423,7 +423,8 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
 
         return display.kind === "calendar"
             ? new CalendarPlacement(object, display.by).isMovable
-            : display.kind === "board" && object.movement() !== undefined;
+            : display.kind === "board" &&
+                  object.movement(Layout.values(query.layout())) !== undefined;
     };
     useObjectLayoutTransfer({ object, rows: byId, selected, reference, isMoving });
 
@@ -1140,19 +1141,19 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
     // move objects into a cell after a card where their states reach its column, and create one
     //  first or last there, with the cell's values
     let element: HTMLDivElement | undefined;
-    const move = object.movement();
+    const move = createMemo(() => object.movement(Layout.values(query.layout())));
     const create = object.creation();
     const valuesOf = (cell: board.BoardCell) =>
         object.defaults(query.layout(), context(), groupOf(cell.column, cell.lane));
-    const onMove =
-        (action: Action) =>
-        ({ ids, previous, ...cell }: board.BoardMove) => {
-            actions.start(action, element ?? null, {
-                ...action.pick({ ...valuesOf(cell), after: previous ?? null }),
-                ...action.on(ids.map(reference)),
-            });
-        };
-    const drop = useObjectLayoutDrop(object);
+    const moveTo = (moved: readonly ObjectReference[], values: JsonObject) => {
+        const action = move();
+        if (action !== undefined) {
+            actions.start(action, element ?? null, { ...action.pick(values), ...action.on(moved) });
+        }
+    };
+    const onItemMove = ({ ids, previous, ...cell }: board.BoardMove) =>
+        moveTo(ids.map(reference), { ...valuesOf(cell), after: previous ?? null });
+    const drop = useObjectLayoutDrop(object, (moved, { values }) => moveTo(moved, values));
     const onReceive = ({ items, previous, column, lane }: board.BoardDrop) =>
         drop?.({
             items,
@@ -1174,6 +1175,10 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 }),
                 title,
             });
+
+    // rank the cards by hand where the type orders them and the layout sorts by nothing
+    const isRanked = () =>
+        object.order !== undefined && Object.keys(query.layout().orderBy ?? {}).length === 0;
 
     // render the cards of a column, or of a lane under it
     const cards = (group: Accessor<ObjectGroup<Row>>) => (
@@ -1203,7 +1208,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 scroll={display.scroll}
                 xstyle={styles.fill}
                 count={count}
-                order={Object.keys(query.layout().orderBy ?? {}).length === 0 ? "manual" : "sorted"}
+                order={isRanked() ? "manual" : "sorted"}
                 selection={{
                     multiple: true,
                     behavior: "replace",
@@ -1212,7 +1217,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 }}
                 reference={reference}
                 onAction={(id) => navigation.open(object.page(rowOf(id)), "here")}
-                {...(move === undefined ? {} : { onItemMove: onMove(move), isAllowed })}
+                {...(move() === undefined ? {} : { onItemMove, isAllowed })}
                 {...(create === undefined ? {} : { onCreate: onCreate(create) })}
                 {...(drop === undefined ? {} : { dropTypes: [LINK_TYPE], onReceive })}
             >
@@ -2030,15 +2035,20 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
             onEventChange(placement.from(row, looks, start, moment()), each);
         }
     };
-    const drop = useObjectLayoutDrop(object, untrack(placed).isMovable);
+    const drop = useObjectLayoutDrop<ObjectLayoutDrop & Pick<CalendarDrop, "start">>(
+        object,
+        untrack(placed).isMovable
+            ? (moved, { start }) => {
+                  scheduler.task(async () => move(moved, start)).catch(reportError);
+              }
+            : undefined,
+    );
     const onReceive = ({ items, start }: CalendarDrop) => {
         drop?.({
             items,
             values: placed().starting(start, moment()),
             element: element ?? null,
-            onMove: (moved) => {
-                scheduler.task(async () => move(moved, start)).catch(reportError);
-            },
+            start,
         });
     };
 
