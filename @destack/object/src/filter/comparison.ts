@@ -244,6 +244,12 @@ const IS_NOT = negating(
 const IS_OF: Comparison = {
     ...IS,
     write: (values) => {
+        // compare the identifier where every value is one
+        const ids = values.filter((value) => typeof value === "string");
+        if (ids.length === values.length) {
+            return nested("id", IS).write(ids);
+        }
+
         // compare each identifier or type
         const parts = values.flatMap((value): JsonCondition[] => {
             const type = ObjectTypeReference.safeParse(value).data;
@@ -425,6 +431,19 @@ export const Comparison = {
         return type.kind === "object" && type.types === "any"
             ? [IS_OF, nested("id", IS_NOT), IS_EMPTY, IS_PRESENT]
             : COMPARISONS[type.kind];
+    },
+
+    /** List the named comparisons of a value type, such as `this-week`. */
+    named(type: ValueType): ReadonlyMap<string, JsonCondition> {
+        const spans = COMPARISONS[type.kind].find(({ arity }) => arity === "span");
+
+        return new Map(
+            TIME_SPANS.flatMap(({ name }) => {
+                const comparison = spans?.write([name]);
+
+                return Condition.is(comparison) ? [[name, comparison] as const] : [];
+            }),
+        );
     },
 
     /** Match the objects whose searched text has every word of some text. */

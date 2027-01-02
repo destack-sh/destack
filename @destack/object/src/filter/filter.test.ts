@@ -1,8 +1,10 @@
+import { type Comparison, TIME_SPANS } from "./comparison.ts";
+import { FlagSet } from "../flag/flag.ts";
 import { RelationGraph } from "../query/query.ts";
 import { principal } from "@destack/access";
-import { now } from "@destack/db";
+import { Filter, type JsonCondition, now } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { type JsonValue, present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import {
     defineObject,
@@ -11,9 +13,35 @@ import {
     presentable,
     revision,
     RICH_TEXT,
+    searchable,
     shareable,
     tagging,
 } from "../index.ts";
+
+/** Texts that a filter could misread. */
+const WORDS = [
+    ["plan"],
+    ["plan", "the launch"],
+    ["or"],
+    ["null"],
+    ["3"],
+    ["a*b"],
+    ['"50%_off" \\'],
+];
+
+/** A type of objects to compare with. */
+const TYPE = { packageId: import.meta.destack.package.id, type: "task" };
+
+/** Values to compare a field of each kind with. */
+const SAMPLES: Readonly<Record<string, readonly (readonly JsonValue[])[]>> = {
+    text: WORDS,
+    choice: WORDS,
+    person: WORDS,
+    object: [...WORDS, [TYPE], ["plan", TYPE]],
+    number: [[3], [-2, 1.5]],
+    time: [[1_760_054_400_000, 1_760_140_800_000]],
+    date: [["2026-10-09", "2026-10-12"]],
+};
 
 /** Lists, which tasks are on. */
 const list = defineObject({
@@ -55,6 +83,40 @@ const task = defineObject({
             .labeled(t.context("label")`list`),
     },
     attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+});
+
+/** Plans with a field of each kind. */
+const plan = defineObject({
+    name: "plan",
+    plural: "plans",
+    title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
+    scope: [principal.space],
+    traits: [searchable({ text: ["title"] })],
+    fields: {
+        title: field.string(schema.string().min(1)).labeled(t.context("label")`title`),
+        estimate: field
+            .number()
+            .optional()
+            .labeled(t.context("label")`estimate`),
+        state: field
+            .enum({
+                open: { title: t.context("option")`Open` },
+                done: { title: t.context("option")`Done` },
+            })
+            .labeled(t.context("label")`state`),
+        dueAt: field
+            .time()
+            .optional()
+            .labeled(t.context("label")`due`),
+        startsOn: field
+            .date()
+            .optional()
+            .labeled(t.context("label")`start`),
+        list: field
+            .reference(list, { delete: "keep" })
+            .optional()
+            .labeled(t.context("label")`list`),
+    },
 });
 
 test("label fields and attachments", () => {
@@ -281,7 +343,7 @@ test("derive sorts from fields", () => {
 
 test("sort by the fields people see and the number", () => {
     // share numbered plans, whose access people see in a dialog of its own
-    const plan = defineObject({
+    const numberedPlan = defineObject({
         name: "plan",
         plural: "plans",
         title: t`${plural(argument("count"), { one: "plan", other: "plans" })}`,
@@ -289,7 +351,7 @@ test("sort by the fields people see and the number", () => {
         fields: { title: field.string().labeled(t.context("label")`title`) },
         traits: [presentable({ properties: ["owner"] }), numbered({ prefix: "#" }), shareable({})],
     });
-    const sorts = plan.sorts({}, new RelationGraph([])).map(({ name }) => name);
+    const sorts = numberedPlan.sorts({}, new RelationGraph([])).map(({ name }) => name);
 
     expect(sorts).toEqual(["title", "number", "createdAt", "updatedAt"]);
 });
@@ -301,3 +363,56 @@ test("derive groupings from fields", () => {
 
     expect(groupings).toEqual([["priority", "choice"]]);
 });
+
+test("read back every filter", () => {
+    // write each comparison of each filter of plans and revisions
+    const relations = new RelationGraph([plan, list]);
+    const types = [plan, revision].map((type) => {
+        const options = FlagSet.options(type, relations);
+        const conditions = type.filters({}, relations).flatMap(({ input, comparisons }) =>
+            comparisons.flatMap((comparison) =>
+                samplesOf(input.type.kind, comparison).flatMap((values): JsonCondition[] => {
+                    const written = comparison.write(values);
+
+                    return written === undefined ? [] : [{ [input.name]: written }];
+                }),
+            ),
+        );
+
+        return { options, conditions };
+    });
+
+    // read each alone and beside a search
+    const read = types.map(({ options, conditions }) => ({
+        alone: conditions.map((each) => Filter.parse(Filter.format(each, options), options)),
+        searched:
+            options.isSearched === true
+                ? conditions.map((each) => Filter.format(searching(each), options))
+                : [],
+    }));
+    expect(
+        read.map(({ alone, searched }, index) => ({
+            alone,
+            searched: searched.map((text) =>
+                Filter.parse(text, present(types[index], "a type").options),
+            ),
+        })),
+    ).toEqual(
+        types.map(({ options, conditions }) => ({
+            alone: conditions,
+            searched: options.isSearched === true ? conditions.map(searching) : [],
+        })),
+    );
+});
+
+/** Search for reserved words beside a condition. */
+function searching(condition: JsonCondition): JsonCondition {
+    return Object.hasOwn(condition, "SEARCH")
+        ? condition
+        : { AND: [condition, { SEARCH: "plan or launch" }] };
+}
+
+/** List values to compare a field with. */
+function samplesOf(kind: string, { arity }: Comparison): readonly (readonly JsonValue[])[] {
+    return arity === "span" ? TIME_SPANS.map(({ name }) => [name]) : (SAMPLES[kind] ?? []);
+}

@@ -30,6 +30,7 @@ import { ObjectError } from "../error/error.ts";
 import { FieldChoice } from "../field/choice.ts";
 import type { Field } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
+import { FilterField } from "../filter/filter.ts";
 import { Markdown } from "../markdown/markdown.ts";
 import { Casing } from "../object/name.ts";
 import { ObjectType } from "../object/object.ts";
@@ -1080,25 +1081,21 @@ export class FlagSet {
         return conditions;
     }
 
-    /** Read how filters read and write the type's fields. */
-    static options(type: ObjectType, relations: RelationGraph): FilterOptions {
+    /** Find how the text of a filter writes the type's fields. */
+    static options(
+        type: ObjectType,
+        relations: RelationGraph,
+        properties: Readonly<Record<string, Field>> = {},
+    ): FilterOptions {
+        // read the value type of each field
+        const inputs = Object.keys({ ...type.fields, ...properties }).map((name) => ({
+            name,
+            type: relations.valueType(type, name, properties),
+        }));
+
         return {
             ...FlagSet.#columns(type),
-            references: new Set(
-                Object.entries(type.fields).flatMap(([name, field]) =>
-                    field.reference === "object" ||
-                    relations.valueType(type, name).kind === "person"
-                        ? [name]
-                        : [],
-                ),
-            ),
-            texts: new Set(
-                Object.keys(type.fields).filter((name) => {
-                    const valueType = relations.valueType(type, name);
-
-                    return valueType.kind === "text" && valueType.form !== "identifier";
-                }),
-            ),
+            ...FilterField.options([...inputs, ...type.recordTimes()]),
         };
     }
 
