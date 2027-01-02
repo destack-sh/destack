@@ -481,6 +481,7 @@ Each object also shows an icon, a color and a card: the values beside its title 
 | icon   | the icon of an enum or state field's choice  | `presentable({ icon: { choice: "status" } })`                        |
 | color  | stored per object                            | `presentable({ color: true })`                                       |
 | color  | the color of an enum or state field's choice | `presentable({ color: { choice: "status" } })`                       |
+| shape  | the outline of each avatar, else round       | `presentable({ shape: "square" })`                                   |
 | card   | the fields beside the title                  | `presentable({ card: ["priority", "dueOn"] })`                       |
 | unread | unread for everyone, until a page opens it   | `presentable({ unread: { when: { isRead: false }, read: "read" } })` |
 

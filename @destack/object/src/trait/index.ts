@@ -48,6 +48,7 @@ export {
     type PresentableDefinition,
     Cover,
     COVER_FOCUS,
+    AvatarShape,
     Icon,
     PresentableField,
     Presentation,

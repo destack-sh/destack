@@ -23,6 +23,7 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "subtitle",
     "icon",
     "color",
+    "shape",
     "unread",
     "cover",
     "progress",
@@ -45,6 +46,11 @@ export const COVER_FOCUS = 0.5;
 
 /** The fields a presented type stores each object's icon, color and cover in. */
 export const PresentableField = { icon: "icon", color: "color", cover: "cover" } as const;
+
+/** The outlines of an avatar: round for a person, square for a space, a robot for an agent. */
+export const AvatarShape = schema.enum(["circle", "square", "bot"]);
+/** The outline of an avatar. */
+export type AvatarShape = schema.Infer<typeof AvatarShape>;
 
 /** An object's icon: a glyph or an image. */
 export const Icon = schema
@@ -118,6 +124,8 @@ export interface PresentableOptions {
         | true
         | readonly { readonly where: OpenCondition; readonly swatch: Hue }[]
         | PresentableChoice;
+    /** The outline of each object's avatar, round when absent. */
+    readonly shape?: AvatarShape;
     /** When an object is unread for everyone, and the method that marks it as read. */
     readonly unread?: PresentableUnread;
     /** Each object's cover: a file field the type declares, or a stored image within limits. */
@@ -256,6 +264,8 @@ const PresentationSchema = schema.object({
             }),
         ])
         .exactOptional(),
+    /** The outline of each object's avatar, round when absent. */
+    shape: AvatarShape.exactOptional(),
     /** What an object meets while it is unread, and the method that marks it as read. */
     unread: schema.object({ when: Condition.schema, read: schema.string().min(1) }).exactOptional(),
     /** The field storing each object's cover, and the limits of a stored cover's image. */
@@ -585,6 +595,7 @@ export const Presentable = {
             ...(options.subtitle === undefined ? {} : { subtitle: options.subtitle }),
             ...(icon === undefined ? {} : { icon: Presentable.icon(icon) }),
             ...(color === undefined ? {} : { color: Presentable.color(color) }),
+            ...(options.shape === undefined ? {} : { shape: options.shape }),
             ...(options.unread === undefined
                 ? {}
                 : {

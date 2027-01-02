@@ -5,7 +5,13 @@ import { type JsonObject, schema, present } from "@destack/schema";
 import { type Localization, t } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
-import { Icon, Presentation, type PropertyTones, type ValueTone } from "../trait/presentable.ts";
+import {
+    AvatarShape,
+    Icon,
+    Presentation,
+    type PropertyTones,
+    type ValueTone,
+} from "../trait/presentable.ts";
 import { Choice } from "./choice.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { ChoiceValue } from "../field/choice.ts";
@@ -32,6 +38,8 @@ const objectAppearance = schema.object({
     isPortrait: schema.boolean().exactOptional(),
     /** The object's color, stored or by the first condition it meets, none without one. */
     color: SwatchName.exactOptional(),
+    /** The outline of the object's avatar, round when absent. */
+    shape: AvatarShape.exactOptional(),
     /** The object's subtitle as plain text, else its first extension's, none without one. */
     description: schema.string().exactOptional(),
     /** The values its card shows beside the title by field name, such as a task's status. */
@@ -96,6 +104,7 @@ export const ObjectAppearance = {
         const icon = ObjectAppearance.icon(type, row, localization);
         const color = ObjectAppearance.color(type, row, context, localization);
         const description = ObjectAppearance.description(type, row, localization);
+        const { shape } = type.presentation;
 
         return {
             title: ObjectAppearance.title(type, row, localization),
@@ -103,6 +112,7 @@ export const ObjectAppearance = {
             ...(icon === undefined ? {} : { icon }),
             ...(ObjectAppearance.isPortrait(type, row) ? { isPortrait: true } : {}),
             ...(color === undefined ? {} : { color }),
+            ...(shape === undefined ? {} : { shape }),
             ...(description === undefined ? {} : { description }),
             card: Object.fromEntries(
                 type.card.flatMap((name) => {

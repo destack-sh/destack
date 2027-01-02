@@ -215,6 +215,28 @@ test("read the icon of an object, else of its choice", () => {
     });
 });
 
+test("read the avatar shape of the type", () => {
+    const robot = defineObject({
+        name: "robot",
+        plural: "robots",
+        title: t`${plural(argument("count"), { one: "robot", other: "robots" })}`,
+        scope: space,
+        fields: { name: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [presentable({ shape: "bot" })],
+    });
+    const row = { id: "robot-1", scope: "space-1", name: "Marvin" };
+
+    expect(ObjectAppearance.of(robot, row, CONTEXT, SOURCE)).toEqual({
+        title: "Marvin",
+        isUntitled: false,
+        shape: "bot",
+        card: {},
+    });
+});
+
 test("read an image file as its own icon", () => {
     // read an image, and a document that has no picture
     const content = {
