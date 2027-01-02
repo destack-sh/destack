@@ -110,6 +110,7 @@ import {
 import type { ServerContext } from "../workload/workload.ts";
 import {
     Deadline,
+    Once,
     TaskGroup,
     abortable,
     copyRequest,
@@ -654,11 +655,11 @@ export class ObjectStore {
     readonly #emptyTables = new Map<string, number>();
     /** Cached map of served and dependency builds by digest for the current catalog. */
     #buildsCache:
-        | { readonly catalog: Catalog; readonly builds: Promise<Map<Digest, BuildReader>> }
+        | { readonly catalog: Catalog; readonly builds: Once<Map<Digest, BuildReader>> }
         | undefined;
     /** Cached store descriptions by protocol for the current catalog. */
     #describeCache:
-        | { readonly catalog: Catalog; readonly byProtocol: Map<string, Promise<StoreDescription>> }
+        | { readonly catalog: Catalog; readonly byProtocol: Map<string, Once<StoreDescription>> }
         | undefined;
     /** The job sets of the builds' declarations as last read, with the served packages of each. */
     #kindSets: readonly {
@@ -668,11 +669,11 @@ export class ObjectStore {
         readonly set: ControllerSet;
     }[] = [];
     /** Cached distinct object types each build declares actions on, computed once per digest. */
-    readonly #buildActionTargets = new Map<Digest, Promise<ObjectTypeReference[]>>();
+    readonly #buildActionTargets = new Map<Digest, Once<ObjectTypeReference[]>>();
     /** The distinct declaration kinds each content-addressed build contains, cached by digest. */
     readonly #buildDeclarationKinds = new Map<
         Digest,
-        Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]>
+        Once<{ readonly kindPackageId: PackageId; readonly kind: string }[]>
     >();
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
@@ -1434,14 +1435,10 @@ export class ObjectStore {
             this.#describeCache = { catalog, byProtocol: new Map() };
         }
         const key = protocol ?? "";
-        const cached = this.#describeCache.byProtocol.get(key);
-        if (cached !== undefined) {
-            return cached;
-        }
-        const pending = this.#describe(protocol);
-        this.#describeCache.byProtocol.set(key, pending);
+        const described = this.#describeCache.byProtocol.get(key) ?? new Once();
+        this.#describeCache.byProtocol.set(key, described);
 
-        return pending;
+        return described.get(() => this.#describe(protocol));
     }
 
     /** Compute the description of the packages the store serves for the current catalog. */
@@ -1530,10 +1527,11 @@ export class ObjectStore {
     #builds(): Promise<Map<Digest, BuildReader>> {
         // reuse the build map for the current immutable catalog
         const catalog = this.#catalog;
-        if (this.#buildsCache?.catalog === catalog) {
-            return this.#buildsCache.builds;
+        if (this.#buildsCache?.catalog !== catalog) {
+            this.#buildsCache = { catalog, builds: new Once() };
         }
-        const builds = (async () => {
+
+        return this.#buildsCache.builds.get(async () => {
             // digest each served package, isolate and dependency build once per catalog
             const sources = [
                 ...catalog.served.map((entry) => entry.source),
@@ -1546,33 +1544,28 @@ export class ObjectStore {
             const digests = await Promise.all(opened.map((build) => build.digest()));
 
             return new Map(digests.map((digest, index) => [digest, nth(opened, index)]));
-        })();
-        this.#buildsCache = { catalog, builds };
-
-        return builds;
+        });
     }
 
     /** List the distinct object types a build declares actions on, cached per digest. */
     #actionTargets(build: Digest, reader: BuildReader): Promise<ObjectTypeReference[]> {
-        let cached = this.#buildActionTargets.get(build);
-        if (cached === undefined) {
-            cached = reader.declarations().then((declarations) => {
-                // extract distinct target object types from declared actions
-                const targets = new Map<string, ObjectTypeReference>();
-                for (const declared of ACTION_KIND.select(declarations)) {
-                    const target = declared.description.call;
-                    if (target !== undefined) {
-                        const reference = { packageId: target.packageId, type: target.type };
-                        targets.set(ObjectTypeReference.key(reference), reference);
-                    }
+        const targeted = this.#buildActionTargets.get(build) ?? new Once();
+        this.#buildActionTargets.set(build, targeted);
+
+        return targeted.get(async () => {
+            // extract distinct target object types from declared actions
+            const declarations = await reader.declarations();
+            const targets = new Map<string, ObjectTypeReference>();
+            for (const declared of ACTION_KIND.select(declarations)) {
+                const target = declared.description.call;
+                if (target !== undefined) {
+                    const reference = { packageId: target.packageId, type: target.type };
+                    targets.set(ObjectTypeReference.key(reference), reference);
                 }
+            }
 
-                return [...targets.values()];
-            });
-            this.#buildActionTargets.set(build, cached);
-        }
-
-        return cached;
+            return [...targets.values()];
+        });
     }
 
     /** List the distinct declaration kinds a build contains, cached per digest. */
@@ -1580,30 +1573,28 @@ export class ObjectStore {
         build: Digest,
         reader: BuildReader,
     ): Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]> {
-        let cached = this.#buildDeclarationKinds.get(build);
-        if (cached === undefined) {
-            cached = reader.declarations().then((declarations) => {
-                // extract distinct declaration kind identities from the build's declarations
-                const kinds = new Map<
-                    string,
-                    { readonly kindPackageId: PackageId; readonly kind: string }
-                >();
-                for (const declared of declarations) {
-                    const key = Kind.key(declared.kindPackageId, declared.kind);
-                    if (!kinds.has(key)) {
-                        kinds.set(key, {
-                            kindPackageId: declared.kindPackageId,
-                            kind: declared.kind,
-                        });
-                    }
+        const contained = this.#buildDeclarationKinds.get(build) ?? new Once();
+        this.#buildDeclarationKinds.set(build, contained);
+
+        return contained.get(async () => {
+            // extract distinct declaration kind identities from the build's declarations
+            const declarations = await reader.declarations();
+            const kinds = new Map<
+                string,
+                { readonly kindPackageId: PackageId; readonly kind: string }
+            >();
+            for (const declared of declarations) {
+                const key = Kind.key(declared.kindPackageId, declared.kind);
+                if (!kinds.has(key)) {
+                    kinds.set(key, {
+                        kindPackageId: declared.kindPackageId,
+                        kind: declared.kind,
+                    });
                 }
+            }
 
-                return [...kinds.values()];
-            });
-            this.#buildDeclarationKinds.set(build, cached);
-        }
-
-        return cached;
+            return [...kinds.values()];
+        });
     }
 
     /** Read the dependency builds of each served package and isolate. */

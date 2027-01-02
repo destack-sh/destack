@@ -1,5 +1,5 @@
 import { Scope, type Call, RequestId, type Subject } from "@destack/sync";
-import { expect, test, onTestFinished, refusal } from "@destack/test";
+import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
 import {
     EVERY_SCOPE,
     Package,
@@ -48,7 +48,7 @@ import { AccessContext, principal, relation, Role, through } from "@destack/acce
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, nth, schema, present, type JsonValue } from "@destack/schema";
-import { graph, Kind, PackageVersion, Distribution } from "@destack/package";
+import { graph, Kind, PackageId, PackageVersion, Distribution } from "@destack/package";
 import {
     HANDLER_KIND,
     OBJECT_KIND,
@@ -1484,6 +1484,13 @@ test("describe a view-only installation", async () => {
         handlerClients: [client],
     });
 
+    // fail its first read, of the digest and then of the declarations
+    const failure = new Error("connection closed");
+    for (const method of ["digest", "declarations"] as const) {
+        vi.spyOn(installed.build, method).mockRejectedValueOnce(failure);
+        await expect(store.describe()).rejects.toBe(failure);
+    }
+
     // describe it by its build, with no types
     const described = await store.describe();
     expect(described.packages.find((each) => each.packageId === pagesVersion.id)).toEqual({
@@ -1495,6 +1502,13 @@ test("describe a view-only installation", async () => {
         actions: [],
         kinds: [{ kind: "view", kindPackageId: VIEW_PACKAGE }],
     });
+
+    // read the declarations again after the builds fail to digest
+    const build = await installed.build.digest();
+    const kind = { kindPackageId: PackageId.parse(VIEW_PACKAGE), kind: "view" };
+    vi.spyOn(installed.build, "digest").mockRejectedValueOnce(failure);
+    await expect(store.declarations(build, kind)).rejects.toBe(failure);
+    expect((await store.declarations(build, kind)).map(({ name }) => name)).toEqual(["home"]);
 });
 
 /** The handle of the labels package, which the store serves only once applied. */
