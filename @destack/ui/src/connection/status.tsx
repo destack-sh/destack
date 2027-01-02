@@ -5,7 +5,7 @@ import { Place } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, size, space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createMemo,
@@ -20,8 +20,9 @@ import {
 } from "@destack/view";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { makeTaskLoop } from "@destack/view/primitives/timer";
+import { Emblem } from "../emblem/index.ts";
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Spinner } from "../spinner/index.ts";
 import {
     problemOf,
     type SourceRow,
@@ -45,16 +46,16 @@ const styles = style.create({
         minBlockSize: size[4],
         paddingInline: space[4],
         paddingBlock: space[1],
-        color: color.mutedForeground,
     },
     text: { flexGrow: 1, minInlineSize: 0 },
-    problem: { color: color.foreground },
 });
 
-/** Keep an app's sources up to date while it shows, and tell what they wait for. */
+/** Keep an app's sources up to date while it shows, and tell their problems. */
 export function ConnectionStatus(properties: {
     /** The app's source declaration. */
     readonly definition: SourceType;
+    /** Whether the page shows none of their objects, false by default. */
+    readonly isEmpty?: boolean;
 }): JSX.Element {
     // follow the sources that the app declares
     const client = useClient({ source }, { refusals: "caller" });
@@ -87,8 +88,24 @@ export function ConnectionStatus(properties: {
                 : makeTaskLoop(() => poll(ids.split(",")), POLL_MILLISECONDS, clock),
     );
 
-    // group the sources by what they wait for
-    const waits = () => [...Map.groupBy(sources(), waitOf)];
+    // group the sources with a problem by what they wait for
+    const waits = () => [
+        ...Map.groupBy(
+            sources().filter((row) => problemOf(row) !== undefined),
+            waitOf,
+        ),
+    ];
+
+    // center the problem on a page without objects once every first listing failed
+    const isCentered = () => {
+        const unread = sources().filter(({ readAt }) => readAt === null);
+
+        return (
+            properties.isEmpty === true &&
+            unread.length > 0 &&
+            unread.every((row) => problemOf(row) !== undefined)
+        );
+    };
 
     // offer the sign-in for every refused source at once
     const request = useSourceRequest(
@@ -110,6 +127,7 @@ export function ConnectionStatus(properties: {
                         sources={rows()}
                         definition={properties.definition}
                         request={request}
+                        isCentered={isCentered() && rows()[0].readAt === null}
                     />
                 );
             }}
@@ -117,7 +135,7 @@ export function ConnectionStatus(properties: {
     );
 }
 
-/** Render how far a first listing is, or a problem, and nothing for a source up to date. */
+/** Render the problem of sources with its solution. */
 function ConnectionStatusRow(properties: {
     /** The sources with one wait. */
     readonly sources: readonly [SourceRow, ...SourceRow[]];
@@ -125,6 +143,8 @@ function ConnectionStatusRow(properties: {
     readonly definition: SourceType;
     /** The sign-in to an account. */
     readonly request: ReturnType<typeof useSourceRequest>;
+    /** Whether it stands in the middle of the page, else in a line above the objects. */
+    readonly isCentered: boolean;
 }): JSX.Element {
     // read what they wait for
     const message = useSourceMessage(
@@ -132,34 +152,38 @@ function ConnectionStatusRow(properties: {
         () => properties.sources,
     );
     const waiting = () => properties.sources[0];
+    const mark = place(() => Place.current(source.reference(waiting().scope, waiting().id)));
+    const solution = () => (
+        <SourceSolution
+            source={waiting()}
+            request={properties.request}
+            variant={properties.isCentered ? "default" : "outline"}
+        />
+    );
 
     return (
         <Show when={message()}>
             {(shown) => (
-                <div
-                    role="status"
-                    ref={place(() =>
-                        Place.current(source.reference(waiting().scope, waiting().id)),
-                    )}
-                    {...style.attrs(text.sm, styles.notice)}
+                <Show
+                    when={properties.isCentered}
+                    fallback={
+                        <div role="status" ref={mark} {...style.attrs(text.sm, styles.notice)}>
+                            <Icon icon="triangle-alert" />
+                            <span {...style.attrs(styles.text)}>{shown()}</span>
+                            {solution()}
+                        </div>
+                    }
                 >
-                    <Show when={problemOf(waiting())} fallback={<Spinner />}>
-                        <Icon icon="triangle-alert" />
-                    </Show>
-                    <span
-                        {...style.attrs(
-                            styles.text,
-                            problemOf(waiting()) !== undefined && styles.problem,
-                        )}
-                    >
-                        {shown()}
-                    </span>
-                    <SourceSolution
-                        source={waiting()}
-                        request={properties.request}
-                        variant="outline"
-                    />
-                </div>
+                    <Empty status="complete" role="status" ref={mark}>
+                        <EmptyHeader>
+                            <EmptyMedia>
+                                <Emblem icon="triangle-alert" look="bare" />
+                            </EmptyMedia>
+                            <EmptyTitle>{shown()}</EmptyTitle>
+                        </EmptyHeader>
+                        <EmptyContent>{solution()}</EmptyContent>
+                    </Empty>
+                </Show>
             )}
         </Show>
     );

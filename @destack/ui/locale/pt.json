@@ -2271,6 +2271,21 @@
             "locations": ["src/board/board.tsx"],
             "translation": "Opções de {$p0}"
         },
+        "1r56l9frxjutg": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} item so far}}",
+                "* {{{$count} items so far}}"
+            ],
+            "locations": ["src/object-layout/status.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} item até agora}}",
+                "* {{{$count} itens até agora}}"
+            ]
+        },
         "1r5ub6g179i90": {
             "source": "Numbered list",
             "context": "option",
@@ -6553,16 +6568,6 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Aumentar"
         },
-        "36w7wea34i83s": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Reading {$title}: {$count} item so far}}",
-                "* {{Reading {$title}: {$count} items so far}}"
-            ],
-            "locations": ["src/connection/source.tsx"],
-            "translation": ".input {$count :number} .match $count one {{Lendo {$title}: {$count} item até agora}} * {{Lendo {$title}: {$count} itens até agora}}"
-        },
         "36xbvz3mio3yd": {
             "source": "Hint",
             "context": "option",
@@ -8431,6 +8436,12 @@
                 "left {{Mover um pouco para a esquerda}}",
                 "* {{Mover um pouco para a direita}}"
             ]
+        },
+        "3sr29f60p3cfg": {
+            "source": "Getting your {$objects}",
+            "context": "title",
+            "locations": ["src/object-layout/status.tsx"],
+            "translation": "A carregar: {$objects}"
         },
         "3ssnk9lw8it9j": {
             "source": "New",

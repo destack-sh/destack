@@ -1,5 +1,6 @@
 import { source } from "@destack/bridge/object";
-import { argument, t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
+import type { IconName } from "@destack/icon";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { creating, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import {
@@ -30,9 +31,14 @@ import {
 } from "../empty/index.ts";
 import { Emblem } from "../emblem/index.ts";
 import { Loader } from "../loader/index.ts";
+import { problemOf } from "../connection/index.ts";
+import { Spinner } from "../spinner/index.ts";
 import { useIsSection } from "../section/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
 import { LAYOUT_PHASES } from "./phase.tsx";
+
+/** The text of a first listing, with how much arrived. */
+const PROGRESS = t`${plural(argument("count"), { one: "# item", other: "# items" })} so far`;
 
 /** The properties of a layout's content. */
 export interface ObjectLayoutContentProperties<Row extends ObjectRow> {
@@ -91,7 +97,10 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
 
     return (
         <Show when={isSourced()} fallback={<ObjectLayoutReason query={properties.query} />}>
-            <ObjectLayoutSources type={properties.query.catalog.type}>
+            <ObjectLayoutSources
+                type={properties.query.catalog.type}
+                icon={properties.query.layout().icon}
+            >
                 <ObjectLayoutReason query={properties.query} />
             </ObjectLayoutSources>
         </Show>
@@ -102,6 +111,8 @@ export function ObjectLayoutEmpty<Row extends ObjectRow>(properties: {
 function ObjectLayoutSources(properties: {
     /** The type. */
     readonly type: ObjectType;
+    /** The icon of the layout, the type's by default. */
+    readonly icon: IconName | undefined;
     /** What shows once they were read. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -116,13 +127,55 @@ function ObjectLayoutSources(properties: {
             },
         }),
     );
-    const isRead = () =>
-        !unread().some(({ definition }) => definition.packageId === properties.type.package.id);
+    const own = () =>
+        unread().filter(({ definition }) => definition.packageId === properties.type.package.id);
+    const running = () => own().filter((row) => problemOf(row) === undefined);
+    const count = () => running().reduce((sum, row) => sum + (row.count ?? 0), 0);
 
+    // leave the text to the problem where every listing failed
     return (
         <Show when={unread.status() !== "pending"} fallback={<Loader />}>
-            <Show when={isRead()}>{properties.children}</Show>
+            <Show
+                when={running().length > 0}
+                fallback={<Show when={own().length === 0}>{properties.children}</Show>}
+            >
+                <ObjectLayoutImport type={properties.type} icon={properties.icon} count={count()} />
+            </Show>
         </Show>
+    );
+}
+
+/** Render that the first objects of a type come in, with how much arrived. */
+function ObjectLayoutImport(properties: {
+    /** The type. */
+    readonly type: ObjectType;
+    /** The icon of the layout, the type's by default. */
+    readonly icon: IconName | undefined;
+    /** The number of records that arrived. */
+    readonly count: number;
+}): JSX.Element {
+    // title it by the type's objects
+    const locale = useLocale();
+    const declared = () => properties.type.declared;
+    const title = () =>
+        locale().render(t.context("title")`Getting your ${argument("objects")}`, {
+            objects: { ...declared().title, values: { count: 2 } },
+        });
+
+    return (
+        <Empty status="complete" role="status">
+            <EmptyHeader>
+                <EmptyMedia>
+                    <Emblem icon={properties.icon ?? declared().icon ?? "inbox"} look="bare" />
+                </EmptyMedia>
+                <EmptyTitle>{title()}</EmptyTitle>
+                <EmptyDescription>
+                    <Show when={properties.count > 0} fallback={<Spinner />}>
+                        {locale().render(PROGRESS, { count: properties.count })}
+                    </Show>
+                </EmptyDescription>
+            </EmptyHeader>
+        </Empty>
     );
 }
 

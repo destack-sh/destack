@@ -137,7 +137,7 @@ export const sourceAddress = defineScenario({
             click: ADD,
             then: [
                 { count: DIALOG, is: 0 },
-                { count: { text: `Reading ${PUBLIC_ADDRESS}: 240 items so far` }, is: 1 },
+                { count: { text: "240 items so far" }, is: 1 },
             ],
         },
     ],
@@ -474,8 +474,7 @@ export const sourceFollow = defineScenario({
             click: { role: "button", name: "Add 2 calendars" },
             then: [
                 { count: DIALOG, is: 0 },
-                { count: { text: "Reading ada@example.org: 240 items so far" }, is: 1 },
-                { count: { text: "Reading Work: 240 items so far" }, is: 1 },
+                { count: { text: "480 items so far" }, is: 1 },
                 { count: { text: "No events yet" }, is: 0 },
                 { count: OPEN, is: 0 },
             ],

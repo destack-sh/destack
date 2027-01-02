@@ -6,7 +6,7 @@ import {
     SourceProblem,
     SYNCED_CONDITION,
 } from "@destack/bridge/object";
-import { argument, plural, t } from "@destack/locale";
+import { t } from "@destack/locale";
 import type { Action, FindResult, ObjectAppearance } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
@@ -38,9 +38,6 @@ const ACCOUNT_PROBLEMS: ReadonlySet<SourceProblem> = new Set([
     "Uninstalled",
 ]);
 
-/** The text of the first listing, with how much arrived. */
-const READING = t`Reading ${argument("title")}: ${plural(argument("count"), { one: "# item", other: "# items" })} so far`;
-
 /** The action that solves a problem here. */
 const SOLUTIONS: Readonly<Partial<Record<SourceProblem, Action>>> = {
     Unreachable: source.action("refresh"),
@@ -71,7 +68,12 @@ export function useSources(
 
 /** Read the problem of a source, absent for none. */
 export function problemOf({ conditions }: SourceRow): SourceProblem | undefined {
-    return SourceProblem.safeParse(conditions[SYNCED_CONDITION]?.reason).data;
+    // read a failure of another kind as an invalid answer
+    const synced = conditions[SYNCED_CONDITION];
+
+    return synced?.status === "false"
+        ? (SourceProblem.safeParse(synced.reason).data ?? "Invalid")
+        : undefined;
 }
 
 /** Read the action that solves the problem of a source, absent for none. */
@@ -108,7 +110,7 @@ export function waitOf(row: SourceRow): string {
     }
 }
 
-/** Read the problem or the first listing of sources with one wait. */
+/** Read the problem of sources with one wait, absent for none. */
 export function useSourceMessage(
     definition: SourceType,
     rows: () => readonly [SourceRow, ...SourceRow[]],
@@ -126,13 +128,9 @@ export function useSourceMessage(
         const own = isAccountWide(row) ? row.title : (appearance()?.title ?? row.title);
         const values = { title: provider ?? own ?? { ...type, values: { count: 1 } } };
 
-        // tell the problem first
-        if (problem !== undefined) {
-            return locale().render(PROBLEM_MESSAGES[problem], values);
-        }
-        const count = rows().reduce((sum, each) => sum + (each.count ?? 0), 0);
-
-        return row.readAt === null ? locale().render(READING, { ...values, count }) : undefined;
+        return problem === undefined
+            ? undefined
+            : locale().render(PROBLEM_MESSAGES[problem], values);
     };
 }
 
@@ -186,7 +184,7 @@ interface SourceSolutionProperties {
     /** The sign-in to an account. */
     readonly request: ReturnType<typeof useSourceRequest>;
     /** The look of the button. */
-    readonly variant: "ghost" | "outline";
+    readonly variant: "default" | "ghost" | "outline";
 }
 
 /** Render the button that solves the problem of a source. */
@@ -240,7 +238,7 @@ export function SourceButton(properties: {
     /** The input that it starts with. */
     readonly given?: JsonObject;
     /** The look, without a frame by default. */
-    readonly variant?: "ghost" | "outline";
+    readonly variant?: "default" | "ghost" | "outline";
 }): JSX.Element {
     return (
         <ActionButton
