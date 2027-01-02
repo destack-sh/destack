@@ -151,7 +151,7 @@ test("cut a passage", () => {
         Search.of("").excerpt(text),
     ]).toEqual([
         { text: "We check the margins before the order…", firstNode: 0 },
-        { text: "…goes to the printer.", firstNode: 0 },
+        { text: "…goes to the printer. Done", firstNode: 0 },
         { text: "Two minutes…", firstNode: 0 },
         { text: "Done", firstNode: 0 },
         { text: "…京都庁で手紙を買う。東京…", firstNode: 0 },
@@ -170,7 +170,7 @@ test("cut the passage at a text's start", () => {
         Excerpt.start("\n \n"),
     ]).toEqual([
         { text: "Two minutes…", firstNode: 1 },
-        { text: "Two minutes of film, then the margins.", firstNode: 1 },
+        { text: "Two minutes of film, then the margins. Done", firstNode: 1 },
         { text: "Short", firstNode: 0 },
         undefined,
     ]);

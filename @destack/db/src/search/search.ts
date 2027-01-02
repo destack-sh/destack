@@ -53,18 +53,33 @@ export interface Excerpt {
     readonly firstNode: number;
 }
 
+/** Join a line with the lines after it, up to a length. */
+function joinLines(line: string, after: readonly string[], length: number): string {
+    let text = line;
+    for (const next of after) {
+        if (text.length >= length) {
+            break;
+        }
+        text = `${text} ${next.replace(/\s+/gu, " ").trim()}`.trimEnd();
+    }
+
+    return text;
+}
+
 /** The passages of texts, cut for showing where a search found an object. */
 export const Excerpt = {
-    /** Cut the passage at a text's start, from its first line with words, undefined for none. */
+    /** Cut the passage at a text's start, from its first words on, undefined for none. */
     start(text: string, length: number = EXCERPT_LENGTH): Excerpt | undefined {
         // find the first line with words, counting the nodes before it
         let nodes = 0;
-        for (const raw of text.split(LINE_END)) {
-            const line = raw.replace(/\s+/gu, " ").trim();
-            const isEmpty = line.replaceAll(NODE, "").trim() === "";
+        const lines = text.split(LINE_END);
+        for (const [index, raw] of lines.entries()) {
+            const own = raw.replace(/\s+/gu, " ").trim();
+            const isEmpty = own.replaceAll(NODE, "").trim() === "";
 
-            // cut a line with words at a space within the length
+            // cut a line with words, and those after it, at a space within the length
             if (!isEmpty) {
+                const line = joinLines(own, lines.slice(index + 1), length + 1);
                 const last = line.slice(0, length).lastIndexOf(" ");
                 const end =
                     line.length <= length || last === -1 ? Math.min(length, line.length) : last;
@@ -74,7 +89,7 @@ export const Excerpt = {
             }
             // count the nodes of a line without words
             else {
-                nodes += line.split(NODE).length - 1;
+                nodes += own.split(NODE).length - 1;
             }
         }
 
@@ -275,12 +290,17 @@ export class Search {
             return this.tokens.filter((token) => folded.includes(startOf(token))).length;
         });
         const most = Math.max(0, ...counts);
-        const stretch = most === 0 ? undefined : stretches[counts.indexOf(most)];
-        const line = stretch?.text.trim();
-        const [first] = line === undefined ? [] : this.ranges(line);
-        if (stretch === undefined || line === undefined || first === undefined) {
+        const index = counts.indexOf(most);
+        const stretch = most === 0 ? undefined : stretches[index];
+        const matched = stretch?.text.trim();
+        const [first] = matched === undefined ? [] : this.ranges(matched);
+        if (stretch === undefined || matched === undefined || first === undefined) {
             return undefined;
         }
+
+        // join a short line with the lines after it
+        const after = stretches.slice(index + 1).map((each) => each.text);
+        const line = joinLines(matched, after, first[1] + length);
 
         // start some words before the match, and end at a space
         const from = Math.max(0, first[0] - Math.floor(length / 3));
