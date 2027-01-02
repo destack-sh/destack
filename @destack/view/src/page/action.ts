@@ -204,6 +204,16 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly preview?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => () => void;
 }
 
+/** A run that moves some of the objects a person moves into a state. */
+interface ActionMove {
+    /** The action of the method, or the person's own for the objects no method moves. */
+    readonly action: Action;
+    /** The values the run starts with. */
+    readonly given: JsonObject;
+    /** Why the run asks for inputs. */
+    readonly asking: Asking;
+}
+
 /** A control as a person pressed it. */
 interface ActionPress {
     /** The control. */
@@ -720,8 +730,8 @@ export interface ActionRegistryOptions {
     readonly errors?: readonly PackageErrors[];
 }
 
-/** Why a run asks for inputs: missing values, another object, or a refusal. */
-type Asking = "missing" | "again" | "refused";
+/** Why a run asks for inputs: missing values, every value, another object, or a refusal. */
+type Asking = "missing" | "every" | "again" | "refused";
 
 /** Where a creation leaves the person: at the new object, or on the page. */
 type Destination = "object" | "page";
@@ -3608,7 +3618,9 @@ export class ActionRegistry {
                 : await this.#writable(action, first.values, first.asked);
 
         // ask a bare run for every value, a decided run or a creation for required ones
-        const isBare = Object.keys(given).length === 0 && call?.isCreation !== true;
+        const isBare =
+            asking === "every" || (Object.keys(given).length === 0 && call?.isCreation !== true);
+        const isFirst = asking === "missing" || asking === "every";
         const fields = asked.find(({ type }) => type.kind === "fields");
         const isLacking = isBare
             ? asked.length > 0
@@ -3616,9 +3628,7 @@ export class ActionRegistry {
               (fields !== undefined &&
                   (await this.#isDiffering(action, element, first.values, fields)));
         const isAsked =
-            (asking === "missing" && isLacking) ||
-            asking !== "missing" ||
-            (handler === undefined && call?.isDestructive === true);
+            !isFirst || isLacking || (handler === undefined && call?.isDestructive === true);
         const isNested = untrack(this.#questions) > 0;
 
         // start an asked run or a creation at the picked objects, then at the one target's values
@@ -3680,6 +3690,31 @@ export class ActionRegistry {
                 close();
 
                 return await this.#run(action, element, answered, asking, press, destination);
+            }
+
+            // move the objects through the methods of their moves
+            const moves = handler === undefined ? await this.#moves(action, resolved.values) : [];
+            if (moves.length > 0) {
+                close();
+
+                // stop at the first the person cancels
+                const results: unknown[] = [];
+                for (const move of moves) {
+                    const moved = await this.#run(
+                        move.action,
+                        element,
+                        move.given,
+                        move.asking,
+                        press,
+                        destination,
+                    );
+                    if (moved === undefined) {
+                        return undefined;
+                    }
+                    results.push(...moved);
+                }
+
+                return results;
             }
 
             // prepare the form for a refusal
@@ -3795,6 +3830,66 @@ export class ActionRegistry {
         } finally {
             close();
         }
+    }
+
+    /** List the runs moving objects into a state by its methods, none where no method does. */
+    async #moves(action: Action, values: JsonObject): Promise<readonly ActionMove[]> {
+        // find the state an update or a move of objects sets
+        const { call } = action;
+        const isMove = call?.object.method(call.method).kind === "move";
+        const [field, machine] =
+            Object.entries(call?.object.fields ?? {})
+                .map(([name, declared]) => [name, declared.machine] as const)
+                .find(
+                    ([name, each]) =>
+                        each !== undefined &&
+                        (isMove
+                            ? call?.template.inputAt(name) !== undefined
+                            : call?.field === name),
+                ) ?? [];
+        if (call?.target === undefined || field === undefined || machine === undefined) {
+            return [];
+        }
+
+        // leave a state that no method moves to
+        const to = values[call.template.inputAt(field) ?? field];
+        const isMoved = Object.values(machine.transitions).some(
+            (transition) => transition.to === to && transition.method !== undefined,
+        );
+        if (typeof to !== "string" || !isMoved) {
+            return [];
+        }
+
+        // find the method of each object's move from the state it is in
+        const given = schema.array(ObjectReference).parse([values[call.target] ?? []].flat());
+        const found = await Promise.all(
+            given.map(async (reference) => {
+                const from = (await this.#object(reference))?.row[field];
+                const method =
+                    typeof from === "string" ? StateMachine.method(machine, from, to) : undefined;
+
+                return { reference, method };
+            }),
+        );
+
+        // run each method on its objects, then the action on the others
+        const groups = Map.groupBy(found, ({ method }) => method);
+        const moves = [...groups].flatMap(([method, each]): ActionMove[] => {
+            if (method === undefined) {
+                return [];
+            }
+            const moving = call.object.action(method);
+            const on = moving.on(each.map(({ reference }) => reference));
+
+            return [{ action: moving, given: on, asking: "every" }];
+        });
+        const others = groups.get(undefined);
+        if (moves.length === 0 || others === undefined) {
+            return moves;
+        }
+        const rest = { ...values, ...action.on(others.map(({ reference }) => reference)) };
+
+        return [...moves, { action, given: rest, asking: "missing" }];
     }
 
     /** Report whether an action that a person ran from a control still runs, asking nothing. */
