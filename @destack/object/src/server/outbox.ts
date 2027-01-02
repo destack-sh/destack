@@ -544,23 +544,29 @@ export class Outbox {
         await this.#refresh();
     }
 
-    /** Push a failing mutation again at once, or a refused one's calls as a new mutation. */
+    /** Push a failing mutation again at once, or the calls of those refused alike as new ones. */
     async retry(id: string, origin: string): Promise<void> {
-        // queue the calls anew, as the home replays its answer to the refused one
-        const refused = this.refusals.value.find((each) => each.id === id);
-        if (refused !== undefined) {
-            const { environment } = this.#store;
-            await this.queue(
-                { id: sync.RequestId.create(environment), calls: refused.calls },
-                origin,
-                refused.actor,
-            );
-            await this.dismiss(id);
-        }
         // wake the push that waits to try again
-        else {
+        const refusals = this.refusals.value;
+        const refused = refusals.find((each) => each.id === id);
+        if (refused === undefined) {
             this.#wake();
+
+            return;
         }
+
+        // queue the calls anew in order, as the home replays its answer to a refused mutation
+        const key = Outbox.#refusalKey(refused);
+        for (const each of refusals.filter((other) => Outbox.#refusalKey(other) === key)) {
+            const next = sync.RequestId.create(this.#store.environment);
+            await this.queue({ id: next, calls: each.calls }, origin, each.actor);
+            await this.dismiss(each.id);
+        }
+    }
+
+    /** Key why a home refused a mutation: the reason with what it requires. */
+    static #refusalKey({ error }: sync.Refusal): string {
+        return canonicalize([error.code, error.reason ?? null, error.data ?? null]);
     }
 
     /** End the waits of the homes whose pushes fail, for their next attempts at once. */

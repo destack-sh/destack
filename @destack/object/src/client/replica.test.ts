@@ -3956,7 +3956,7 @@ test("send other changes past one its home does not know", async () => {
     });
 });
 
-test("send a refused change again with the text it wrote", async () => {
+test("send changes refused alike again with their text", async () => {
     // refuse each change a home gets until it is told otherwise
     let isRefusing = true;
     const { client, database, environment, simulation, pass } = await openPushing(
@@ -3978,31 +3978,37 @@ test("send a refused change again with the text it wrote", async () => {
                 return home.push(...given);
             },
     );
-    const refused = refusal(client.note.create({ title: "First" }));
+    const refused = [
+        refusal(client.note.create({ title: "First" })),
+        refusal(client.note.create({ title: "Second" })),
+    ];
     await pass(2_000);
-    const [change] = client.$sync.value.push.refusals;
+    const changes = client.$sync.value.push.refusals;
     const left = (await client.note.findMany()).map(({ title }) => title);
 
-    // send it again once the home takes it
+    // send both again by the first once the home takes them
     isRefusing = false;
-    await simulation.wait(client.$retry(present(change, "the refused change").id));
+    await simulation.wait(client.$retry(nth(changes, 0).id));
     const again = (await client.note.findMany()).map(({ title }) => title);
     await pass(2_000);
     worldTelemetry(environment).take();
 
     expect({
-        refused: await refused,
-        text: change?.text,
+        refused: await Promise.all(refused),
+        texts: changes.map(({ text }) => text),
         left,
-        again,
-        stored: await titles(database),
+        again: again.toSorted(),
+        stored: (await titles(database)).toSorted(),
         after: client.$sync.value.push,
     }).toEqual({
-        refused: ["FORBIDDEN", "FORBIDDEN", "the note is forbidden"],
-        text: "First",
+        refused: [
+            ["FORBIDDEN", "FORBIDDEN", "the note is forbidden"],
+            ["FORBIDDEN", "FORBIDDEN", "the note is forbidden"],
+        ],
+        texts: ["First", "Second"],
         left: [],
-        again: ["First"],
-        stored: ["First"],
+        again: ["First", "Second"],
+        stored: ["First", "Second"],
         after: { waiting: {}, refusals: [], failing: null },
     });
 });
