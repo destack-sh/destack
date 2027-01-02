@@ -163,6 +163,11 @@ export type Grouping = schema.Infer<typeof Grouping>;
 /** The keys of some groups of a layout's objects. */
 export const ObjectGroupKeys = schema.array(schema.string()).readonly();
 
+/** Where a list opens its objects: here as a page, or in a peek beside the list. */
+export const LayoutPlacement = schema.enum(["here", "peek"]);
+/** Where a list opens its objects. */
+export type LayoutPlacement = schema.Infer<typeof LayoutPlacement>;
+
 /** What the badge of a layout counts, such as the unread threads of an inbox. */
 const LayoutBadge = schema.object({
     /** The condition the objects counted meet, every object of the layout when absent. */
@@ -205,6 +210,8 @@ const layoutShape = schema.object({
     facets: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** Which objects in a final state show, all of them when absent. */
     completed: ObjectCompleted.exactOptional(),
+    /** Where it opens its objects, here when absent. */
+    placement: LayoutPlacement.exactOptional(),
     /** Whether a person's start page lists the objects. */
     isStart: schema.literal(true).exactOptional(),
 });
@@ -236,6 +243,7 @@ const arrangementShape = layoutShape.pick({
     totals: true,
     facets: true,
     completed: true,
+    placement: true,
 });
 /** How a person arranges a layout. */
 export type LayoutArrangement = schema.Infer<typeof arrangementShape>;
@@ -255,6 +263,7 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
             totals,
             facets,
             completed,
+            placement,
         } = layout;
 
         return arrangementShape.parse(
@@ -269,6 +278,7 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
                 totals,
                 facets,
                 completed,
+                placement,
             }),
         );
     },
