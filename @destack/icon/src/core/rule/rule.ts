@@ -42,7 +42,9 @@ const POINT_RADIUS = 1.1;
 
 /** The marks drawn for small placements, read before any icon of the same name. */
 const MARKS: Readonly<Record<string, string>> = {
-    cog: '<path d="M10.70 7.69L10.70 5.40L13.30 5.40L13.30 7.69A4.5 4.5 0 0 1 15.08 8.72L17.07 7.57L18.37 9.83L16.38 10.97A4.5 4.5 0 0 1 16.38 13.03L18.37 14.17L17.07 16.43L15.08 15.28A4.5 4.5 0 0 1 13.30 16.31L13.30 18.60L10.70 18.60L10.70 16.31A4.5 4.5 0 0 1 8.92 15.28L6.93 16.43L5.63 14.17L7.62 13.03A4.5 4.5 0 0 1 7.62 10.97L5.63 9.83L6.93 7.57L8.92 8.72A4.5 4.5 0 0 1 10.70 7.69Z"/><path d="M13.9 12a1.9 1.9 0 1 1 -3.8 0a1.9 1.9 0 1 1 3.8 0Z"/>',
+    cog: '<path d="M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12ZM12 7V3M12 21V17M16.33 9.5L19.79 7.5M16.33 14.5L19.79 16.5M7.67 9.5L4.21 7.5M7.67 14.5L4.21 16.5"/>',
+    pause: '<path d="M8 4.5V19.5M16 4.5V19.5"/>',
+    kanban: '<path d="M4.5 4V20M12 4V11M19.5 4V15.5"/>',
     "exclamation-point":
         '<path d="M12 3.5v11"/><path d="M13.1 18.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none"/>',
     diagonal: '<path d="M17 7 7 17"/>',
