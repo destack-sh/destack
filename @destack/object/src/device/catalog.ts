@@ -186,7 +186,10 @@ export class DeviceCatalog {
 
             return undefined;
         } catch (error) {
-            if (ObjectError.is(error, "DECLARATION_INVALID")) {
+            if (
+                ObjectError.is(error, "DECLARATION_INVALID") ||
+                ObjectError.is(error, "DECLARATION_UNSUPPORTED")
+            ) {
                 return error;
             }
             throw error;
