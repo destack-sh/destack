@@ -15,26 +15,34 @@ export type InputOf<Input> = Input extends InputSchema
     ? Input
     : schema.Object<{ readonly [Name in keyof Input]: FieldSchema<Input[Name]> }>;
 
-/** The schema of a field's value as an input, absent or null where the field is optional. */
+/** The schema of a field's value as an input: null where nullable, and absent where optional. */
 type FieldSchema<Member> =
     Member extends Field<infer Configuration>
         ? Configuration["required"] extends true
             ? schema.Schema<Exclude<MemberValue<Member, "insert">, undefined>>
-            : schema.ExactOptional<schema.Schema<NonNullable<MemberValue<Member, "insert">> | null>>
+            : Configuration["nullable"] extends true
+              ? schema.Schema<NonNullable<MemberValue<Member, "insert">> | null>
+              : schema.ExactOptional<
+                    schema.Schema<NonNullable<MemberValue<Member, "insert">> | null>
+                >
         : never;
 
 /** What every method input answers. */
 export const InputSchema = {
     /** Read the schema of an input given as a schema or as fields. */
     of(input: InputSchema | InputFields): InputSchema {
-        // take a schema as it is, else each field's value schema, optional and null where the field is
+        // take a schema as it is, else each field's value schema, null and absent where the field is
         if (input instanceof schema.Object || input instanceof schema.Union) {
             return input;
         }
         const shape = Object.fromEntries(
             Object.entries(input).map(([name, field]) => [
                 name,
-                field.required ? field.json : field.json.nullable().exactOptional(),
+                field.required
+                    ? field.json
+                    : field.isNullable
+                      ? field.json.nullable()
+                      : field.json.nullable().exactOptional(),
             ]),
         );
 

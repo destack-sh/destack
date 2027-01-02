@@ -469,6 +469,8 @@ export interface FieldConfiguration {
     readonly value: ColumnValue;
     /** Whether every object must have a value. */
     readonly required: boolean;
+    /** Whether an input requires a value or null. */
+    readonly nullable: boolean;
     /** Whether creation supplies a value the caller omits. */
     readonly default: boolean;
     /** Whether reading the value requires a separate permission. */
@@ -550,6 +552,7 @@ type FieldConfigurationOf<
     readonly type: Options extends { readonly type: infer Type } ? Type : FieldType;
     readonly value: Options["value"];
     readonly required: Options extends { readonly required: infer Flag } ? Flag : true;
+    readonly nullable: false;
     readonly default: Options extends { readonly default: infer Flag } ? Flag : false;
     readonly guarded: Options extends { readonly guarded: infer Flag } ? Flag : false;
     readonly written: Options extends { readonly written: infer Flag } ? Flag : true;
@@ -759,6 +762,7 @@ type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends F
     readonly relation: Configuration["relation"];
     readonly inverse: Configuration["inverse"];
     readonly required: Flags["required"];
+    readonly nullable: Configuration["nullable"];
     readonly default: Flags["isDefault"];
     readonly guarded: Flags["guarded"];
     readonly written: Flags["written"];
@@ -1022,6 +1026,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly isLocal?: boolean;
     /** Whether no input shows the value. */
     readonly isHidden?: boolean;
+    /** Whether an input requires a value or null. */
+    readonly isNullable?: Configuration["nullable"];
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption?: Encryption;
     /** The permissions reading or writing the value requires. */
@@ -1082,6 +1088,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly isLocal: boolean;
     /** Whether no input shows the value. */
     readonly isHidden: boolean;
+    /** Whether an input requires a value or null. */
+    readonly isNullable: Configuration["nullable"];
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption: Encryption;
     /** The permissions reading or writing the value requires. */
@@ -1111,6 +1119,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.isOpen = definition.isOpen ?? false;
         this.isLocal = definition.isLocal ?? false;
         this.isHidden = definition.isHidden ?? false;
+        this.isNullable = definition.isNullable ?? false;
         this.encryption = definition.encryption ?? "randomized";
         this.access = definition.access;
         this.#build = definition.build;
@@ -1701,6 +1710,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.#with({ ...this.#flags, required: false });
     }
 
+    /** Require a value or null, for a field of a method's input. */
+    nullable(): Field<
+        Override<Configuration, { readonly required: false; readonly nullable: true }>
+    > {
+        return new Field<
+            Override<Configuration, { readonly required: false; readonly nullable: true }>
+        >({ ...this.#options, ...this.#flags, required: false, isNullable: true });
+    }
+
     /** Supply a value when creation omits the field. */
     default(
         value: DefaultOf<Configuration>,
@@ -2180,6 +2198,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** List the fields an object has for this one under a property. */
     expand(property: string): Readonly<Record<string, Field>> {
+        // refuse a modifier of inputs
+        if (this.isNullable) {
+            throw new TypeError(`field '${property}' is invalid: only an input is nullable`);
+        }
+
         // store a struct's or variant's members each in their own columns
         if (this.source.builder === "struct" || this.source.builder === "variant") {
             return Object.fromEntries(
@@ -2536,6 +2559,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             isOpen: this.isOpen,
             isLocal: this.isLocal,
             isHidden: this.isHidden,
+            isNullable: this.isNullable,
             encryption: this.encryption,
             ...(this.access === undefined ? {} : { access: this.access }),
         };
