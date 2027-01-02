@@ -426,7 +426,11 @@ test("take a token toward a space's MCP endpoint in that space alone", async () 
 });
 
 /** Open a space's Home as a person in their browser, up to a page of it or of the universe. */
-async function visitHome(opened: Awaited<ReturnType<typeof openHome>>, person: TestPerson) {
+async function visitHome(
+    opened: Awaited<ReturnType<typeof openHome>>,
+    person: TestPerson,
+    path = "/",
+) {
     // sign the person in at the universe
     const { world, computer: listener } = opened.computer;
     const { universe } = world;
@@ -445,7 +449,7 @@ async function visitHome(opened: Awaited<ReturnType<typeof openHome>>, person: T
 
     // follow Home's sign-in until it answers a page of its own, or the universe asks
     const origin = await spaceOriginOf(opened);
-    let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+    let response = await listener.fetch(new Request(`${origin}${path}`, { headers: DOCUMENT }));
     let location = header(response, "location");
     while (URL.canParse(location)) {
         const cookie = firstCookie(response);
@@ -472,6 +476,11 @@ test("open a space's Home without a question", async () => {
         await visitHome(home, guest),
     ];
 
+    // request a permission that everything in the home gives
+    const { packageId, type, name } = setting.permission("write");
+    const query = new URLSearchParams({ package: packageId, type, name, return: "/" });
+    visits.push(await visitHome(home, owner, `/.destack/request?${query.toString()}`));
+
     // read what each person gave Home
     const grants = await universe.storage.database
         .select({ person: accessGrant.scope, permissions: accessGrant.permissions })
@@ -493,7 +502,7 @@ test("open a space's Home without a question", async () => {
         owner: [...new Set(given(owner))].toSorted(),
         guest: given(guest),
     }).toEqual({
-        asked: [undefined, undefined, undefined],
+        asked: [undefined, undefined, undefined, undefined],
         owner: ["home", "space"],
         guest: ["space", "space itself"],
     });
