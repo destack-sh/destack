@@ -942,6 +942,51 @@ test("send changes to a home while another one fails, reporting that one once", 
     });
 });
 
+test.each([
+    { failure: Failure.http("NOT_FOUND", "the home is away"), level: "ERROR" },
+    {
+        failure: {
+            ...Failure.http("UNAUTHORIZED", "the session ended"),
+            reason: "SESSION_UNAUTHENTICATED",
+        },
+        level: "WARN",
+    },
+])("log failed pushes and the recovery as $level", async ({ failure, level }) => {
+    // fail every push of a change for more than an hour
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const served = await serveHomes(world);
+    const id = await setTheme(served.home, "light");
+    let isFailing = true;
+    const { client } = await openRoom(world, served, {
+        block: (home) => {
+            if (isFailing && home === personId) {
+                throw Failure.error(failure);
+            }
+        },
+    });
+    await replicatedTo(client, id);
+    const theme = client.preference.update({ id, value: "dark" });
+    await theme.predicted;
+    await simulation.wait(world.clock.sleep(65 * 60_000, new AbortController().signal));
+
+    // answer it, and read the warning, the report and the recovery
+    isFailing = false;
+    await simulation.wait(theme);
+    const telemetry = worldTelemetry(world);
+    const logged = telemetry
+        .records()
+        .filter(({ event }) => event === "exception" || event === "destack.outbox.recovered")
+        .map(({ severity, attributes }) => [severity, attributes["exception.message"]]);
+    telemetry.take();
+
+    expect(logged).toEqual([
+        ["WARN", failure.message],
+        [level, `the changes for '${personId}' are blocked: ${failure.message}`],
+        ["INFO", undefined],
+    ]);
+});
+
 test("send undo of enclosing writes home", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
@@ -4221,7 +4266,7 @@ test("back off after dropped connections", async () => {
         await tasks.close();
     });
 
-    // confirm the note after two captured failures with doubling retry waits, moving time for them
+    // confirm the note after two failures with doubling retry waits, moving time for them
     const created = client.note.create({ title: "Ideas" });
     await simulation.wait(created);
     const waits = attempts.slice(1).map((at, position) => at - nth(attempts, position));
@@ -4231,11 +4276,7 @@ test("back off after dropped connections", async () => {
             .map((captured) => captured.message),
         attempts.length,
         nth(waits, 0) >= 20 && nth(waits, 1) >= 40,
-    ]).toEqual([
-        ["connection is unavailable: dropped", "connection is unavailable: dropped"],
-        3,
-        true,
-    ]);
+    ]).toEqual([["connection is unavailable: dropped"], 3, true]);
 });
 
 /** Reach a home over a remote whose pushes go another way. */

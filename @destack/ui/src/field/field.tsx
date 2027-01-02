@@ -391,11 +391,12 @@ export const Field = defineComponent({
             }
         };
         const leave = (event: FocusEvent & { readonly currentTarget: HTMLElement }): void => {
-            // stay while the focus does, or leaves with the window
+            // stay while the focus does or leaves with the window, and skip a field that unmounts
             const { currentTarget, relatedTarget } = event;
             const { ownerDocument } = currentTarget;
             const isInside = relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
-            if (isInside || !ownerDocument.hasFocus()) {
+            const isUnmounted = press?.signal.aborted === true;
+            if (isInside || isUnmounted || !ownerDocument.hasFocus()) {
                 return;
             }
             const settle = (): void => {

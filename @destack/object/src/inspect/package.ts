@@ -18,6 +18,7 @@ import { comment } from "../comment/comment.ts";
 import { revision } from "../history/revision.ts";
 import { ObjectType } from "../object/object.ts";
 import { cover } from "../cover/cover.ts";
+import { Action } from "../declare/action.ts";
 import type { Package, PackageIdentity } from "../declare/package.ts";
 import { compareSandbox } from "./sandbox.ts";
 
@@ -66,6 +67,9 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         }
     }
 
+    // refuse an action of a layout that the package does not declare
+    requireLayoutActions(types, Object.values(handle.actions));
+
     // refuse a mount answering below an object's routes, which would take its calls
     const roots = new Set<string | undefined>();
     const routers: ProcedureRouter[] = objects.map((object) => object.procedures);
@@ -107,6 +111,29 @@ export function describePackage(handle: Package & PackageIdentity): PackageDescr
         capabilities: handle.capabilities,
         errors: handle.errors.describe(),
     });
+}
+
+/** Refuse a layout with an action of a package's own types that the package does not declare. */
+function requireLayoutActions(types: readonly ObjectType[], actions: readonly Action[]): void {
+    // list the actions the package declares, and those its types derive
+    const derived = types.flatMap((each) => each.listedActions);
+    const names = new Set([...actions, ...derived].map(({ name }) => name));
+
+    // leave an action of another package, which shows where its package is installed
+    const prefixes = types.map((each) => Action.nameOf(each, ""));
+    for (const type of types) {
+        for (const layout of type.presentation.layouts ?? []) {
+            const unknown = layout.actions?.find(
+                (name) => !names.has(name) && prefixes.some((prefix) => name.startsWith(prefix)),
+            );
+            if (unknown !== undefined) {
+                throw PackageError.of(
+                    "DEFINITION_INVALID",
+                    `action '${unknown}' of layout '${layout.name}' in object '${type.name}' is invalid: the package declares '${[...names].toSorted().join(", ")}'`,
+                );
+            }
+        }
+    }
 }
 
 /** Plan a package's caller, mount, access and sandbox changes between releases. */

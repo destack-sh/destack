@@ -1,10 +1,11 @@
+import { Failure } from "@destack/error";
 import { ScreenArea, type ScreenPlace, type ScreenSize } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { Emblem } from "../emblem/index.ts";
 import { Tile, TileMedia, TileTitle } from "../tile/index.ts";
-import { WidgetContent, WidgetGrid, WidgetItem } from "./widget.tsx";
+import { WidgetContent, WidgetFailure, WidgetGrid, WidgetItem } from "./widget.tsx";
 
 /** A widget of the scenarios. */
 interface Example {
@@ -115,6 +116,36 @@ export const widgetScreen = defineScenario({
     interaction: viewInteraction,
     name: "screen",
     render: () => <Screen isEditing={false} />,
+    when: [],
+});
+
+/** Show a failure in a wide, a narrow and a low widget. */
+export const widgetFailures = defineScenario({
+    of: WidgetItem,
+    interaction: viewInteraction,
+    name: "failures",
+    render: () => (
+        <WidgetGrid label="Home" isEditing={false}>
+            <For
+                each={EXAMPLES.filter(({ id }) => ["Greeting", "Search", "Today"].includes(id))}
+                keyed={({ id }) => id}
+            >
+                {(widget) => (
+                    <WidgetItem
+                        id={widget().id}
+                        label={widget().id}
+                        place={widget().place}
+                        size={widget().size}
+                    >
+                        <WidgetFailure
+                            failure={Failure.http("INTERNAL_SERVER_ERROR", "broken")}
+                            retry={() => {}}
+                        />
+                    </WidgetItem>
+                )}
+            </For>
+        </WidgetGrid>
+    ),
     when: [],
 });
 

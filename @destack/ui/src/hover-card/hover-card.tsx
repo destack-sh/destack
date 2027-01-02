@@ -167,6 +167,10 @@ export function HoverCardTrigger<Payload = unknown>(
         [],
         mergeProperties(hover.attributes(), {
             "data-preview": "",
+            // open the card from the keyboard too
+            get tabindex() {
+                return properties.href === undefined ? 0 : undefined;
+            },
             get "data-popup-open"() {
                 return card.state.isFrom(element) ? "" : undefined;
             },

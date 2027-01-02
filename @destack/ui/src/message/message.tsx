@@ -3,6 +3,7 @@ import { field } from "@destack/object";
 import type { Clock } from "@destack/environment";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { transition } from "@destack/theme/motion";
 import * as typography from "@destack/theme/text";
 import {
@@ -157,9 +158,6 @@ const styles = style.create({
         minWidth: 0,
         color: color.foreground,
         fontWeight: weight.medium,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     time: {
         flexShrink: 0,
@@ -169,9 +167,6 @@ const styles = style.create({
     description: {
         flexBasis: "100%",
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     footer: {
         display: "flex",
@@ -511,7 +506,11 @@ export function MessageHeader(properties: MessageElementProperties): JSX.Element
 
 /** Render the name of who wrote a message, in its header. */
 export function MessageAuthor(properties: MessageElementProperties<HTMLSpanElement>): JSX.Element {
-    return renderElement("span", "message-author", properties, [typography.text.sm, styles.author]);
+    return renderElement("span", "message-author", properties, [
+        typography.text.sm,
+        truncate,
+        styles.author,
+    ]);
 }
 
 /** Render when a message was written, at the end of its author's line. */
@@ -521,7 +520,7 @@ export function MessageTime(properties: MessageElementProperties<HTMLSpanElement
 
 /** Render a line below a message's author, such as who it is to. */
 export function MessageDescription(properties: MessageElementProperties): JSX.Element {
-    return renderElement("div", "message-description", properties, styles.description);
+    return renderElement("div", "message-description", properties, [truncate, styles.description]);
 }
 
 /** Render what stands below a message, such as whether it was read, or its actions. */

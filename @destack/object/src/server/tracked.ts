@@ -218,9 +218,7 @@ export const TrackedHistory = {
 
         // find the caller's latest revision (a brand-new object created here has no prior revision)
         const table = revision.table;
-        const caller = Subject.object(
-            present(context.caller.subject, "the author of a tracked change"),
-        );
+        const caller = Subject.object(present(context.author, "the author of a tracked change"));
         const actors = [...context.caller.actors];
         const isRevised =
             change.before !== undefined ||
@@ -229,9 +227,10 @@ export const TrackedHistory = {
             ? await TrackedHistory.latestRevision(context, { parent, caller }, change.from.log)
             : undefined;
 
-        // continue a revision of this transaction
+        // continue a revision this transaction wrote
         const isSameTransaction =
-            latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
+            latest !== undefined &&
+            context.transaction.changes.change(table, { id: latest.id }) !== undefined;
 
         // tell a change of phase, such as a move to the trash, from an edit
         const marksOf = (names: readonly string[]) =>
@@ -402,7 +401,7 @@ export const TrackedHistory = {
 
         // write the deletion of an object that no call marked before, beside the missing parent
         if (deletion === undefined) {
-            const caller = present(context.caller.subject, "the author of a tracked change");
+            const caller = present(context.author, "the author of a tracked change");
             await context.transaction.write({
                 table,
                 before: null,
@@ -446,9 +445,7 @@ export const TrackedHistory = {
                 id: Identifier.create("revision", context.execution.store.environment),
                 scope: context.scope,
                 parent,
-                caller: Subject.object(
-                    present(context.caller.subject, "the author of a tracked change"),
-                ),
+                caller: Subject.object(present(context.author, "the author of a tracked change")),
                 actors: [...context.caller.actors],
                 kind: share.after === null ? "revoke" : "grant",
                 requestId: context.requireRequestId(),
@@ -699,7 +696,7 @@ export const TrackedHistory = {
                         target.isDecidedByRecord(term.permission) &&
                         target.table[TABLE].retention !== "history"
                             ? new TypeError(
-                                  `object '${recorder.name}' records history but reads through '${target.name}', which has no history`,
+                                  `object '${recorder.name}' records history but reads through '${target.name}', which has no history: add tracked() to the traits of '${target.name}'`,
                               )
                             : TrackedHistory.refusal(recorder, target, term.permission, served);
                     if (refused !== undefined) {

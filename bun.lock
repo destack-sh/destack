@@ -91,6 +91,8 @@
         "@destack/telemetry": "workspace:*",
       },
       "devDependencies": {
+        "@destack/identity": "workspace:*",
+        "@destack/machine": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.5.0",
       },
@@ -330,6 +332,7 @@
         "@destack/error": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/locale": "workspace:*",
+        "@destack/notification": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
@@ -337,6 +340,7 @@
         "@destack/vault": "workspace:*",
       },
       "devDependencies": {
+        "@destack/email": "workspace:*",
         "@destack/event": "workspace:*",
         "@destack/installation": "workspace:*",
         "@destack/machine": "workspace:*",
@@ -950,6 +954,7 @@
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/error": "workspace:*",
         "@destack/icon": "workspace:*",
         "@destack/installation": "workspace:*",
@@ -962,7 +967,6 @@
         "@destack/sync": "workspace:*",
       },
       "devDependencies": {
-        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/machine": "workspace:*",
@@ -972,12 +976,10 @@
         "@types/bun": "1.5.0",
       },
       "peerDependencies": {
-        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/test": "workspace:*",
       },
       "optionalPeers": [
-        "@destack/email",
         "@destack/environment",
         "@destack/test",
       ],

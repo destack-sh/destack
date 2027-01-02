@@ -10,6 +10,7 @@ import {
     type ResultOf,
 } from "@destack/object";
 import { Account, account } from "../object/account.ts";
+import type { UniverseOrigin } from "../address/address.ts";
 import { AccountHandle, type HandleAvailability } from "../address/handle.ts";
 import { COLLABORATOR, space } from "../object/space.ts";
 import { user } from "../object/user.ts";
@@ -24,42 +25,49 @@ import { AccountError } from "../error/error.ts";
 /** The candidate handles one suggestion reads at once. */
 const SUGGESTION_BATCH = 100;
 
-/** Serve users. */
-export const userServer: ObjectServer<typeof user> = {
-    controllers: contactControllers,
-    methods: {
-        update,
-        suggestHandle,
-        checkHandle,
-        invitations,
-        accept,
-        recipient: async (call) => {
-            // read the person's guarded profile, clients and live sessions, which only account reveals
-            const { id } = call.target;
-            const person = await call.reveal(user).findFirst({ where: { id } });
-            const clients = await call.reveal(client).findMany({ where: { scope: id } });
-            const sessions = await call.reveal(session).findMany({
-                where: { scope: id, revokedAt: { isNull: true }, expiresAt: { gt: call.now } },
-            });
+/** Serve users, whose emails link to the universe. */
+export function userServer(universe: UniverseOrigin): ObjectServer<typeof user> {
+    return {
+        controllers: contactControllers,
+        methods: {
+            update,
+            suggestHandle,
+            checkHandle,
+            invitations,
+            accept,
+            recipient: async (call) => {
+                // read the person's guarded profile, clients and live sessions, which only account reveals
+                const { id } = call.target;
+                const person = await call.reveal(user).findFirst({ where: { id } });
+                const clients = await call.reveal(client).findMany({ where: { scope: id } });
+                const sessions = await call.reveal(session).findMany({
+                    where: { scope: id, revokedAt: { isNull: true }, expiresAt: { gt: call.now } },
+                });
 
-            return Recipient.of(present(person, `the profile of ${id}`), clients, sessions);
-        },
-        membership,
-        // sign the person out on their computers and at spaces before they are suspended or deleted
-        suspend: async (call, next) => {
-            await Client.revoke(call, { scope: call.target.id });
-            await SpaceSession.revoke(call, { scope: call.target.id });
+                return Recipient.of(
+                    present(person, `the profile of ${id}`),
+                    clients,
+                    sessions,
+                    universe,
+                );
+            },
+            membership,
+            // sign the person out on their computers and at spaces before they are suspended or deleted
+            suspend: async (call, next) => {
+                await Client.revoke(call, { scope: call.target.id });
+                await SpaceSession.revoke(call, { scope: call.target.id });
 
-            return next();
-        },
-        delete: async (call, next) => {
-            await Client.revoke(call, { scope: call.target.id });
-            await SpaceSession.revoke(call, { scope: call.target.id });
+                return next();
+            },
+            delete: async (call, next) => {
+                await Client.revoke(call, { scope: call.target.id });
+                await SpaceSession.revoke(call, { scope: call.target.id });
 
-            return next();
+                return next();
+            },
         },
-    },
-};
+    };
+}
 
 /** Change a user. */
 async function update(

@@ -244,11 +244,6 @@ export const NotificationState = Object.assign(
             return placeholder.success ? Now.parse(placeholder.data.placeholder) : undefined;
         },
 
-        /** Report whether time alone puts an object in a state, such as an overdue task. */
-        isTimed(state: { readonly where?: unknown; readonly rows?: unknown }): boolean {
-            return state.rows === undefined && timesIn(state.where) > 0;
-        },
-
         /** Describe a state for manifests, following only the given packages' types. */
         describe(
             name: string,
@@ -684,7 +679,7 @@ export class NotificationType {
 
         return {
             actor: occurrence.actor === undefined ? null : Subject.object(occurrence.actor),
-            title: locale.render(content.title, { actor: input.actor(locale) }),
+            title: locale.render(input.title ?? content.title, { actor: input.actor(locale) }),
             body,
             icon: input.emoji === undefined ? { icon: icon ?? "bell" } : { emoji: input.emoji },
             summary: locale.render(summary, { count }),
@@ -1153,6 +1148,8 @@ export interface NotifyInput {
     readonly recipients: readonly Subject[];
     /** Why they receive it. */
     readonly reason: Reason;
+    /** What happened, the declaration's sentence by default. */
+    readonly title?: Message;
     /** Render its change in a recipient's locale. */
     readonly change: (locale: Localization) => Change;
     /** The revision it is about, absent for a state. */

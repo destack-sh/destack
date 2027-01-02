@@ -1,8 +1,9 @@
 import { accessRelationship, principal } from "@destack/access";
 import accountPackage from "@destack/account/package";
+import { SourceExport } from "@destack/bridge/server";
 import { ConnectionCredential } from "@destack/connection/server";
 import { connection } from "@destack/connection/object";
-import { type Row, TABLE, Table, TableState } from "@destack/db";
+import { type ColumnRestore, type Row, TABLE, Table, TableState } from "@destack/db";
 import { DatabaseHandle, DatabaseSnapshot, PageWriter, SnapshotPage } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { personalKey } from "@destack/event";
@@ -320,6 +321,7 @@ export class SpaceExport {
         const written: DatabaseSnapshot["tables"] = {};
         const editions = { ...snapshot.editions };
         const installed = await this.#installed(snapshot);
+        const sources = await this.#sources(snapshot);
         for (const [name, pages] of Object.entries(snapshot.tables)) {
             // refuse a table that no file has
             const table = described.get(name);
@@ -345,6 +347,8 @@ export class SpaceExport {
                 )) {
                     yield encoded
                         .filter((row) => !isShare(table, row, file.space))
+                        .map((row) => (SourceExport.has(table) ? sources.row(table, row) : row))
+                        .filter((row) => row !== undefined)
                         .map((row) => Table.decode(table, encrypt(row)))
                         .map((row) => installed.row(installable, row))
                         .filter((row) => row !== undefined);
@@ -361,6 +365,17 @@ export class SpaceExport {
         return { tables: written, editions };
     }
 
+    /** Find the sources that a file has. */
+    async #sources(snapshot: DatabaseSnapshot): Promise<SourceExport> {
+        // read the sources
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const pages = DatabaseSnapshot.encoded(blobs, snapshot, SourceExport.table, environment);
+        const rows = (await Array.fromAsync(pages)).flat();
+
+        return new SourceExport(rows, environment.clock.now());
+    }
+
     /** Find how the space imports the installations of a file. */
     async #installed(snapshot: DatabaseSnapshot): Promise<InstallationImport> {
         // read the rows
@@ -371,10 +386,11 @@ export class SpaceExport {
 
             return (await Array.fromAsync(pages)).flat().map((row) => parse(row));
         };
-        const [rows, revisions, builds] = await Promise.all([
+        const [rows, revisions, builds, access] = await Promise.all([
             rowsOf(installation.table, (row) => InstallationRow.parse(row)),
             rowsOf(installationRevision.table, (row) => RevisionRow.parse(row)),
             rowsOf(build.table, (row) => BuildRow.parse(row)),
+            rowsOf(accessRelationship, (row) => row),
         ]);
 
         // find the code and the trust of each installation
@@ -407,6 +423,13 @@ export class SpaceExport {
         return new InstallationImport({
             installations: releases,
             builds: new Set(recorded.map(({ id }) => id)),
+            secrets: new Set(
+                access
+                    .filter(({ subjectType }) => subjectType === principal.installation.name)
+                    .filter(({ objectType }) => objectType === secret.name)
+                    .filter(({ relation }) => relation === "custodian")
+                    .map(({ objectId }) => objectId),
+            ),
         });
     }
 
@@ -505,12 +528,17 @@ export class SpaceExport {
         }
     }
 
-    /** Write a row of a file with encrypted values, refusing one that has no readable value. */
+    /** Encrypt the values that an app restores, refusing one that is not readable. */
     #encrypt(table: Table, row: JsonObject): JsonObject {
         // encrypt each value
         const { cipher } = this.#space.database.state;
         const written = { ...row };
-        for (const [property, name] of encryptedOf(table)) {
+        for (const [property, name, restore] of encryptedOf(table)) {
+            // leave out a value that the app does not restore
+            if (restore === "none") {
+                delete written[property];
+                continue;
+            }
             const value = row[property];
             if (value === null || value === undefined) {
                 continue;
@@ -526,12 +554,17 @@ export class SpaceExport {
         return written;
     }
 
-    /** Write a row for a file with readable values. */
+    /** Write a row for a file with the readable values that its app restores. */
     #decrypt(table: Table, row: JsonObject): JsonObject {
         // decrypt each value
         const { cipher } = this.#space.database.state;
         const written = { ...row };
-        for (const [property, name] of encryptedOf(table)) {
+        for (const [property, name, restore] of encryptedOf(table)) {
+            // leave out a value that the file lacks
+            if (restore === "none") {
+                delete written[property];
+                continue;
+            }
             const text = schema.string().nullish().parse(row[property]);
             if (text !== null && text !== undefined) {
                 const key = present(cipher, "the key of the database");
@@ -601,6 +634,7 @@ export class SpaceExport {
             })),
             omitted: [
                 ...(await this.#omitted(stored)),
+                ...(await this.#withheld(snapshot, stored, applied)),
                 ...(await this.#shared(snapshot, ancestors, stored)),
                 ...(await this.#purged(snapshot, stored, applied)),
                 ...backup.omitted.filter(({ kind }) => kind === "file"),
@@ -614,6 +648,7 @@ export class SpaceExport {
         const written: DatabaseSnapshot["tables"] = {};
         const editions = { ...stored.editions };
         const replaced = new Set<Digest>([digest, rows]);
+        const sources = await this.#sources(stored);
         for (const [name, pages] of Object.entries(tables)) {
             // leave out a table that belongs to the space alone
             const table = applied.get(name);
@@ -636,6 +671,8 @@ export class SpaceExport {
             )) {
                 const changed = encoded
                     .filter((row) => !isShare(table, row, snapshot.space))
+                    .map((row) => (SourceExport.has(table) ? sources.row(table, row) : row))
+                    .filter((row) => row !== undefined)
                     .map((row) => this.#decrypt(table, row));
                 if (changed.length > 0) {
                     const text = canonicalize(changed);
@@ -814,10 +851,71 @@ export class SpaceExport {
                 title: schema.string().parse(name),
             }));
 
+        // list the sources that the file lacks
+        const sources = (await read(SourceExport.table))
+            .filter((row) => !SourceExport.isIncluded(SourceExport.table[TABLE].encode(row)))
+            .map(({ id, title }) => ({
+                kind: "connection" as const,
+                count: 1,
+                id: schema.string().parse(id),
+                title: schema.string().parse(title ?? id),
+            }));
+
         return [
             ...connections.filter(({ id }) => valued.has(ConnectionCredential.secret(id))),
+            ...sources,
             ...secrets,
         ];
+    }
+
+    /** List the sensitive fields whose values a file lacks, refusing one that needs a value. */
+    async #withheld(
+        { types }: Pick<SpaceSnapshot, "types">,
+        rows: DatabaseSnapshot,
+        applied: ReadonlyMap<string, Table>,
+    ): Promise<BackupOmission[]> {
+        // find the tables with such fields
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const omissions: BackupOmission[] = [];
+        for (const [name, table] of applied) {
+            const isListed = isArchived(table) && !isAccess(table);
+            const encrypted = isListed ? encryptedOf(table) : [];
+            const fields = encrypted.filter(([, , restore]) => restore === "none");
+            if (fields.length === 0) {
+                continue;
+            }
+
+            // count the values of each a page at a time, without those of objects in the trash
+            const object = types[name]?.type ?? name;
+            const needed = fields.find(
+                ([property]) => table[TABLE].columns[property]?.definition.nullable === false,
+            );
+            const counts = new Map<string, number>();
+            for await (const page of DatabaseSnapshot.encoded(blobs, rows, table, environment)) {
+                if (needed !== undefined && page.length > 0) {
+                    throw InstallationError.of(
+                        "DEFINITION_INVALID",
+                        `field '${needed[0]}' of object '${object}' is invalid: requires a value, which a file lacks without restore 'all'`,
+                    );
+                }
+                const live = page.filter((row) => (row["deletedAt"] ?? null) === null);
+                for (const [property] of fields) {
+                    const count = live.filter((row) => (row[property] ?? null) !== null).length;
+                    counts.set(property, (counts.get(property) ?? 0) + count);
+                }
+            }
+
+            // list the fields with values
+            for (const [property, count] of counts) {
+                if (count > 0) {
+                    const title = `${object} ${property}`;
+                    omissions.push({ kind: "secret", id: `${name}/${property}`, title, count });
+                }
+            }
+        }
+
+        return omissions;
     }
 
     /** List the apps whose tables the space no longer has, with their objects. */
@@ -963,13 +1061,13 @@ export class SpaceExport {
 }
 
 /** Report whether a file has the rows of a table. */
-function isArchived(table: Table): boolean {
-    return !["none", "owned"].includes(table[TABLE].restore);
+export function isArchived(table: Table): boolean {
+    return !["none", "owned"].includes(table[TABLE].restore) || SourceExport.has(table);
 }
 
 /** Report whether a file has other rows of a table than its space. */
 function isConverted(table: Table): boolean {
-    return isAccess(table) || encryptedOf(table).length > 0;
+    return isAccess(table) || SourceExport.has(table) || encryptedOf(table).length > 0;
 }
 
 /** Report whether a row gives people access, or anyone with a link, and no app or object. */
@@ -988,11 +1086,15 @@ function isAccess(table: Table): boolean {
     return table[TABLE].sqlName === accessRelationship[TABLE].sqlName;
 }
 
-/** List the encrypted columns of a table by property, with the name that a value is bound to. */
-function encryptedOf(table: Table): (readonly [string, string])[] {
+/** List the encrypted columns by property, with the name of each and which values a file has. */
+function encryptedOf(table: Table): (readonly [string, string, ColumnRestore])[] {
     return table[TABLE].entries
         .filter(([, { definition }]) => definition.classification === "sensitive")
-        .map(([property, { definition }]) => [property, definition.name]);
+        .map(([property, { definition }]) => [
+            property,
+            definition.name,
+            definition.restore ?? "none",
+        ]);
 }
 
 /** Refuse a value of a file that is readable where its app declares it encrypted. */

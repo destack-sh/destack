@@ -89,6 +89,10 @@ export const DeviceRequest = Object.assign(
         session: schema.string().min(1).nullable(),
         /** The image of the build a released page runs from, null for source. */
         build: Digest.nullable(),
+        /** The name of the page's installation. */
+        installation: schema.string().min(1),
+        /** The build's image as its machine links it to the platform. */
+        link: Digest,
         /** The lowest level the page's address asks its console to log, null for none. */
         log: schema.string().min(1).nullable(),
         /** The lowest level of the log records the worker emits without one. */

@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     type Accessor,
     type ActionRegistry,
@@ -118,9 +118,6 @@ const styles = style.create({
     title: {
         flexGrow: 1,
         minWidth: 0,
-        overflow: "hidden",
-        whiteSpace: "nowrap",
-        textOverflow: "ellipsis",
     },
     // show while the row is pointed at or holds focus, leaving their room to the title at rest
     actions: {
@@ -587,7 +584,9 @@ export function TreeItemIcon(properties: TreeItemElementProperties): JSX.Element
 export function TreeItemTitle(properties: TreeItemElementProperties): JSX.Element {
     const { titleId } = useTreeItem();
 
-    return renderElement("span", "tree-item-title", properties, styles.title, { id: titleId });
+    return renderElement("span", "tree-item-title", properties, [truncate, styles.title], {
+        id: titleId,
+    });
 }
 
 /** Render the buttons at the end of a row, which act on the item without selecting it. */

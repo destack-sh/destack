@@ -1,6 +1,7 @@
 import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, font, radius, space, swatch, text } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";
 import { createMemo, createSignal, type JSX, Loading, omit, Show, useLocale } from "@destack/view";
@@ -30,8 +31,6 @@ const styles = style.create({
     command: {
         flexGrow: 1,
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         whiteSpace: "pre",
         fontFamily: font.code,
         fontSize: text.xsFontSize,
@@ -137,7 +136,7 @@ export function CommandLine(properties: CommandLineProperties): JSX.Element {
     return (
         <Loading fallback={null}>
             <div data-slot="command-line" {...style.attrs(styles.line)}>
-                <code {...style.attrs(styles.command)}>{command()}</code>
+                <code {...style.attrs(truncate, styles.command)}>{command()}</code>
                 <CopyButton
                     variant="ghost"
                     size="sm"

@@ -893,17 +893,18 @@ export function closeJobs(database: DatabaseConnection, signal: AbortSignal) {
 
 ### Encrypt a column
 
-A `sensitive` column is encrypted at rest under its database's key, randomized by default.
-A `"deterministic"` one encrypts equal values alike, so lookups by value still work.
+A `sensitive` column is encrypted at rest under its database's key, randomized by default or `"deterministic"` for lookups by value.
+The file of a space lacks the values, unless the column has `restore: "all"`.
 
 ```ts
 import { defineTable, text } from "@destack/db";
 
-// define credentials with an encrypted secret and an encrypted, searchable token
+// define credentials with an encrypted secret, a searchable token and a code that a file has
 export const credential = defineTable("credential", {
     id: text("id").primaryKey(),
     secret: text("secret").notNull().sensitive(),
     token: text("token").notNull().sensitive("deterministic"),
+    code: text("code").sensitive("randomized", { restore: "all" }),
 });
 ```
 

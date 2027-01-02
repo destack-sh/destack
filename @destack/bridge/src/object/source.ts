@@ -65,13 +65,16 @@ export const WAKE_INTERVAL = 5 * 60_000;
 /** The listings that reports start at once, enough for a new email every minute over 25 minutes. */
 export const WAKE_BURST = 20;
 
-/** What wakes a source: an open view or a report of its provider. */
-const SourceCause = schema.enum(["poll", "report"]);
-/** What wakes a source: an open view or a report of its provider. */
+/** What wakes a source: an open view, its provider, or the client that its account uses. */
+const SourceCause = schema.enum(["poll", "report", "client"]);
+/** What wakes a source: an open view, its provider, or the client that its account uses. */
 export type SourceCause = schema.Infer<typeof SourceCause>;
 
 /** The shortest time between two listings of a watched source. */
 export const WATCHED_INTERVAL = 6 * 60 * 60_000;
+
+/** The shortest time between two listings of a source that a client watches: 48 a day. */
+export const CLIENT_INTERVAL = 30 * 60_000;
 
 /** The appearance of a provider. */
 export const ProviderAppearance = ObjectAppearance.schema.pick({ icon: true, color: true }).extend({
@@ -155,20 +158,30 @@ export const SourceListing = schema.object({
 /** The progress of a listing. */
 export type SourceListing = schema.Infer<typeof SourceListing>;
 
+/** What a source reads with its cursor. */
+export const SourceFormat = schema.object({
+    /** The format of the collection. */
+    collection: schema.number().int().positive(),
+    /** The keys of the record types that the app maps, in order. */
+    types: schema.array(schema.string().min(1)),
+});
+/** What a source reads with its cursor. */
+export type SourceFormat = schema.Infer<typeof SourceFormat>;
+
 /** How a provider reports the changes of a source. */
 export const SourceWatch = Object.assign(
     schema.object({
         /** What ends the watch, null where the provider refused one. */
         state: Watch.shape.state.nullable(),
-        /** The end of the watch or of the refusal, in UTC epoch milliseconds. */
-        endsAt: schema.number().int(),
+        /** The end of the watch or the refusal in UTC epoch milliseconds, null until an update. */
+        endsAt: schema.number().int().nullable(),
         /** The loan whose account watches, null for a public address. */
         loanId: schema.string().nullable(),
     }),
     {
         /** Report whether the provider reports changes at a time. */
         isLive(watch: SourceWatch | null, now: number): boolean {
-            return watch !== null && watch.state !== null && watch.endsAt > now;
+            return watch !== null && watch.state !== null && (watch.endsAt ?? 0) > now;
         },
     },
 );
@@ -226,6 +239,8 @@ export const source = defineObject(
 
             /** The cursor of the next listing, absent for a full listing. */
             cursor: field.string().optional().guard({ read: "write" }).hidden(),
+            /** What the source reads with the cursor, absent for a cursor of format 1. */
+            format: field.json(SourceFormat).optional().hidden(),
             /**
              * The progress of the current listing, absent for none.
              *

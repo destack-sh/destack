@@ -173,6 +173,9 @@ export const PENDING: Decision = {
 /** Whether a connection's authorization has a valid token. */
 export const AUTHORIZED_CONDITION = "authorized";
 
+/** The reason of a connection whose grant the authorization server refused. */
+export const EXPIRED = "Expired";
+
 /** The definition of a connection without a declaring app. */
 export const ACCOUNT_DEFINITION = "account";
 
@@ -199,6 +202,8 @@ export const connection = defineObject(
             title: field.string(schema.string().min(1)).optional(),
             /** The current access token's expiry, absent for credentials that do not expire. */
             expiresAt: field.time().optional(),
+            /** When the authorization server refused the grant, absent for a sign-in that works. */
+            expiredAt: field.time().optional().hidden(),
             /** When the vault last stored the credential, absent while it stores none. */
             storedAt: field.time().optional(),
             /** The refreshes that failed in a row since the last one that succeeded. */
@@ -226,6 +231,32 @@ export const connection = defineObject(
                     Expression.column("deletedAt"),
                 ),
             },
+            3: {
+                expiredAt: Expression.case(
+                    Expression.scalar(
+                        Expression.path(
+                            Expression.column("conditions"),
+                            AUTHORIZED_CONDITION,
+                            "reason",
+                        ),
+                        "text",
+                    ),
+                    [
+                        {
+                            when: EXPIRED,
+                            then: Expression.scalar(
+                                Expression.path(
+                                    Expression.column("conditions"),
+                                    AUTHORIZED_CONDITION,
+                                    "changedAt",
+                                ),
+                                "integer",
+                            ),
+                        },
+                    ],
+                    Expression.literal(null),
+                ),
+            },
         },
         access: {
             permissions: {
@@ -248,12 +279,13 @@ export const connection = defineObject(
                         title: t.context("label")`Sign-in`,
                         reasons: {
                             Pending: t`Waiting for the sign-in.`,
-                            Expired: t`The sign-in ended. Sign in again.`,
+                            [EXPIRED]: t`The sign-in ended. Sign in again.`,
                             Denied: t`The sign-in was refused.`,
                         },
+                        times: { [EXPIRED]: "expiredAt" },
                     },
                 },
-                stalls: ["Pending", "Expired"],
+                stalls: ["Pending", EXPIRED],
             }),
             bindable({ by: "manage" }),
             propagated({}),
@@ -337,6 +369,21 @@ export const connection = defineObject(
                 parameters: schema.record(schema.string(), schema.string()),
             }),
             prepared: AuthorizationGrant,
+        }),
+        /** Report a change of the account to its borrowers, as the home of the integration. */
+        report: method.mutation({
+            permission: "read",
+            target: "scope",
+            authorization: "server",
+            input: schema.object({
+                /** The connection. */
+                connection: schema.identifier("connection"),
+            }),
+            output: schema.object({
+                /** Whether a borrower takes reports. */
+                isWatched: schema.boolean(),
+            }),
+            isPredicted: false,
         }),
         /** Delete the connection with its loans, and revoke the credential. */
         delete: method.delete({

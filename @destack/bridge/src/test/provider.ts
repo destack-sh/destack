@@ -17,10 +17,12 @@ import {
     Download,
     type RecordWrite,
     type RestoreInput,
+    Unsupported,
     type UnwatchInput,
     type UpdateInput,
     Watch,
     type WatchInput,
+    WatchRefusal,
     type Step,
     Write,
 } from "../declare/collection.ts";
@@ -96,8 +98,12 @@ export class TestProvider {
     }
 
     /** Watch the address. */
-    async watch(input: Omit<WatchInput, "address">): Promise<Watch | Busy> {
-        return schema.union([Watch, Busy]).parse(await this.#call("watch", { ...input }));
+    async watch(
+        input: Omit<WatchInput, "address">,
+    ): Promise<Watch | Unsupported | WatchRefusal | Busy> {
+        return schema
+            .union([Watch, Unsupported, WatchRefusal, Busy])
+            .parse(await this.#call("watch", { ...input }));
     }
 
     /** End a watch. */

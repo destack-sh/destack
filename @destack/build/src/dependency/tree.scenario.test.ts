@@ -22,6 +22,8 @@ async function writePackage(
         readonly id: string;
         readonly runtimes: readonly string[];
         readonly role?: "app" | "library";
+        readonly exports?: Readonly<Record<string, unknown>>;
+        readonly build?: string;
     },
     module: string,
     files: FileSystem,
@@ -37,6 +39,29 @@ async function writePackage(
     );
     await files.writeTextFile(join(directory, "src", "index.ts"), module);
 }
+
+/** A build extension that writes a server entry importing its own package. */
+const LAMP_EXTENSION = `
+export const lampExtension = {
+    compile(compilation) {
+        if (compilation.package.name === "@destack/lamp") {
+            return [];
+        }
+        compilation.entry("./lamp", "virtual:@destack/lamp/entry");
+
+        return [
+            {
+                name: "lamp",
+                resolveId: (id) => (id === "virtual:@destack/lamp/entry" ? "\\0" + id : undefined),
+                load: (id) =>
+                    id === "\\0virtual:@destack/lamp/entry"
+                        ? 'export { lamp } from "@destack/lamp";'
+                        : undefined,
+            },
+        ];
+    },
+};
+`;
 
 /** Write an application importing linked dependencies, one undeclared, returning its root. */
 async function writeApplication(files: FileSystem): Promise<string> {
@@ -369,6 +394,172 @@ test("link the engine packages an engine app imports", async () => {
         members: app.members.map((member) => member.name),
         links: Object.keys(BuildImage.links(image, image.root)),
     }).toEqual({ members: ["@destack/app"], links: ["@destack/lamp"] });
+});
+
+test("link the engine packages whose extensions write into an app", async () => {
+    // write an engine whose library's extension writes an entry, and an app on it that does not import the library
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-build-engine-"));
+    const lamp = join(root, "engine", "lamp");
+    await writePackage(
+        lamp,
+        { name: "@destack/lamp", exports: { ".": "./src/index.ts", "./build": "./src/build.ts" } },
+        {
+            id: "package-01a10a00-0000-7000-8000-000000000041",
+            runtimes: ["bun"],
+            exports: { "./build": { runtimes: ["bun"], internal: true } },
+            build: "./build#lampExtension",
+        },
+        "export const lamp = true;\n",
+        files,
+    );
+    await files.writeTextFile(join(lamp, "src", "build.ts"), LAMP_EXTENSION);
+    const workspaces = { app: { name: "@destack/app" } };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    const directory = join(root, "app");
+    await writePackage(
+        directory,
+        {
+            name: "@destack/app",
+            exports: { ".": "./src/index.ts" },
+            engines: { destack: ">=2026.9.0" },
+        },
+        { id: "package-01a10a00-0000-7000-8000-000000000042", runtimes: ["bun"] },
+        "export const isOn = true;\n",
+        files,
+    );
+    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
+        0,
+    );
+
+    // image the library as the host's builtin, on an engine of it and the package toolchain
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const engine = await testEngine();
+    const resolver = new Resolver(files, {
+        source: import.meta.destack.package.version,
+        packages: new Map([
+            [
+                "@destack/package",
+                present(engine.packages["@destack/package"], "the engine's package"),
+            ],
+            ["@destack/lamp", lamp],
+        ]),
+    });
+    await linkPackages(directory, resolver);
+    const outputs = { bun: { kind: "module", runtime: "bun" } } as const;
+    const library = await (
+        await Workspace.open(lamp, compilers, { resolver })
+    ).package(lamp, "release");
+    const builtin = await store.image(
+        await library.image(await (await library.build({ outputs })).digest(), {}, "root"),
+    );
+
+    // build and image the app as a machine builds a checkout, its own account's members alone
+    const workspace = await Workspace.open(directory, compilers, {
+        resolver,
+        selection: "account",
+        host: async (name) => (name === "@destack/lamp" ? builtin : undefined),
+    });
+    const app = await workspace.package(workspace.directory, "release");
+    const image = await store.image(
+        await app.image(await (await app.build({ outputs })).digest(), {}, "root"),
+    );
+
+    // link the library, which the written entry imports
+    expect({
+        members: app.members.map((member) => member.name),
+        links: Object.keys(BuildImage.links(image, image.root)),
+    }).toEqual({ members: ["@destack/app"], links: ["@destack/lamp"] });
+});
+
+test("require the engine that releases an app", async () => {
+    // write an engine of one library, and an app on it under the engine's handle importing the library
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.realPath(await files.makeTemporaryDirectory("destack-build-engine-"));
+    const lamp = join(root, "engine", "lamp");
+    await writePackage(
+        lamp,
+        { name: "@destack/lamp", exports: { ".": "./src/index.ts" } },
+        { id: "package-01a10a00-0000-7000-8000-000000000031", runtimes: ["bun"] },
+        "export const lamp = true;\n",
+        files,
+    );
+    const workspaces = { app: { name: "@destack/app" } };
+    await files.writeTextFile(
+        join(root, "bun.lock"),
+        JSON.stringify({ lockfileVersion: 2, workspaces, packages: {} }),
+    );
+    const directory = join(root, "app");
+    await writePackage(
+        directory,
+        {
+            name: "@destack/app",
+            exports: { ".": "./src/index.ts" },
+            engines: { destack: ">=2026.9.0" },
+        },
+        { id: "package-01a10a00-0000-7000-8000-000000000032", runtimes: ["bun"] },
+        'export { lamp } from "@destack/lamp";\n',
+        files,
+    );
+    await files.writeTextFile(join(root, ".gitignore"), "node_modules/\n");
+    expect((await environment.process.spawn(["git", "init", "--quiet", root]).output()).code).toBe(
+        0,
+    );
+
+    // image the library as the host's builtin, on an engine of it and the package toolchain
+    await using store = await LocalBuildStore.temporary(environment);
+    await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const engine = await testEngine();
+    const engineAt = (version: string) =>
+        new Resolver(files, {
+            source: import.meta.destack.package.version,
+            versions: { "@destack/lamp": version },
+            packages: new Map([
+                [
+                    "@destack/package",
+                    present(engine.packages["@destack/package"], "the engine's package"),
+                ],
+                ["@destack/lamp", lamp],
+            ]),
+        });
+    await linkPackages(directory, engineAt("2026.12.5"));
+    const outputs = { bun: { kind: "module", runtime: "bun" } } as const;
+
+    // release the same sources on a later engine, then on an earlier one
+    const ranges: unknown[] = [];
+    for (const version of ["2026.12.9", "2026.12.5"]) {
+        const resolver = engineAt(version);
+        const library = await (
+            await Workspace.open(lamp, compilers, { resolver })
+        ).package(lamp, "release");
+        const builtin = await store.image(
+            await library.image(await (await library.build({ outputs })).digest(), {}, "root"),
+        );
+        const workspace = await Workspace.open(directory, compilers, {
+            resolver,
+            selection: "account",
+            host: async (name) => (name === "@destack/lamp" ? builtin : undefined),
+        });
+        const app = await workspace.package(workspace.directory, "release");
+        const built = await (await app.build({ outputs })).digest();
+        const released = await store.root(await app.image(built, {}, "root"));
+        ranges.push(released.manifest.requires);
+    }
+
+    // require the engine of each release, though both share one compiled build
+    expect(ranges).toEqual([
+        { "@destack/lamp": ">=2026.12.9" },
+        { "@destack/lamp": ">=2026.12.5" },
+    ]);
 });
 
 test("place fixture apps in development builds alone", async () => {

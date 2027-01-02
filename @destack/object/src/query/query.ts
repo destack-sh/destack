@@ -410,12 +410,14 @@ export class RelationGraph {
             .at(0);
     }
 
-    /** List some types with those their rollups read, transitively. */
-    withRollups(types: readonly ObjectType[]): ObjectType[] {
+    /** List some types with those their rollups count and the known ones their layouts follow. */
+    withRead(types: readonly ObjectType[]): ObjectType[] {
         // add each type once, as the graph may list a copy of a given one
         const found = [...types];
         for (const type of found) {
-            const read = RelationGraph.counted(type).map((via) => this.related(type, via).object);
+            const counted = RelationGraph.counted(type).map((via) => this.related(type, via));
+            const followed = RelationGraph.followed(type).map((via) => this.find(type, via));
+            const read = [...counted, ...followed].flatMap((related) => related?.object ?? []);
             for (const object of read) {
                 if (!found.some((each) => each.same(object))) {
                     found.push(object);
@@ -453,9 +455,16 @@ export class RelationGraph {
         object: ObjectType,
         name: string,
     ): { readonly object: ObjectType; readonly relation: Relation } {
-        // refuse a name the type does not relate by
+        // refuse a relation of a layout until the graph has its type
         const found = this.find(object, name);
-        if (found === undefined) {
+        if (found === undefined && RelationGraph.followed(object).includes(name)) {
+            throw ObjectError.of(
+                "TYPE_UNAVAILABLE",
+                `type of '${object.name}.${name}' is unavailable: not described yet`,
+            );
+        }
+        // refuse a name the type does not relate by
+        else if (found === undefined) {
             throw ObjectError.of(
                 "INCLUDE_INVALID",
                 `include '${name}' is invalid: unknown to object ${object.name}`,
@@ -478,11 +487,24 @@ export class RelationGraph {
             : { object: target, relation };
     }
 
-    /** List the relations that the rollups of a type read. */
+    /** List the relations that the rollups of a type count. */
     static counted(type: ObjectType): string[] {
         const rollups = Object.values(type.rollups).flatMap((each) => Expression.rollups(each));
 
         return [...new Set(rollups.map(({ via }) => via))];
+    }
+
+    /** List the relations that the conditions of a type's layouts follow. */
+    static followed(type: ObjectType): string[] {
+        // resolve each condition over the type's fields
+        const names = Namespace.fields(type.table, { extras: type.rollups });
+        const followed = type.layouts.flatMap(({ where }) =>
+            where === undefined
+                ? []
+                : Predicate.relations(Condition.resolve(type.table[TABLE].condition(where), names)),
+        );
+
+        return [...new Set(followed.map(({ via }) => via))];
     }
 
     /** Read a field's value type. */
@@ -584,6 +606,15 @@ export class RelationGraph {
             } else if (column !== undefined) {
                 const on = { kind: "key", column, parent: "id" } as const;
                 relate(children.plural, QueryDerivation.many(children, on, where));
+            }
+        }
+
+        // relate the objects below and above one in its tree
+        const { tree } = object.table[TABLE];
+        if (tree !== undefined) {
+            for (const kind of ["descendants", "ancestors"] as const) {
+                const on = { kind, column: tree.parent };
+                relate(kind, QueryDerivation.many(object, on));
             }
         }
 
@@ -964,7 +995,7 @@ const QueryDerivation = {
     },
 
     /** Relate many objects of a type, leaving its trash and archive out. */
-    many(target: ObjectType, on: Relation["on"], where: Condition | undefined): Relation {
+    many(target: ObjectType, on: Relation["on"], where?: Condition): Relation {
         return QueryDerivation.excludeSelected(target, {
             table: target.table,
             cardinality: "many",

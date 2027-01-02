@@ -4,6 +4,7 @@ import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { state } from "@destack/theme/state";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -38,7 +39,8 @@ import {
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { Button } from "../button/index.ts";
 import { TOUCH } from "../interaction/index.ts";
-import { Skeleton, SkeletonText } from "../skeleton/index.ts";
+import { Loader } from "../loader/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
 import {
     Autocomplete,
     AutocompleteState,
@@ -201,11 +203,7 @@ const styles = style.create({
     description: {
         // shrink before the option's name wraps
         flexShrink: 9999,
-        overflow: "hidden",
         color: color.mutedForeground,
-        whiteSpace: "nowrap",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
     },
     item: {
         // keep each option on one line
@@ -241,9 +239,6 @@ const styles = style.create({
     // shorten the title at the row's end
     itemTitle: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
     },
     meta: {
         display: "flex",
@@ -875,7 +870,7 @@ export function CommandItemSkeleton(): JSX.Element {
 export function CommandItemTitle(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderElement("span", "command-item-title", properties, styles.itemTitle);
+    return renderElement("span", "command-item-title", properties, [truncate, styles.itemTitle]);
 }
 
 /** Render an option's icon below the search's. */
@@ -1083,7 +1078,7 @@ export function CommandItemDescription(
         <ListBoxItemDescription
             data-slot="command-item-description"
             {...properties}
-            xstyle={[typography.text.sm, styles.description, properties.xstyle]}
+            xstyle={[typography.text.sm, truncate, styles.description, properties.xstyle]}
         />
     );
 }
@@ -1168,7 +1163,7 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
             data-slot="command-detail"
             {...style.attrs(styles.detail, isDialog && dialogStyles.detail, properties.xstyle)}
         >
-            <AsyncShow when={list.activeValue()} fallback={<SkeletonText lines={3} />}>
+            <AsyncShow when={list.activeValue()} fallback={<Loader />}>
                 {(value) => properties.children(value)}
             </AsyncShow>
         </div>

@@ -3,7 +3,7 @@ import { argument, t } from "@destack/locale";
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     type ActionDifference,
@@ -56,9 +56,6 @@ const styles = style.create({
         minWidth: 0,
     },
     name: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: weight.semibold,
     },
     muted: {
@@ -184,7 +181,7 @@ function DifferenceObjects(properties: {
                                 size="lg"
                             />
                             <div {...style.attrs(styles.names)}>
-                                <span {...style.attrs(styles.name)}>
+                                <span {...style.attrs(truncate, styles.name)}>
                                     <LineText text={title(side)} />
                                 </span>
                                 <span {...style.attrs(text.sm, styles.muted)}>

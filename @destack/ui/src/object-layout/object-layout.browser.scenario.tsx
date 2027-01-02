@@ -210,6 +210,24 @@ export const objectLayoutListSelect = defineScenario({
     when: SELECTION,
 });
 
+/** The actions over the end of a row. */
+const ROW_ACTIONS = { css: "[data-slot=object-list-item-actions]" } as const;
+
+/** Show the actions of the letter that the keyboard is on, over the end of its row. */
+export const objectLayoutListActions = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "actions",
+    from: objectLayoutListLetters,
+    parameters: {},
+    when: [
+        {
+            press: "j",
+            then: [{ style: "visibility", of: ROW_ACTIONS, is: "visible" }],
+        },
+    ],
+});
+
 /** Copy two letters from the list to a canvas, as cards that link to them. */
 export const objectLayoutListCopy = defineScenario({
     of: wiki,

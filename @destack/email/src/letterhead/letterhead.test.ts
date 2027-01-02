@@ -53,6 +53,21 @@ test("write the icon and the page of a sender", () => {
     });
 });
 
+test("link the settings of a person", () => {
+    const url = new URL("https://example.test/notifications");
+    const platform = new Letterhead({ title: "Example", footer: { kind: "settings", url } });
+    const { text, html } = platform.wrap(CONTENT);
+
+    // link them in the language of the content
+    const links = [...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)</gu)].map((each) =>
+        each.slice(1),
+    );
+    expect({ text, links }).toEqual({
+        text: `Example\n\nHol es heute ab.\n\n--\nBenachrichtigungseinstellungen:\n${url.href}`,
+        links: [[url.href, "Benachrichtigungseinstellungen"]],
+    });
+});
+
 test("refuse rows that no part writes", () => {
     const html = "</tbody></table><p>Destack</p>";
 

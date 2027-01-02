@@ -37,11 +37,13 @@ const styles = style.create({
     },
     // editable code, styled as the kit's code blocks
     editedCode: {
+        direction: "ltr",
         margin: 0,
         overflowX: "auto",
         paddingBlock: space[3],
         paddingInline: space[3],
         fontFamily: font.code,
+        textAlign: "left",
         whiteSpace: "pre",
     },
 });

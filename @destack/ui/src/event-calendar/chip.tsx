@@ -16,7 +16,7 @@ import {
     swatch,
     weight,
 } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     useActions,
     createEffect,
@@ -170,13 +170,11 @@ const styles = style.create({
         cursor: "default",
         backgroundColor: "transparent",
     },
-    // lay out each title in its own direction, so one in another script is cut at its end
     title: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
         fontWeight: weight.medium,
+        // wrap in a tall event
+        whiteSpace: "inherit",
     },
     continues: {
         borderStartEndRadius: 0,
@@ -199,11 +197,7 @@ const styles = style.create({
         verticalAlign: "-0.125em",
     },
     time: {
-        overflow: "hidden",
         color: color.mutedForeground,
-        whiteSpace: "nowrap",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
         fontVariantNumeric: "tabular-nums",
     },
     whole: {
@@ -218,8 +212,6 @@ const styles = style.create({
         display: { default: null, [SLIM_QUERY]: "none", [SHORT_COMPACT_QUERY]: "none" },
     },
     clipped: {
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
         fontWeight: { default: weight.medium, [NARROW_QUERY]: weight.regular },
     },
     edged: {
@@ -380,7 +372,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                         <>
                             {/* An event in a list: its time or all day, then its color's dot */}
                             <Show when={properties.layout === "list"}>
-                                <span {...style.attrs(styles.time, styles.below)}>
+                                <span {...style.attrs(truncate, styles.time, styles.below)}>
                                     <Show
                                         when={timed()}
                                         fallback={locale().render(t.context("option")`All day`)}
@@ -418,7 +410,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                                 )}
                                             />
                                         </Show>
-                                        <span {...style.attrs(styles.time, styles.whole)}>
+                                        <span {...style.attrs(truncate, styles.time, styles.whole)}>
                                             {time(current().start)}
                                         </span>
                                     </>
@@ -428,6 +420,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                             {/* Title, after the event's icon */}
                             <span
                                 {...style.attrs(
+                                    truncate,
                                     styles.title,
                                     properties.layout === "block" && styles.lead,
                                     properties.layout === "inline" && styles.clipped,
@@ -444,7 +437,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                             {/* A timed event in a column: its start and end */}
                             <Show when={properties.layout === "block" ? timed() : undefined}>
                                 {(current) => (
-                                    <span {...style.attrs(styles.time, styles.span)}>
+                                    <span {...style.attrs(truncate, styles.time, styles.span)}>
                                         {locale().dateRange(current().start, current().end, {
                                             hour: "numeric",
                                             minute: "2-digit",
@@ -645,7 +638,9 @@ export function EventCalendarBackground(
                 return hue();
             },
             get children() {
-                return <span {...style.attrs(styles.title)}>{properties.event.title}</span>;
+                return (
+                    <span {...style.attrs(truncate, styles.title)}>{properties.event.title}</span>
+                );
             },
         },
     );

@@ -48,6 +48,15 @@ export const openItem = defineAction({
     input: { items },
 });
 
+/** Show the item beside its list, or close the one shown. */
+export const peekItem = defineAction({
+    name: "item.peek",
+    title: t.context("action")`Open beside the list`,
+    icon: "panel-right-open",
+    category: t.context("title")`Navigation`,
+    keybinding: "space",
+});
+
 /** Open the object the person is on in a tab of its own. */
 export const openTab = defineAction({
     name: "object.openTab",

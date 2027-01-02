@@ -21,7 +21,7 @@ import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
 import { packageObject } from "@destack/registry/object";
-import { type Call, type ObjectReference, Scope, Subject } from "@destack/sync";
+import { type Call, type ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import {
     ANSWER,
     BatchAnswer,
@@ -39,8 +39,10 @@ import {
     Download,
     ProviderRequest,
     type RecordWrite,
+    Unsupported,
     Watch,
     type WatchInput,
+    WatchRefusal,
     type Step,
     type Write,
 } from "../declare/collection.ts";
@@ -74,6 +76,9 @@ const { account: publisher } = accountPackage.objects;
 /** The most rows of a page. */
 const PAGE = { limit: MAX_PAGE_LIMIT };
 
+/** The answer to a watch of a loan. */
+const LoanTarget = schema.looseObject({ target: schema.string().nullable() });
+
 /** The environment that connects to providers. */
 export interface ProviderEnvironment {
     /** The network. */
@@ -89,7 +94,9 @@ export interface ProviderEnvironment {
     /** Lease the account of a loan. */
     readonly lease: typeof Provider.lease;
     /** The webhooks that providers call after changes. */
-    readonly webhook: Pick<SourceWebhook, "address">;
+    readonly webhook: Pick<SourceWebhook, "address" | "loanAddress">;
+    /** Report the changes of a lent account to an address. */
+    readonly report: typeof Provider.report;
 }
 
 /** A collection of an installed bridge. */
@@ -266,7 +273,9 @@ export class Provider {
     }
 
     /** Watch the address, absent where the provider refuses it now. */
-    async watch(input: Omit<WatchInput, "address">): Promise<Watch | undefined> {
+    async watch(
+        input: Omit<WatchInput, "address">,
+    ): Promise<Watch | Unsupported | WatchRefusal | undefined> {
         // ask the provider
         const answer = await this.#run("watch", input).catch((error: unknown) => {
             if (BridgeError.is(error, "SOURCE_UNAVAILABLE")) {
@@ -279,9 +288,9 @@ export class Provider {
         }
 
         // take a busy provider as one that refuses
-        const watch = schema.union([Watch, Busy]).parse(answer);
+        const watch = schema.union([Watch, Unsupported, WatchRefusal, Busy]).parse(answer);
 
-        return "kind" in watch ? undefined : watch;
+        return "kind" in watch && watch.kind === "busy" ? undefined : watch;
     }
 
     /** End a watch. */
@@ -431,8 +440,9 @@ export class Provider {
             return { provider, leased: null };
         }
 
-        // lease the account for the app
+        // lease the account at its home
         const caller = store.as(source, now);
+        const home = { scope: lent.scope, object: loan };
         const read: Snapshot["read"] = (table) => store.database.snapshot().read(table);
         const follower = await Provider.installation({ read, scope: row.scope }, row.definition);
         const known = title === null ? null : { subject, title };
@@ -444,7 +454,7 @@ export class Provider {
                 collection,
                 known,
             },
-            { query: (call) => store.query(caller, call), read },
+            { query: (call) => store.query(caller, call, undefined, { home }), read },
         );
 
         // refuse another account
@@ -741,6 +751,23 @@ export class Provider {
         }
 
         return found;
+    }
+
+    /** Report the changes of a lent account to an address, returning the target, null for none. */
+    static async report(
+        store: ObjectStore,
+        { scope, id }: Pick<Loan, "scope" | "id">,
+        address: Pick<WatchInput, "receiver" | "token">,
+    ): Promise<string | null> {
+        // watch the loan as the sources
+        const mutation = {
+            id: RequestId.create(store.environment),
+            calls: [loan.call("watch", { scope, id, ...address })],
+        };
+        const caller = store.as(source, store.clock.now());
+        const [answer] = await store.mutate(caller, mutation);
+
+        return LoanTarget.parse(answer).target;
     }
 
     /** Lease the account of a loan for a collection. */

@@ -97,7 +97,11 @@ export const UNIVERSE_PAGES = {
     grants: "grants",
     stop: "stop",
     security: "security",
+    notificationSettings: "notification-settings",
 } as const;
+
+/** A slash or a backslash that a path encodes, which no link of the universe has. */
+const ENCODED_SEPARATOR = /%(?:2f|5c)/iu;
 
 /** The query parameter for the Home address a universe page goes back to. */
 export const RETURN_PARAMETER = "return";
@@ -288,6 +292,29 @@ export class UniverseOrigin {
         target.searchParams.set(RETURN_PARAMETER, here);
 
         return target.href;
+    }
+
+    /** Write anew the object or app an address links at a universe, undefined for any other. */
+    static linked(address: string, universe: string): string | undefined {
+        // require an address at the universe's origin, without an encoded separator
+        const { origin } = new URL(universe);
+        const url = URL.parse(address);
+        if (url === null || url.origin !== origin || ENCODED_SEPARATOR.test(url.pathname)) {
+            return undefined;
+        }
+
+        // write the path from what it links, without a query
+        const object = ObjectPermalink.from(url.pathname);
+        const link = UniverseOrigin.link(url.pathname);
+        if (object !== undefined) {
+            return `${origin}${ObjectPermalink.of(object)}`;
+        } else if (link?.kind === "app") {
+            const { installation, path } = link;
+
+            return `${origin}${SpaceAddress.link(installation, `/${installation.name}${path}`)}`;
+        } else {
+            return undefined;
+        }
     }
 
     /** Redirect public universe paths arriving at Home's origin with 307, absent elsewhere. */

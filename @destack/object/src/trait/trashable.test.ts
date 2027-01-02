@@ -163,9 +163,7 @@ test("purge and restore records", async () => {
     // refuse a record-retaining purge without a handler destroying the content
     context = userContext(users.grace, spaceId, { environment: world });
     await expect(execute(credential, "purge", { id: created.id })).rejects.toThrow(
-        new TypeError(
-            "object credential keeps purged records, so its purge must destroy their content",
-        ),
+        "method 'credential.purge' is broken: object credential keeps purged records, so its purge must destroy their content",
     );
 
     // destroy the value and retain the record, marked purged

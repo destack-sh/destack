@@ -16,6 +16,37 @@ function block(
     return { key: type, type, value, spans: text === "" ? [] : [{ text }], blocks };
 }
 
+test("read the direction of blocks", () => {
+    // mention a person in Hebrew before the text
+    const mention = { node: { type: "mention", value: { type: "person", id: "person-נועה" } } };
+    const mentioned = { ...block("paragraph", null, ""), spans: [mention, { text: " hi" }] };
+    const cases: readonly (readonly TextBlock[])[] = [
+        [block("paragraph", null, "Plan خطة")],
+        [block("paragraph", null, "خطة Plan")],
+        [block("paragraph", null, "1. 🎉 (תוכנית)")],
+        [block("paragraph", null, "12:30 🎉 ?!")],
+        [block("paragraph", null, "٣")],
+        [],
+        [mentioned],
+        [block("quote", null, "", [block("paragraph", null, "خطة")])],
+        [block("quote", null, "Plan", [block("paragraph", null, "خطة")])],
+        [block("paragraph", null, "1"), block("paragraph", null, "خطة")],
+    ];
+
+    expect(cases.map((blocks) => TextBlock.direction(blocks))).toEqual([
+        "ltr",
+        "rtl",
+        "rtl",
+        undefined,
+        undefined,
+        undefined,
+        "ltr",
+        "rtl",
+        "ltr",
+        "rtl",
+    ]);
+});
+
 test("flatten blocks to allowed spans", () => {
     // quote paragraphs, nest a list, accept an image, and drop unknown blocks and marks
     const blocks = [

@@ -7,7 +7,7 @@ import { media } from "@destack/style/media.stylex";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, motion, radius, shadow, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -30,9 +30,11 @@ import {
 } from "@destack/view";
 import { followElement } from "../scroll-area/anchor.ts";
 import { Scroll, scrollFade } from "../position/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { tileSizes } from "../tile/index.ts";
 import { tiles } from "../tile/tile.stylex.ts";
+import type { ViewErroredProperties } from "@destack/view/declare";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import {
     DragAnnouncer,
@@ -246,6 +248,14 @@ const styles = style.create({
             content: "none",
         },
     },
+    // center the mark of a failure
+    failure: {
+        display: "grid",
+        flexGrow: 1,
+        alignContent: "center",
+        textAlign: "center",
+        padding: space[2],
+    },
     // center what stands without a title
     flow: {
         // stand over the widget's link, which the free room belongs to
@@ -313,9 +323,6 @@ const styles = style.create({
         margin: 0,
         marginInlineEnd: "auto",
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         color: color.foreground,
         fontWeight: weight.medium,
     },
@@ -1968,7 +1975,7 @@ export function WidgetActions(
 export function WidgetTitle(
     properties: Omit<JSX.HTMLAttributes<HTMLHeadingElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
-    return renderElement("h2", "widget-title", properties, [text.sm, styles.title]);
+    return renderElement("h2", "widget-title", properties, [text.sm, truncate, styles.title]);
 }
 
 /** The properties of a group of rows. */
@@ -2100,6 +2107,15 @@ export function WidgetFigureContent(
     properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
     return renderElement("div", "widget-figure-content", properties, [styles.figureContent]);
+}
+
+/** Render a widget's failure in the middle of the card, with a retry. */
+export function WidgetFailure(properties: ViewErroredProperties): JSX.Element {
+    return (
+        <div data-slot="widget-failure" {...style.attrs(styles.failure)}>
+            <BoundaryFailure {...properties} />
+        </div>
+    );
 }
 
 /** Render what a widget shows without any object: an icon and a few words. */

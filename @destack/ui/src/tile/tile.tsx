@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { swatches } from "@destack/theme/swatch";
 import { color, motion, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
@@ -111,9 +111,6 @@ const styles = style.create({
     tone: (ground: string, ink: string) => ({ backgroundColor: ground, color: ink }),
     title: {
         maxInlineSize: "100%",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -161,7 +158,7 @@ export function TileMedia(properties: IconTileProperties): JSX.Element {
 
 /** Render a tile's title, cut short to its width. */
 export function TileTitle(properties: TileElementProperties<HTMLSpanElement>): JSX.Element {
-    return renderElement("span", "tile-title", properties, [text.sm, styles.title]);
+    return renderElement("span", "tile-title", properties, [text.sm, truncate, styles.title]);
 }
 
 /** Render the progress of what a tile opens as a circle in its media. */

@@ -637,6 +637,19 @@ export class TextEditorState {
             : start + countTo(lineElement, node, offset);
     }
 
+    /** Read the direction of the line at an offset, undefined while nothing shows. */
+    direction(offset: number): string | undefined {
+        // find the offset's DOM point, then read the element around it
+        const element = untrack(this.content);
+        if (element === undefined) {
+            return undefined;
+        }
+        const { node } = this.pointAt(element, offset);
+        const around = node instanceof Element ? node : node.parentElement;
+
+        return around === null ? undefined : getComputedStyle(around).direction;
+    }
+
     /** Measure the box of the text between two offsets. */
     box(from: number, to: number): AnchorBox | undefined {
         // find the offsets' DOM points, then measure the range

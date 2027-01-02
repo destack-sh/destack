@@ -1,4 +1,4 @@
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import { Follower, type Moment } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -110,6 +110,7 @@ import {
 import type { ServerContext } from "../workload/workload.ts";
 import {
     Deadline,
+    Once,
     TaskGroup,
     abortable,
     copyRequest,
@@ -154,6 +155,7 @@ import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
 import {
     MethodCall,
     type QueryHome,
+    type RecordTimes,
     RowRevision,
     type ResultsOf,
     type Run,
@@ -355,6 +357,10 @@ type MutationRun = {
     readonly component?: string;
     /** The declaration the calls write for, if any. */
     readonly manager?: Manager;
+    /** Who the changes are recorded as, the caller when absent. */
+    readonly author?: Subject;
+    /** When the changes happened, the time of the call when absent. */
+    readonly times?: RecordTimes;
     /** Whether the calls waited in a device's queue. */
     readonly isQueued: boolean;
     /** The watermarks the calls' request observes. */
@@ -419,6 +425,10 @@ export interface MutateOptions {
     readonly site?: CallSite;
     /** The declaration the calls write for, which manages the records they create, if any. */
     readonly manager?: Manager;
+    /** Who the changes are recorded as, such as a source's app, the caller when absent. */
+    readonly author?: Subject;
+    /** When the changes happened, the time of the call when absent. */
+    readonly times?: RecordTimes;
     /** The watermarks the calls' request observes. */
     readonly observed?: Bookmark;
     /** Take the names of the tables the calls wrote, once committed here for the first time. */
@@ -457,6 +467,10 @@ type CallOptions = {
     readonly component?: string;
     /** The declaration the call writes for, if any. */
     readonly manager?: Manager;
+    /** Who the changes are recorded as, the caller when absent. */
+    readonly author?: Subject;
+    /** When the changes happened, the time of the call when absent. */
+    readonly times?: RecordTimes;
     /** Whether the call waited in a device's queue. */
     readonly isQueued?: boolean;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
@@ -654,11 +668,11 @@ export class ObjectStore {
     readonly #emptyTables = new Map<string, number>();
     /** Cached map of served and dependency builds by digest for the current catalog. */
     #buildsCache:
-        | { readonly catalog: Catalog; readonly builds: Promise<Map<Digest, BuildReader>> }
+        | { readonly catalog: Catalog; readonly builds: Once<Map<Digest, BuildReader>> }
         | undefined;
     /** Cached store descriptions by protocol for the current catalog. */
     #describeCache:
-        | { readonly catalog: Catalog; readonly byProtocol: Map<string, Promise<StoreDescription>> }
+        | { readonly catalog: Catalog; readonly byProtocol: Map<string, Once<StoreDescription>> }
         | undefined;
     /** The job sets of the builds' declarations as last read, with the served packages of each. */
     #kindSets: readonly {
@@ -668,11 +682,11 @@ export class ObjectStore {
         readonly set: ControllerSet;
     }[] = [];
     /** Cached distinct object types each build declares actions on, computed once per digest. */
-    readonly #buildActionTargets = new Map<Digest, Promise<ObjectTypeReference[]>>();
+    readonly #buildActionTargets = new Map<Digest, Once<ObjectTypeReference[]>>();
     /** The distinct declaration kinds each content-addressed build contains, cached by digest. */
     readonly #buildDeclarationKinds = new Map<
         Digest,
-        Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]>
+        Once<{ readonly kindPackageId: PackageId; readonly kind: string }[]>
     >();
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
@@ -738,6 +752,8 @@ export class ObjectStore {
     readonly sink: ObjectSink;
     /** Each row shape's last listing. */
     readonly #rowListings = new Map<RowShape, RowListing>();
+    /** Each active follower shape's parsed form, by its stored scope, queries and subject. */
+    #followedShapes = new Map<string, Shape>();
     /** The host of the handlers that run in isolates. */
     readonly handlerHost = new ObjectHandlerHost();
     /** The options each catalog compiles with, apart from the servers and handler clients. */
@@ -1406,12 +1422,12 @@ export class ObjectStore {
             remote,
             ...(open === undefined ? {} : { publisher: open }),
             subscriptions: async (view, changes) => {
-                // read the active followers once
-                const followers = await this.#liveFollowers(view);
+                // read and parse the active followers once
+                const live = this.#liveShapes(await this.#liveFollowers(view));
                 const followed = await this.#shapeSubscriptions({
                     target,
                     view,
-                    followers,
+                    live,
                     ...(changes === undefined ? {} : { changes }),
                 });
                 const chainedEntries = (await this.sink.chains(target, view)).map(
@@ -1419,7 +1435,7 @@ export class ObjectStore {
                 );
 
                 // follow the principal's access rows in each scope a predicting store follows anything at
-                const access = this.outbox === undefined ? [] : this.#accessEntries(followers);
+                const access = this.outbox === undefined ? [] : this.#accessEntries(live);
 
                 return [...chainedEntries, ...access, ...followed];
             },
@@ -1434,14 +1450,10 @@ export class ObjectStore {
             this.#describeCache = { catalog, byProtocol: new Map() };
         }
         const key = protocol ?? "";
-        const cached = this.#describeCache.byProtocol.get(key);
-        if (cached !== undefined) {
-            return cached;
-        }
-        const pending = this.#describe(protocol);
-        this.#describeCache.byProtocol.set(key, pending);
+        const described = this.#describeCache.byProtocol.get(key) ?? new Once();
+        this.#describeCache.byProtocol.set(key, described);
 
-        return pending;
+        return described.get(() => this.#describe(protocol));
     }
 
     /** Compute the description of the packages the store serves for the current catalog. */
@@ -1530,10 +1542,11 @@ export class ObjectStore {
     #builds(): Promise<Map<Digest, BuildReader>> {
         // reuse the build map for the current immutable catalog
         const catalog = this.#catalog;
-        if (this.#buildsCache?.catalog === catalog) {
-            return this.#buildsCache.builds;
+        if (this.#buildsCache?.catalog !== catalog) {
+            this.#buildsCache = { catalog, builds: new Once() };
         }
-        const builds = (async () => {
+
+        return this.#buildsCache.builds.get(async () => {
             // digest each served package, isolate and dependency build once per catalog
             const sources = [
                 ...catalog.served.map((entry) => entry.source),
@@ -1546,33 +1559,28 @@ export class ObjectStore {
             const digests = await Promise.all(opened.map((build) => build.digest()));
 
             return new Map(digests.map((digest, index) => [digest, nth(opened, index)]));
-        })();
-        this.#buildsCache = { catalog, builds };
-
-        return builds;
+        });
     }
 
     /** List the distinct object types a build declares actions on, cached per digest. */
     #actionTargets(build: Digest, reader: BuildReader): Promise<ObjectTypeReference[]> {
-        let cached = this.#buildActionTargets.get(build);
-        if (cached === undefined) {
-            cached = reader.declarations().then((declarations) => {
-                // extract distinct target object types from declared actions
-                const targets = new Map<string, ObjectTypeReference>();
-                for (const declared of ACTION_KIND.select(declarations)) {
-                    const target = declared.description.call;
-                    if (target !== undefined) {
-                        const reference = { packageId: target.packageId, type: target.type };
-                        targets.set(ObjectTypeReference.key(reference), reference);
-                    }
+        const targeted = this.#buildActionTargets.get(build) ?? new Once();
+        this.#buildActionTargets.set(build, targeted);
+
+        return targeted.get(async () => {
+            // extract distinct target object types from declared actions
+            const declarations = await reader.declarations();
+            const targets = new Map<string, ObjectTypeReference>();
+            for (const declared of ACTION_KIND.select(declarations)) {
+                const target = declared.description.call;
+                if (target !== undefined) {
+                    const reference = { packageId: target.packageId, type: target.type };
+                    targets.set(ObjectTypeReference.key(reference), reference);
                 }
+            }
 
-                return [...targets.values()];
-            });
-            this.#buildActionTargets.set(build, cached);
-        }
-
-        return cached;
+            return [...targets.values()];
+        });
     }
 
     /** List the distinct declaration kinds a build contains, cached per digest. */
@@ -1580,30 +1588,28 @@ export class ObjectStore {
         build: Digest,
         reader: BuildReader,
     ): Promise<{ readonly kindPackageId: PackageId; readonly kind: string }[]> {
-        let cached = this.#buildDeclarationKinds.get(build);
-        if (cached === undefined) {
-            cached = reader.declarations().then((declarations) => {
-                // extract distinct declaration kind identities from the build's declarations
-                const kinds = new Map<
-                    string,
-                    { readonly kindPackageId: PackageId; readonly kind: string }
-                >();
-                for (const declared of declarations) {
-                    const key = Kind.key(declared.kindPackageId, declared.kind);
-                    if (!kinds.has(key)) {
-                        kinds.set(key, {
-                            kindPackageId: declared.kindPackageId,
-                            kind: declared.kind,
-                        });
-                    }
+        const contained = this.#buildDeclarationKinds.get(build) ?? new Once();
+        this.#buildDeclarationKinds.set(build, contained);
+
+        return contained.get(async () => {
+            // extract distinct declaration kind identities from the build's declarations
+            const declarations = await reader.declarations();
+            const kinds = new Map<
+                string,
+                { readonly kindPackageId: PackageId; readonly kind: string }
+            >();
+            for (const declared of declarations) {
+                const key = Kind.key(declared.kindPackageId, declared.kind);
+                if (!kinds.has(key)) {
+                    kinds.set(key, {
+                        kindPackageId: declared.kindPackageId,
+                        kind: declared.kind,
+                    });
                 }
+            }
 
-                return [...kinds.values()];
-            });
-            this.#buildDeclarationKinds.set(build, cached);
-        }
-
-        return cached;
+            return [...kinds.values()];
+        });
     }
 
     /** Read the dependency builds of each served package and isolate. */
@@ -2047,7 +2053,7 @@ export class ObjectStore {
             described.set(key, description);
             const read = [
                 ...type.attachments.map(({ object }) => object),
-                ...this.graph(type).withRollups([type]),
+                ...this.graph(type).withRead([type]),
             ];
             pending.push(
                 ...loaded.references(description.definition),
@@ -2084,10 +2090,20 @@ export class ObjectStore {
     }
 
     /** List the access replicas a predicting store follows: one per scope of replicated rows. */
-    #accessEntries(rows: readonly Select<typeof shapeFollower>[]): SubscriberEntry[] {
-        // take each live followed scope
+    #accessEntries(shapes: readonly Shape[]): SubscriberEntry[] {
+        // take each live followed scope whose shape reads replicated rows
         const scopes = [
-            ...new Set(rows.filter((row) => this.#isReplicated(row)).map((row) => row.scope)),
+            ...new Set(
+                shapes
+                    .filter(
+                        ({ queries }) =>
+                            queries.length === 0 ||
+                            queries.some(
+                                (query) => Shape.typeOf(query, this.#types).storage !== "local",
+                            ),
+                    )
+                    .map((shape) => shape.scope),
+            ),
         ].toSorted();
 
         // follow each scope's access rows at its home, placed in the store's scope
@@ -2100,16 +2116,6 @@ export class ObjectStore {
             }),
             home: scope,
         }));
-    }
-
-    /** Report whether a followed shape reads replicated rows: access, or a type not local. */
-    #isReplicated(row: { readonly queries: string }): boolean {
-        const queries = ObjectStore.#queries(row.queries);
-
-        return (
-            queries.length === 0 ||
-            queries.some((query) => Shape.typeOf(query, this.#types).storage !== "local")
-        );
     }
 
     /** Read the caller's access in a scope: as its home verified it, with its replica's groups. */
@@ -2723,7 +2729,7 @@ export class ObjectStore {
         // share one check of the replicas
         try {
             for (;;) {
-                const readiness = (this.#readiness ??= { wait: this.#ready(signal), signal });
+                const readiness = (this.#readiness ??= this.#check(signal));
                 try {
                     await abortable(readiness.wait, signal);
 
@@ -2733,9 +2739,6 @@ export class ObjectStore {
                     if (error !== readiness.signal.reason || readiness.signal === signal) {
                         throw error;
                     }
-                    if (this.#readiness === readiness) {
-                        this.#readiness = undefined;
-                    }
                 }
             }
         } finally {
@@ -2743,6 +2746,18 @@ export class ObjectStore {
                 this.#waiting.delete(health);
             }
         }
+    }
+
+    /** Check the replicas once for every server that waits, and again after a failure. */
+    #check(signal: AbortSignal): { readonly wait: Promise<void>; readonly signal: AbortSignal } {
+        const readiness = { wait: this.#ready(signal), signal };
+        readiness.wait.catch(() => {
+            if (this.#readiness === readiness) {
+                this.#readiness = undefined;
+            }
+        });
+
+        return readiness;
     }
 
     /** Wait until the store's replicas synced and its scope's row exists. */
@@ -3687,6 +3702,11 @@ export class ObjectStore {
         );
     }
 
+    /** Report whether a page shows a call before its home answers, unknown ones included. */
+    isPredicted(call: Pick<sync.Call, "type" | "method">): boolean {
+        return this.typeOf(call)?.methods[call.method]?.isPredicted ?? true;
+    }
+
     /** Refuse a call that needs a recent sign-in and waited in a queue. */
     static #queueError({ object, name }: Pick<MethodCall, "object" | "name">): Error {
         return ObjectError.of(
@@ -3727,6 +3747,8 @@ export class ObjectStore {
             requestId: mutation.id,
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
+            ...(options.author === undefined ? {} : { author: options.author }),
+            ...(options.times === undefined ? {} : { times: options.times }),
         };
         const results: unknown[] = [];
         for (const entry of mutation.calls) {
@@ -3837,6 +3859,8 @@ export class ObjectStore {
             caller,
             ...(options.component === undefined ? {} : { component: options.component }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
+            ...(options.author === undefined ? {} : { author: options.author }),
+            ...(options.times === undefined ? {} : { times: options.times }),
             ...(options.observed === undefined ? {} : { observed: options.observed }),
             isQueued: options.isQueued === true,
             after: options.after ?? [],
@@ -4049,6 +4073,8 @@ export class ObjectStore {
                 ...(call.as === undefined ? {} : { as: call.as }),
                 ...(call.expansion === undefined ? {} : { expansion: call.expansion }),
                 ...(run.component === undefined ? {} : { component: run.component }),
+                ...(run.author === undefined ? {} : { author: run.author }),
+                ...(run.times === undefined ? {} : { times: run.times }),
                 isQueued: run.isQueued,
                 requestId: run.request.requestId,
                 request: ObjectStore.#callRequest(run, index),
@@ -4357,7 +4383,13 @@ export class ObjectStore {
                 if (failure === undefined || !this.#decides(mutation, failure.error)) {
                     throw error;
                 }
-                outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
+
+                // capture and hide a broken method, and answer any other refusal as it is
+                const isBroken = failure.error.code === "INTERNAL_SERVER_ERROR";
+                const answered = isBroken
+                    ? Failure.of(CallError.report(error, this.environment.telemetry))
+                    : failure.error;
+                outcomes.push({ id: mutation.id, outcome: { error: answered } });
 
                 // log the refusal
                 this.instruments.log.warn("destack.object.mutation.refused", {
@@ -4594,10 +4626,12 @@ export class ObjectStore {
                 return false;
             }
 
-            // leave what an earlier release does not understand to the later one
+            // leave what an earlier release does not understand or breaks on to the later one
             const isLater = Version.compare(call.release, object.package.version) > 0;
+            const isEarlier =
+                failure.code === "BAD_REQUEST" || failure.code === "INTERNAL_SERVER_ERROR";
 
-            return !(isLater && failure.code === "BAD_REQUEST");
+            return !(isLater && isEarlier);
         });
     }
 
@@ -5867,7 +5901,10 @@ export class ObjectStore {
         name: string,
         input: JsonObject,
         caller: AccessContext,
-        options: Pick<CallOptions, "as" | "expansion" | "requestId" | "parentId"> = {},
+        options: Pick<
+            CallOptions,
+            "as" | "author" | "times" | "expansion" | "requestId" | "parentId"
+        > = {},
     ): Promise<{
         context: MethodCall;
         method: Method;
@@ -5956,6 +5993,8 @@ export class ObjectStore {
             target: undefined,
             prepared: undefined,
             caller: acting,
+            ...(options.author === undefined ? {} : { author: options.author }),
+            ...(options.times === undefined ? {} : { times: options.times }),
             ...(options.expansion === undefined ? {} : { expansion: options.expansion }),
             ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
             location: execution,
@@ -5985,7 +6024,7 @@ export class ObjectStore {
         nested: NestedCall[],
     ): Run {
         const runner =
-            (isNested: boolean): Run =>
+            (parentId: Identifier<"call"> | undefined): Run =>
             async (entry, caller, _effect, site) => {
                 // resolve the call's type and method
                 const { object, name, input } = ObjectType.resolve(
@@ -5995,6 +6034,7 @@ export class ObjectStore {
                     site,
                 );
                 const method = object.method(name);
+                const isNested = parentId !== undefined;
 
                 // leave an unpredicted call to its home
                 if (!method.isPredicted && !isNested) {
@@ -6015,13 +6055,14 @@ export class ObjectStore {
                         input,
                         caller,
                         requestId,
-                        given,
+                        { ...given, ...(isNested ? { parentId } : {}) },
                     );
 
                     // run the call, recording a nested one at its start
                     const at = nested.length;
                     const before: Row | undefined = context.target;
-                    const result = await method.execute(context.with({ run: runner(true) }));
+                    const running = context.with({ run: runner(context.execution.callId) });
+                    const result = await running.attempt(() => method.execute(running));
                     if (isNested) {
                         const isRow = method.result === "object" && result !== undefined;
                         const after = isRow
@@ -6034,7 +6075,7 @@ export class ObjectStore {
                 }
             };
 
-        return runner(false);
+        return runner(undefined);
     }
 
     /** Build a predicted call's context over the replica. */
@@ -6048,6 +6089,7 @@ export class ObjectStore {
         given: {
             readonly targets?: ReadonlyMap<string, Row>;
             readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
+            readonly parentId?: Identifier<"call">;
         },
     ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
@@ -6064,6 +6106,7 @@ export class ObjectStore {
             store: this,
             transaction,
             callId: Identifier.create("call", this.environment),
+            ...(given.parentId === undefined ? {} : { parentId: given.parentId }),
             isPredicted: true,
             ...(given.requests === undefined ? {} : { requests: given.requests }),
         };
@@ -6672,7 +6715,7 @@ export class ObjectStore {
             // ask a query at its rows' home, else execute it here
             executed = isHomeQuery
                 ? await this.#queryHome(object, name, input, scope, caller)
-                : await method.execute(called);
+                : await called.attempt(() => method.execute(called));
         }
         // hide a denial the caller cannot see
         catch (error) {
@@ -6781,7 +6824,7 @@ export class ObjectStore {
         options: CallOptions,
     ): Run {
         // pass the call's options down as the nested calls' parent
-        const { writerId, requestId, component, steps } = options;
+        const { writerId, requestId, component, steps, author, times } = options;
         const cascaded: CallOptions = {
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
@@ -6791,6 +6834,13 @@ export class ObjectStore {
         const recorded = steps === undefined ? cascaded : { ...cascaded, steps };
 
         return async (entry, caller, effect, code, manager) => {
+            // keep the author and the times in the calls the method makes as its caller
+            const isOwn = Caller.key(caller) === Caller.key(parent.caller);
+            const authored = {
+                ...(author === undefined || !isOwn ? {} : { author }),
+                ...(times === undefined || !isOwn ? {} : { times }),
+            };
+
             // refuse an elevated inverse of an undo from a queue
             const isUndoing = parent.method.kind === "undo";
             if (options.isQueued === true && isUndoing && this.isElevated(entry)) {
@@ -6806,8 +6856,8 @@ export class ObjectStore {
                 code,
                 parent,
                 effect === "cascade"
-                    ? { ...cascaded, ...(manager === undefined ? {} : { manager }) }
-                    : recorded,
+                    ? { ...cascaded, ...authored, ...(manager === undefined ? {} : { manager }) }
+                    : { ...recorded, ...authored },
             );
 
             return result;
@@ -7277,14 +7327,17 @@ export class ObjectStore {
 
     /** Stamp an owner edited through its related objects, once a minute for each person. */
     static async #stamp(owner: ObjectType, context: MethodCall, before: Row): Promise<void> {
-        // leave an owner whose table records no edits, or which the person edited just now
+        // leave an owner whose table records no edits, or which has a recent or later one
         const stamped = RowStamp.safeParse(before).data;
-        const caller = present(context.caller.subject, "the author of a tracked change");
+        const author = present(context.author, "the author of a tracked change");
         const isAuthored = stamped?.updatedById !== undefined;
+        const { updatedAt } = context.times;
         const isRecent =
             stamped !== undefined &&
-            stamped.updatedAt > context.now - STAMP_MILLISECONDS &&
-            (!isAuthored || stamped.updatedById === caller.id);
+            stamped.updatedAt > updatedAt - STAMP_MILLISECONDS &&
+            (!isAuthored ||
+                stamped.updatedById === author.id ||
+                context.isBefore(stamped.updatedAt));
         if (stamped === undefined || isRecent) {
             return;
         }
@@ -7293,8 +7346,8 @@ export class ObjectStore {
         const after = Row.parse({
             ...before,
             revision: RowRevision.parse(before).revision + 1,
-            updatedAt: context.now,
-            ...(isAuthored ? { updatedBy: Subject.object(caller) } : {}),
+            updatedAt,
+            ...(isAuthored ? { updatedBy: Subject.object(author) } : {}),
         });
         await context.write({ table: owner.table, before, after });
     }
@@ -7606,7 +7659,7 @@ export class ObjectStore {
     async #shapeSubscriptions(options: {
         readonly target: string;
         readonly view: Snapshot;
-        readonly followers: readonly Select<typeof shapeFollower>[];
+        readonly live: readonly Shape[];
         readonly changes?: readonly Change[];
     }): Promise<SubscriberEntry[]> {
         // read the shapes: fixed, per row of the store's own types, and followed
@@ -7617,11 +7670,10 @@ export class ObjectStore {
                     : [shape],
             ),
         );
-        const live = ObjectStore.#liveShapes(options.followers);
 
         // group the queries by replica: publication, scope and principal, the store's own as none
         const groups = new Map<string, Map<string, Shape>>();
-        for (const shape of [...read.flat(), ...live]) {
+        for (const shape of [...read.flat(), ...options.live]) {
             const subject = this.#follower(shape.subject);
             for (const query of shape.queries) {
                 const type = Shape.typeOf(query, this.#types);
@@ -7657,13 +7709,19 @@ export class ObjectStore {
         });
     }
 
-    /** Deduplicate active follower rows into distinct followed shapes. */
-    static #liveShapes(rows: readonly Select<typeof shapeFollower>[]): Shape[] {
-        const unique = new Map(
-            rows.map((row) => [canonicalize([row.scope, row.queries, row.subject]), row]),
-        );
+    /** Deduplicate active follower rows into distinct followed shapes, reusing unchanged parses. */
+    #liveShapes(rows: readonly Select<typeof shapeFollower>[]): Shape[] {
+        // reuse parsed shapes whose stored key is unchanged and drop expired ones
+        const next = new Map<string, Shape>();
+        for (const row of rows) {
+            const key = `${row.scope}\0${row.queries}\0${row.subject}`;
+            if (!next.has(key)) {
+                next.set(key, this.#followedShapes.get(key) ?? ObjectStore.#shapeOf(row));
+            }
+        }
+        this.#followedShapes = next;
 
-        return [...unique.values()].map((row) => ObjectStore.#shapeOf(row));
+        return [...next.values()];
     }
 
     /** Read the principal a shape is read as, none for the store's own. */

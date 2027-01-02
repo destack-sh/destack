@@ -53,7 +53,10 @@ import { ISSUING, testIssuer } from "./issuer.ts";
 import {
     integrationServer,
     connectionServer,
+    IntegrationWebhookServer,
     loanServer,
+    receiverServer,
+    watchServer,
     Runner,
     ConnectionCredential,
 } from "../server/index.ts";
@@ -538,8 +541,15 @@ export class TestConnection {
         const consumer = TestConnection.#installation(scope);
         const issuer = Egress.address(ISSUER_NAME, consumer.scope);
         const vaultReference = await TestConnection.#vault(database, scope, consumer, environment);
+        const context = await testServerContext(
+            PackageVersion.of(connectionPackage),
+            TestConnection.#principal(scope).id,
+            environment,
+        );
+        const reports = new IntegrationWebhookServer(context);
         const tokens = new ConnectionCredential({
             environment,
+            reports,
             consumer,
             space: TestConnection.#principal(scope),
             vault: vaultReference,
@@ -577,6 +587,7 @@ export class TestConnection {
         const objects = await TestConnection.#objects(
             database,
             tokens,
+            reports,
             options,
             scope,
             events,
@@ -683,6 +694,7 @@ export class TestConnection {
     static async #objects(
         database: DatabaseConnection,
         tokens: ConnectionCredential,
+        reports: IntegrationWebhookServer,
         options: ConnectionFixtureOptions,
         scope: ObjectReference,
         events: EventStore,
@@ -711,7 +723,10 @@ export class TestConnection {
                 {
                     kind: "installation",
                     implementation: defineServer(connectionPackage, {
+                        mounts: { webhooks: reports.fetch },
                         objects: {
+                            receiver: receiverServer(tokens),
+                            watch: watchServer(tokens),
                             connection: connectionServer(tokens),
                             loan: loanServer(tokens),
                             ...(primary === undefined

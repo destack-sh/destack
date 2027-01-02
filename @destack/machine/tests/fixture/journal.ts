@@ -108,7 +108,8 @@ const diary = defineObject(
         fields: {
             title: field.string().labeled(t.context("label")`title`),
             code: field.string().optional().hidden(),
-            secret: field.string().sensitive().hidden(),
+            secret: field.string().sensitive("randomized", { restore: "all" }).hidden(),
+            pin: field.string().sensitive().optional().hidden(),
             owner: field.subject().caller().hidden(),
         },
         constraints: { code: { kind: "index", on: ["scope", "code"], unique: true } },

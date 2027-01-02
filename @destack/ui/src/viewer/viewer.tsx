@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, motion, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -157,10 +157,6 @@ const styles = style.create({
     },
     title: {
         minWidth: 0,
-        overflow: "hidden",
-        whiteSpace: "nowrap",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
         fontWeight: weight.medium,
     },
     count: {
@@ -439,7 +435,7 @@ export function ViewerTitle(properties: DialogElementProperties<HTMLHeadingEleme
         <DialogTitle
             data-slot="viewer-title"
             {...properties}
-            xstyle={[text.sm, styles.title, properties.xstyle]}
+            xstyle={[text.sm, truncate, styles.title, properties.xstyle]}
         />
     );
 }

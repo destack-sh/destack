@@ -13,6 +13,7 @@ import { installation } from "@destack/installation/object";
 import { ObjectReference, RequestId } from "@destack/sync";
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
+import type { SourceProblem } from "../object/problem.ts";
 import {
     SHORTEST_INTERVAL,
     type Source,
@@ -28,6 +29,9 @@ import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
 import { SourceReconciliation } from "./reconciliation.ts";
 import { isTrashed, readRow } from "./row.ts";
+
+/** The problem that a sign-in solves. */
+const UNAUTHORIZED: SourceProblem = "Unauthorized";
 
 /** The shortest time between two polls of an open account. */
 const POLL_INTERVAL = 30_000;
@@ -241,6 +245,58 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
         },
         controllers: [
             {
+                // list again with each new release of an app or a bridge
+                name: "renew",
+                by: ["id"],
+                for: { table: installation.table, column: "id" },
+                reads: [
+                    {
+                        table: installation.table,
+                        fields: ["currentId"],
+                        on: { id: "id" },
+                        isObserving: true,
+                    },
+                ],
+                keys: "changed",
+                reconcile: async ({ key, now: dueAt, database, mutate }) => {
+                    // find the installation, skipping the key of a source
+                    if (!installation.identifies(key)) {
+                        return;
+                    }
+                    const view = database.snapshot();
+                    const updated = await view
+                        .read(installation.table)
+                        .findFirst({ where: { id: installation.identifier(key) } });
+                    if (updated === undefined) {
+                        return;
+                    }
+
+                    // find the active sources that read with its package
+                    const { packageId } = updated;
+                    const scope = schema.identifier("space").parse(updated.scope);
+                    const sources = await view.read(source.table).findMany({
+                        where: { scope, endedAt: { isNull: true } },
+                    });
+                    const outdated = sources.filter(({ definition, collection }) =>
+                        [definition, collection].some((each) => each.packageId === packageId),
+                    );
+
+                    // list them now, and try a refused watch again
+                    const calls = outdated.map((row) => {
+                        const isRefused = row.watch !== null && row.watch.state === null;
+                        const fields = {
+                            dueAt: Math.min(row.dueAt ?? dueAt, dueAt),
+                            ...(isRefused ? { watch: null } : {}),
+                        };
+
+                        return Report.call(source, row, { fields }, SYNCED_CONDITION);
+                    });
+                    if (calls.length > 0) {
+                        await mutate(calls);
+                    }
+                },
+            },
+            {
                 name: "synchronize",
                 when: {
                     dueAt: { lte: now },
@@ -262,7 +318,13 @@ export function sourceServer(environment: ProviderEnvironment): ObjectServer<typ
 }
 
 /** Find when a poll lists a source. */
-function pollAt({ readAt, loan: lent, watch }: Source, time: number): number {
+function pollAt(row: Source, time: number): number {
+    // try a refused source once in each interval, for all its open views together
+    const { readAt, loan: lent, watch } = row;
+    if (isUnauthorized(row)) {
+        return time + POLL_INTERVAL;
+    }
+
     // wait longer for a public file, and for a provider that reports
     const reported = SourceWatch.isLive(watch, time) ? WAKE_INTERVAL : POLL_INTERVAL;
     const wait = lent === null ? SHORTEST_INTERVAL : reported;
@@ -277,14 +339,15 @@ function wakeOf(
     time: number,
 ): Partial<Pick<Source, "dueAt" | "wokenAt">> | undefined {
     // find whether it lists the source earlier than planned
-    const { dueAt, endedAt, suspendedAt, conditions } = row;
-    const at = cause === "poll" ? pollAt(row, time) : wakeAt(row, time);
+    const { dueAt, endedAt, suspendedAt } = row;
+    const at = cause === "poll" ? pollAt(row, time) : cause === "report" ? wakeAt(row, time) : time;
     const isEarlier = dueAt === null || dueAt > at;
     const isStopped = endedAt !== null || suspendedAt !== null;
-    const isFailing = conditions[SYNCED_CONDITION]?.status === "false";
+    const isFailing = row.conditions[SYNCED_CONDITION]?.status === "false";
+    const isRetried = isUnauthorized(row) && cause !== "report";
 
-    // leave a stopped source, and a failing one to its own next try
-    if (isStopped || (isFailing && isEarlier)) {
+    // leave a stopped source, and one with another problem to its own next try
+    if (isStopped || (isFailing && !isRetried && isEarlier)) {
         return undefined;
     }
     // bring the listing forward, noting a report
@@ -293,8 +356,13 @@ function wakeOf(
     }
     // note a report during a listing
     else {
-        return cause === "report" && dueAt <= time ? { wokenAt: time } : undefined;
+        return cause !== "poll" && dueAt <= time ? { wokenAt: time } : undefined;
     }
+}
+
+/** Report whether a source waits for a sign-in to its account. */
+export function isUnauthorized({ loan: lent, conditions }: Source): boolean {
+    return lent !== null && conditions[SYNCED_CONDITION]?.reason === UNAUTHORIZED;
 }
 
 /** Require the app of a source or a reader of its installation, and the target. */
@@ -371,7 +439,7 @@ async function leaseOf(
             known: null,
         },
         {
-            query: (request) => call.query(call.self, request),
+            query: (request) => call.queryRemote(request, { scope: lent.scope, object: loan }),
             read: (table) => call.read(table),
         },
     );

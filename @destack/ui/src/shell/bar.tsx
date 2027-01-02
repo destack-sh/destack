@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { color, icon, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
-import { createUniqueId, type JSX, omit, Show, untrack } from "@destack/view";
+import { createDeferred, createUniqueId, type JSX, omit, Show, untrack } from "@destack/view";
 import type { FrameBadge } from "@destack/view/frame";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { CounterBadge } from "../counter-badge/index.ts";
@@ -102,6 +102,7 @@ export function ShellBarItem(properties: ShellBarItemProperties): JSX.Element {
     // render a link for an address, else a button
     const rest = omit(properties, "active", "href", "badge", "children");
     const badgeId = createUniqueId();
+    const badge = createDeferred(() => properties.badge, { loadingValue: undefined });
     const link =
         untrack(() => properties.href) === undefined
             ? {}
@@ -118,12 +119,12 @@ export function ShellBarItem(properties: ShellBarItemProperties): JSX.Element {
             isIconOnly
             variant="ghost"
             aria-current={properties.active === true ? "page" : undefined}
-            aria-describedby={properties.badge ? badgeId : undefined}
+            aria-describedby={badge() === undefined ? undefined : badgeId}
             data-slot="shell-bar-item"
             xstyle={styles.item}
         >
             {properties.children}
-            <CounterBadge id={badgeId} badge={properties.badge} xstyle={styles.badge} />
+            <CounterBadge id={badgeId} badge={badge()} xstyle={styles.badge} />
         </Button>
     );
 }

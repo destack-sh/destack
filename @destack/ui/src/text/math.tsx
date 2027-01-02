@@ -33,6 +33,7 @@ const styles = style.create({
     },
     // the TeX source above the formula
     source: {
+        direction: "ltr",
         margin: 0,
         paddingBlock: space[2],
         paddingInline: space[3],
@@ -42,6 +43,8 @@ const styles = style.create({
         borderRadius: radius[3],
         backgroundColor: color.muted,
         fontFamily: font.code,
+        textAlign: "left",
+        unicodeBidi: "isolate",
         whiteSpace: "pre-wrap",
     },
 });

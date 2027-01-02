@@ -1,6 +1,6 @@
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { space, stroke, weight, color } from "@destack/theme/tokens.stylex";
 import {
     createContext,
@@ -77,10 +77,6 @@ const styles = style.create({
         minWidth: 0,
         margin: 0,
         fontWeight: weight.medium,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     body: {
         flexGrow: 1,
@@ -217,7 +213,7 @@ export function FloatingPanelTitle(
         <DialogTitle
             data-slot="floating-panel-title"
             {...properties}
-            xstyle={[text.sm, styles.title, properties.xstyle]}
+            xstyle={[text.sm, truncate, styles.title, properties.xstyle]}
         />
     );
 }

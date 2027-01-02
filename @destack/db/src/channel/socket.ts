@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { Environment, FileLock, Socket, SocketListener } from "@destack/environment";
+import {
+    type Environment,
+    type FileLock,
+    Outage,
+    OUTAGE_RETRY,
+    RetryPolicy,
+    type Socket,
+    type SocketListener,
+} from "@destack/environment";
+import { DatabaseError } from "../error/index.ts";
 import { type Channel, type ChannelListener, DELIVERED, type Delivery } from "./channel.ts";
 
 /** The hex digits of a path digest in its socket name, fitting macOS's 104-byte socket paths. */
@@ -53,6 +62,8 @@ class SocketChannel implements Channel<unknown> {
     #queued: string[] = [];
     /** The join in progress or done. */
     #joining: Promise<void> | undefined;
+    /** The joins that failed since the last one done. */
+    readonly #outage: Outage;
     /** The served socket and its connected parties, while this party serves. */
     #hub:
         | { readonly listener: SocketListener; readonly lock: FileLock; readonly peers: Set<Peer> }
@@ -66,6 +77,7 @@ class SocketChannel implements Channel<unknown> {
     constructor(path: string, environment: Environment<"files" | "server">) {
         this.#path = path;
         this.#environment = environment;
+        this.#outage = new Outage(environment.clock);
     }
 
     /** Deliver a token at once, as this channel sends no commit tokens. */
@@ -121,6 +133,7 @@ class SocketChannel implements Channel<unknown> {
         this.#joining ??= this.#elect().then(
             () => {
                 // send the queued lines, then let each listener recheck
+                this.#outage.reset();
                 const queued = this.#queued;
                 this.#queued = [];
                 for (const line of queued) {
@@ -131,21 +144,41 @@ class SocketChannel implements Channel<unknown> {
                 }
             },
             (error: unknown) => {
-                // fail the listeners, and let the next listen or notify join again
+                // report an outage once it lasts, then join again
                 this.#joining = undefined;
-                this.#fail(error);
+                if (this.#outage.fail()) {
+                    reportError(error);
+                }
+                this.#rejoin().catch(reportError);
             },
         );
+    }
+
+    /** Join again after a wait, while anyone listens or sends. */
+    async #rejoin(): Promise<void> {
+        // wait, spread from the other parties' waits
+        const { failures } = this.#outage;
+        const draw = () => RetryPolicy.draw(`${this.#path}:${failures}`);
+        await this.#environment.clock.sleep(RetryPolicy.interval(OUTAGE_RETRY, failures, draw));
+
+        // join unless the channel closed or nobody needs it
+        const isNeeded = this.#listeners.size > 0 || this.#queued.length > 0;
+        if (!this.#isClosed && !this.#isJoined && isNeeded) {
+            this.#join();
+        }
     }
 
     /** Refuse using a channel the party closed. */
     #requireOpen(): void {
         if (this.#isClosed) {
-            throw new TypeError(`the channel of '${this.#path}' is closed`);
+            throw DatabaseError.of(
+                "CONNECTION_UNAVAILABLE",
+                `channel '${this.#path}' is unavailable: closed`,
+            );
         }
     }
 
-    /** Fail every listener. */
+    /** Let every listener recheck after a line that cannot be read. */
     #fail(error: unknown): void {
         for (const listener of this.#listeners) {
             listener.fail?.(error);

@@ -1013,7 +1013,7 @@ export class Origin {
         const [files, entry, mounted] = await Promise.all([
             this.#views.catalogs(image, view.entrypoint),
             this.#views.head(image, view.entrypoint, "", "static"),
-            this.#views.head(image, view.render.module, "", "start"),
+            this.#views.head(image, view.render.module, "", "mount"),
         ]);
 
         // describe the view at the origin of the app
@@ -2521,10 +2521,10 @@ export class Origin {
         const views = ViewDescription.list(reader.manifest);
         const read = ViewDescription.read(views, pathname);
 
-        // find the main view where its routes serve the path
+        // find the main view where it answers the path
         const main = ViewDescription.main(views);
         const shown = main === undefined ? undefined : views[main];
-        const isMain = shown !== undefined && ViewDescription.shows(shown, read.path);
+        const isMain = shown !== undefined && ViewDescription.answers(shown, read.path);
 
         // take the shell at the space's origin
         const isShell = page.mount.kind === "space";
@@ -2690,8 +2690,8 @@ export class Origin {
             return await this.#signIn(url.origin, asked, page, { requested: [] });
         }
 
-        // refuse a path no route reads, leaving its objects to the page
-        if (!ViewDescription.shows(view, view.path)) {
+        // refuse a path the view does not answer, leaving its objects to the page
+        if (!ViewDescription.answers(view, view.path)) {
             throw MachineError.of("ROUTE_NOT_FOUND", `route of '${view.path}' not found`);
         }
 
@@ -2735,7 +2735,7 @@ export class Origin {
             }
 
             // answer the head of the mount module
-            const mounted = await this.#views.head(page.image, shown.module, base, "start");
+            const mounted = await this.#views.head(page.image, shown.module, base, "mount");
             const answer: PageHead = {
                 script: mounted.script,
                 stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
@@ -2798,7 +2798,8 @@ export class Origin {
         const root = isShell ? base : `${base}${ViewDescription.root(name, view)}`;
         const shown = { view: name, base, root };
         const context = await this.#context(found, image, shown, [...catalogs.values()], visit);
-        const imports = view.module === null ? "static" : "start";
+        const imports =
+            view.module === null ? "static" : page.visitor.kind === "person" ? "start" : "mount";
         const head =
             found.source.kind === "checkout"
                 ? await this.#views.live(image, view, base, name)

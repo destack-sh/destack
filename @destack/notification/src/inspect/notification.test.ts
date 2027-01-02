@@ -10,7 +10,16 @@ import {
     NotificationRule,
     type NotificationRuleDefinition,
 } from "../notification/index.ts";
-import { approve, document, NOTES, reply, review, replyButton, replyField } from "../test/notes.ts";
+import {
+    approve,
+    document,
+    NOTES,
+    reply,
+    review,
+    replyButton,
+    replyField,
+    shelf,
+} from "../test/notes.ts";
 import { notice } from "../object/index.ts";
 
 test("describe declared notifications", () => {
@@ -91,6 +100,12 @@ test("refuse invalid declarations", () => {
     ]).toEqual(["reviewRequested", [["invalid_format", ["name"]]]]);
     expect(declare("review", zoom)).toThrow(
         new TypeError("action 'zoom' of 'review' does not call a method"),
+    );
+});
+
+test("refuse a state without notices", () => {
+    expect(declareShelf).toThrow(
+        new TypeError("state of 'shelfOpen' is invalid: 'shelf' takes no notices"),
     );
 });
 
@@ -179,4 +194,12 @@ function issues(build: () => unknown) {
     }
 
     return [];
+}
+
+/** Declare a state of shelves, whose changes are silent. */
+function declareShelf() {
+    return defineNotification(
+        { ...base("shelfOpen"), while: { object: shelf, audience: { kind: "creator" } } },
+        { package: NOTES },
+    );
 }

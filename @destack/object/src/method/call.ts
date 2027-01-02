@@ -1,6 +1,7 @@
 import type { Environment } from "@destack/environment";
 import { type ObjectPhase, PHASE_REASONS } from "../object/lifecycle.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
+import { Failure } from "@destack/error";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import {
     AccessContext,
@@ -101,6 +102,9 @@ import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
 import { Controlled, controlled } from "../trait/controlled.ts";
 import { customizable } from "../trait/customizable.ts";
 
+/** The errors a fault in code throws, as the language throws them. */
+const FAULTS = [TypeError, RangeError, ReferenceError] as const;
+
 /** The values of a draw: the integers a double represents exactly, 2^53. */
 const RANDOM_RANGE = 2 ** 53;
 
@@ -191,6 +195,14 @@ interface Authors {
     readonly updatedBy: Subject | null;
 }
 
+/** When the changes of a call happened, in UTC epoch milliseconds. */
+export interface RecordTimes {
+    /** When the objects it creates were created. */
+    readonly createdAt: number;
+    /** When the objects it writes last changed. */
+    readonly updatedAt: number;
+}
+
 /** One call of a method, served or predicted, typed by its method's declaration. */
 export class MethodCall<
     Configuration extends MethodConfiguration = MethodConfiguration,
@@ -238,8 +250,12 @@ export class MethodCall<
     readonly expansion?: readonly BranchEntry[];
     /** Whether the call checks its references per write or once its caller wrote them all. */
     readonly constraints?: "immediate" | "deferred";
-    /** Who created and last changed the object a creation writes, its caller when absent. */
+    /** Who the call's changes are recorded as, its caller unless another wrote them. */
+    readonly author: Caller["subject"];
+    /** Who created and last changed the object a creation writes, its author when absent. */
     readonly authors?: Authors;
+    /** When the call's changes happened, its time unless they are older. */
+    readonly times: RecordTimes;
     /** The fields the call was made of, which replicates change. */
     readonly #fields: MethodCallOptions<Configuration, Prepared, Id, Target>;
 
@@ -264,10 +280,19 @@ export class MethodCall<
         this.id = fields.id;
         this.target = fields.target;
         this.caller = fields.caller;
+        this.author = fields.author ?? fields.caller.subject;
         this.prepared = fields.prepared;
         this.relations = fields.relations;
         this.replicas = fields.replicas;
         this.#location = fields.location;
+
+        // limit the times of the changes to the call's time
+        const { now } = this;
+        const { createdAt, updatedAt } = fields.times ?? { createdAt: now, updatedAt: now };
+        this.times = {
+            createdAt: Math.min(now, createdAt),
+            updatedAt: Math.min(now, updatedAt),
+        };
 
         // take the present optional fields
         if (fields.idempotencyKey !== undefined) {
@@ -618,7 +643,12 @@ export class MethodCall<
         const options = { now: this.now, isNested: true };
         const authorization = await store.authorize(transaction, this.scope, caller, options);
 
-        return this.with({ caller, location: { ...location, authorization } });
+        return this.with({
+            caller,
+            author: caller.subject,
+            times: { createdAt: this.now, updatedAt: this.now },
+            location: { ...location, authorization },
+        });
     }
 
     /** Read the context as creating or acting on the object under an identifier. */
@@ -642,6 +672,34 @@ export class MethodCall<
         }
 
         return this.#location;
+    }
+
+    /** Run the code of the call's method, failing as a broken method on a fault in the code. */
+    async attempt<Result>(run: () => Promise<Result>): Promise<Result> {
+        try {
+            return await run();
+        } catch (error) {
+            // leave a query to its caller, who writes the conditions of a list
+            const isQuery =
+                this.method.kind === "custom" && DatabaseError.is(error, "QUERY_INVALID");
+
+            // leave a failure with a code, as a lost connection has
+            const isFault =
+                FAULTS.some((fault) => error instanceof fault) &&
+                !Failure.isDeclared(error) &&
+                !Failure.causes(error).some((cause) => "code" in cause);
+            if (!isQuery && !isFault) {
+                throw error;
+            }
+
+            // fail with the fault's own message
+            const message = Failure.message(error);
+            throw ObjectError.of(
+                "METHOD_BROKEN",
+                `method '${this.object.name}.${this.name}' is broken: ${message}`,
+                { cause: error },
+            );
+        }
     }
 
     /** Whether the store predicts the call, recording its writes in its outbox for its home. */
@@ -1508,6 +1566,11 @@ export class MethodCall<
         return Table.complete(this.object.table, written);
     }
 
+    /** Check whether the changes are older ones, from before an object's last change. */
+    isBefore(updatedAt: number): boolean {
+        return this.times.updatedAt < this.now && this.times.updatedAt < updatedAt;
+    }
+
     /** Stamp changes with the next revision, time and author, advancing a controlled generation. */
     revised(
         this: MethodCall<{ readonly table: Table }, unknown>,
@@ -1522,11 +1585,13 @@ export class MethodCall<
         return this.#stamped({ ...changes, ...generation });
     }
 
-    /** Stamp changes with the target's next revision, the call's time and its author. */
+    /** Stamp changes with the target's next revision, their time and their author. */
     #stamped(changes: Readonly<Record<string, unknown>>): Row {
-        // stamp the next revision, and the time and author where the table records them
+        // read the columns, and whether the target has a later change than this one
         const target = RowRevision.parse(this.target);
         const columns = this.object.table[TABLE].columns;
+        const updatedAt = schema.number().safeParse(Row.parse(this.target)["updatedAt"]).data;
+        const isEarlier = updatedAt !== undefined && this.isBefore(updatedAt);
 
         // stamp the time of each state the changes move
         const moved = this.object.stamps(changes, this.target, this.now);
@@ -1535,13 +1600,12 @@ export class MethodCall<
             ...changes,
             ...moved,
             revision: target.revision + 1,
-            ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
-            ...(Object.hasOwn(columns, "updatedById")
+            ...(!isEarlier && Object.hasOwn(columns, "updatedAt")
+                ? { updatedAt: this.times.updatedAt }
+                : {}),
+            ...(!isEarlier && Object.hasOwn(columns, "updatedById")
                 ? {
-                      updatedBy:
-                          this.caller.subject === undefined
-                              ? null
-                              : Subject.object(this.caller.subject),
+                      updatedBy: this.author === undefined ? null : Subject.object(this.author),
                   }
                 : {}),
         };
@@ -2161,11 +2225,11 @@ export class MethodCall<
         };
     }
 
-    /** Read the columns trashing a call's target: the time, and the subject asking. */
+    /** Read the columns trashing a call's target: the time, and the author. */
     #trashed(this: MethodCall) {
         return {
             deletedAt: this.now,
-            deletedBy: Subject.object(this.caller.subject),
+            deletedBy: Subject.object(this.author),
         };
     }
 
@@ -2706,7 +2770,7 @@ export class MethodCall<
         // leave the author to another creator's copy, with this caller as its editor
         const { createdBy } = Table.record(type.table, source);
         const author = Subject.safeParse(createdBy).data ?? null;
-        const editor = this.caller.subject;
+        const editor = this.author;
         const authors = {
             createdBy: author,
             updatedBy: editor === undefined ? null : Subject.object(editor),
@@ -2945,12 +3009,12 @@ export class MethodCall<
             ...times,
             ...(object.storage === "ephemeral" ? { writerId: this.writerId } : {}),
             ...callers,
-            ...(isCreatedTimed ? { createdAt: this.now } : {}),
-            ...(isUpdatedTimed ? { updatedAt: this.now } : {}),
+            ...(isCreatedTimed ? { createdAt: this.times.createdAt } : {}),
+            ...(isUpdatedTimed ? { updatedAt: this.times.updatedAt } : {}),
             ...(isAuthored
                 ? (this.authors ?? {
-                      createdBy: Subject.object(caller),
-                      updatedBy: Subject.object(caller),
+                      createdBy: Subject.object(this.author),
+                      updatedBy: Subject.object(this.author),
                   })
                 : {}),
             ...managed,
@@ -3473,6 +3537,10 @@ export type MethodCallOptions<
     | "constraints"
     | "authors"
 > & {
+    /** Who the call's changes are recorded as, its caller when absent. */
+    readonly author?: Subject;
+    /** When the call's changes happened, its time when absent. */
+    readonly times?: RecordTimes;
     /** The input, which a creation's or update's hook may extend by any field it writes. */
     readonly input: InputValueOf<Configuration> &
         (OptionOf<Configuration, "kind", MethodKind> extends "create" | "update"

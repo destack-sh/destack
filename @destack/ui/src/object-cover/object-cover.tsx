@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import * as style from "@destack/style";
 import { Hue, type SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
-import { text } from "@destack/theme/text";
+import { clamp, text, truncate } from "@destack/theme/text";
 import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     CoverCaptureContext,
@@ -155,20 +155,13 @@ const styles = style.create({
     title: {
         flexGrow: 1,
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     text: {
-        display: "-webkit-box",
-        overflow: "hidden",
         margin: 0,
         color: color.mutedForeground,
         whiteSpace: "pre-line",
         overflowWrap: "anywhere",
         textWrap: "pretty",
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: TEXT_LINES,
     },
     quiet: {
         color: color.mutedForeground,
@@ -448,7 +441,9 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                             <span data-slot="object-cover-body" {...style.attrs(styles.body)}>
                                 <Show when={words()}>
                                     {(shown) => (
-                                        <span {...style.attrs(styles.text)}>{shown()}</span>
+                                        <span {...style.attrs(clamp(TEXT_LINES), styles.text)}>
+                                            {shown()}
+                                        </span>
                                     )}
                                 </Show>
                                 <AsyncBoundary fallback={fields()} failure={fields}>
@@ -457,7 +452,12 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                                         keyed={(each) => each.row.id}
                                         fallback={fields()}
                                     >
-                                        {(each) => <ObjectCoverContent object={each()} />}
+                                        {(each) => (
+                                            <ObjectCoverContent
+                                                object={each()}
+                                                title={appearance()?.title}
+                                            />
+                                        )}
                                     </For>
                                 </AsyncBoundary>
                             </span>
@@ -543,6 +543,8 @@ function ObjectCoverLead(properties: {
 function ObjectCoverContent(properties: {
     /** The object. */
     readonly object: LookupObject;
+    /** The title of the object around, which an entry with the same title does not repeat. */
+    readonly title: string | undefined;
 }): JSX.Element {
     // read how it looks
     const reference = () => LookupObject.reference(properties.object);
@@ -557,23 +559,40 @@ function ObjectCoverContent(properties: {
         return type.properties.find((name) => type.valueType(name).kind === "person" && has(name));
     };
 
+    // read its description in place of a repeated title
+    const description = () => {
+        const shown = appearance();
+
+        return shown !== undefined && shown.title === properties.title
+            ? shown.description
+            : undefined;
+    };
+
     return (
         <span {...style.attrs(styles.content)}>
-            <Show when={appearance()}>
-                {(shown) => (
-                    <>
-                        <ObjectIcon reference={reference()} appearance={shown()} />
-                        <span
-                            {...style.attrs(
-                                styles.title,
-                                properties.object.type.isFinished(properties.object.row) &&
-                                    styles.quiet,
-                            )}
-                        >
-                            <LineText text={shown().title} />
-                        </span>
-                    </>
-                )}
+            <Show
+                when={description()}
+                fallback={
+                    <Show when={appearance()}>
+                        {(shown) => (
+                            <>
+                                <ObjectIcon reference={reference()} appearance={shown()} />
+                                <span
+                                    {...style.attrs(
+                                        truncate,
+                                        styles.title,
+                                        properties.object.type.isFinished(properties.object.row) &&
+                                            styles.quiet,
+                                    )}
+                                >
+                                    <LineText text={shown().title} />
+                                </span>
+                            </>
+                        )}
+                    </Show>
+                }
+            >
+                {(shown) => <span {...style.attrs(clamp(TEXT_LINES), styles.text)}>{shown()}</span>}
             </Show>
             <Show when={date()}>
                 {(name) => (

@@ -41,6 +41,8 @@
         }
     },
     "devDependencies": {
+        "@destack/identity": "workspace:*",
+        "@destack/machine": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.5.0"
     }

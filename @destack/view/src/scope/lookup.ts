@@ -20,12 +20,13 @@ import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ActionHost } from "../page/action.ts";
 import { ObjectLookupContext, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
-import { abortable } from "@destack/environment";
+import { abortable, Once } from "@destack/environment";
 import { scopeOf } from "./query.ts";
 import { openTypes } from "./replica.ts";
 import {
     type Accessor,
     createMemo,
+    createStream,
     createRoot,
     createSignal,
     getOwner,
@@ -72,8 +73,8 @@ export class ObjectLookup {
     readonly #groups = new Map<string, LookupGroup>();
     /** The owner the queries live under, as long as the view. */
     readonly #owner: Owner | null;
-    /** The principals of the person's spaces, once asked. */
-    #principals: Promise<readonly ObjectReference[]> | undefined;
+    /** The principals of the person's spaces, asked once. */
+    readonly #principals = new Once<readonly ObjectReference[]>();
     /** The addressable types of the spaces that answered, absent before the first call. */
     #addressable: Accessor<readonly LookupType[]> | undefined;
 
@@ -85,14 +86,11 @@ export class ObjectLookup {
 
     /** Read the principals of the person's spaces, asking once per page. */
     async principals(localization: Localization): Promise<readonly Choice[]> {
-        // ask once
+        // ask once, then title them and the person's groups in the person's language
         //  NOTE #Incomplete: a member who joins later shows after a reload
         const host = this.host();
-        this.#principals ??= host.principals();
-
-        // title them and the person's groups in the person's language
         const [principals, groups] = await Promise.all([
-            host.choices(await this.#principals, localization),
+            host.choices(await this.#principals.get(() => host.principals()), localization),
             host.groups(localization),
         ]);
 
@@ -546,7 +544,7 @@ class LookupGroup {
             entry = runWithOwner(this.#owner, () =>
                 createRoot((dispose) => {
                     // wait for the first read
-                    const read = createMemo(() => {
+                    const read = createStream(() => {
                         const stop = new AbortController();
                         onCleanup(() => stop.abort());
 

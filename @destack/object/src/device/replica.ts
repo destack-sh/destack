@@ -39,6 +39,7 @@ import {
 import {
     BlobStore,
     type DatabaseConnection,
+    type MigrateOptions,
     type RowChange,
     Transaction,
 } from "@destack/db/database";
@@ -90,10 +91,12 @@ import {
     REQUEST_TIMEOUT_MILLISECONDS,
     RetryPolicy,
     TaskGroup,
+    Throttle,
     waitAborted,
     type Clock,
     type CompressionPair,
     type Environment,
+    abortable,
 } from "@destack/environment";
 import { OtlpExporter, type OtlpSend, type OtlpSignal } from "@destack/telemetry/otlp";
 import {
@@ -177,6 +180,9 @@ const DIGIT = /\p{Nd}/u;
 /** Milliseconds per second: the monotonic clock reads milliseconds, durations record seconds. */
 const MILLISECONDS = 1000;
 
+/** Gap between remote searches: 100 ms, under 60–120 ms typing cadence, cuts ~2–3 RPCs per word. */
+const REMOTE_SEARCH_PAUSE = 100;
+
 /** The parent an ephemeral call goes under, in the call's own scope. */
 const ParentReference = sync.ObjectTypeReference.extend({ id: schema.string().min(1) });
 
@@ -225,6 +231,8 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly storage?: { readonly rows: number };
     /** How long the local log retains changes, a minute by default. */
     readonly log?: { readonly retention: Duration };
+    /** Run before opening the client changes the database's tables. */
+    readonly beforeApply?: MigrateOptions["beforeApply"];
     /** How transient failures retry, over the defaults. */
     readonly retry?: Partial<RetryPolicy>;
     /** The most mutations one push sends, the server's most by default. */
@@ -288,6 +296,8 @@ export class DeviceReplica<
     readonly #clients = new Set<DeviceReplica>();
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
+    /** The running decisions of what the caller may do, by object and log position. */
+    readonly #decisions = new Map<string, Promise<PermissionDecision>>();
     /** The node's queued mutations, predicted here and pushed to the remote. */
     readonly #outbox: Outbox;
     /** The scope's branch types, absent for a client without branches. */
@@ -352,6 +362,8 @@ export class DeviceReplica<
     readonly #instruments: TelemetryScope;
     /** The seconds each live query read of the replica takes. */
     readonly #reads;
+    /** Paces rapid typed remote searches so superseded keystrokes cancel. */
+    readonly #searchThrottle: Throttle;
 
     /** Replicate one scope's objects in a local database, over a base client's store when given. */
     private constructor(
@@ -360,6 +372,7 @@ export class DeviceReplica<
         stored: readonly ObjectType[],
         live: Map<string, readonly sync.ObjectTypeReference[]>,
         base?: DeviceReplica,
+        initial: readonly ObjectType[] = [],
     ) {
         // declare the client's tables
         this.$database = options.database;
@@ -381,16 +394,19 @@ export class DeviceReplica<
             unit: "s",
             attributes: {},
         });
+        this.#searchThrottle = new Throttle(options.environment.clock, REMOTE_SEARCH_PAUSE);
         this.$party = Outbox.origin(options.caller);
         this.$undoStack = new UndoStack(this);
         this.#undoStacks = base === undefined ? new Set<UndoStack>() : base.#undoStacks;
         this.#undoStacks.add(this.$undoStack);
 
         // replicate the scope's objects for the caller, and the principals storing local objects
-        this.#relations =
-            base === undefined || base.#options.objects !== options.objects
-                ? DeviceReplica.#related(Object.values(options.objects))
-                : base.#relations;
+        const own = Object.values(options.objects);
+        const kept =
+            initial.length === 0
+                ? own
+                : own.filter((type) => !initial.some((each) => each.same(type)));
+        this.#relations = DeviceReplica.#related([...kept, ...initial]);
         this.$objects = new Observable(this.#relations.objects);
         this.$scope = options.scope;
         this.$caller = options.caller;
@@ -729,13 +745,24 @@ export class DeviceReplica<
         );
         const { types: stored, live } = await catalog.list(own);
         const scope = (await options.database.log.scopeMaybe()) ?? options.scope;
-        await DeviceReplica.#create(options.database, [...own, ...stored], scope, options.tables);
+        await DeviceReplica.#create(
+            options.database,
+            [...own, ...stored],
+            scope,
+            options.tables,
+            options.beforeApply,
+        );
 
-        // open the store with them, and declare the scope's live types
-        const client = new DeviceReplica(options, catalog, stored, live);
-        const declared = client.#declare(live.get(options.scope) ?? [], []);
-        await client.#migrate(declared, client.$database);
-        await client.#apply(declared);
+        // open the store with them, and include the scope's live types in one pass
+        const initial = catalog.resolve(
+            DeviceReplica.#related(own).objects,
+            live.get(options.scope) ?? [],
+        );
+        const client = new DeviceReplica(options, catalog, stored, live, undefined, initial);
+        if (client.#typesWith(initial) !== client.#types) {
+            await client.#migrate(initial, client.$database);
+            client.#serve(client.#typesWith(initial));
+        }
 
         // follow what a closed client left for a time, and its scope's access rows when it replicates any
         await client.#followLeft();
@@ -746,25 +773,32 @@ export class DeviceReplica<
 
     /** Open the client of another scope over this client's database, store and outbox. */
     async $at(scope: string): Promise<DeviceClient<Objects>> {
-        // derive the scope's options, its remote toward the scope's home
+        // wait for any running migration so a concurrent declaration on this scope is visible
+        const base = this.#base ?? this;
+        await base.#migration;
+
+        // resolve the scope's stored types and build the client with them in one pass
         const options = this.#options;
         const remote = options.publisher?.(scope) ?? options.remote;
+        const stored = this.#live.get(scope) ?? (await this.#catalog.stored(scope));
+        const own = DeviceReplica.#related(Object.values(options.objects)).objects;
+        const initial = this.#catalog.resolve(own, stored);
         const client = new DeviceReplica(
             { ...options, scope, remote },
             this.#catalog,
             [],
             this.#live,
-            this.#base ?? this,
+            base,
+            initial,
         );
 
-        // declare the scope's live types from open, or its stored rows once written afterwards
-        await client.#migrateNext(async () => {
-            // read the scope's stored types, migrating and applying any the client lacks
-            const stored = this.#live.get(scope) ?? (await this.#catalog.stored(scope));
-            const declared = client.#declare(stored, []);
-            await (client.#base ?? client).#migrate(declared, client.$database);
-            await client.#apply(declared);
-        });
+        // migrate and serve only when the base store lacks one of the scope's types
+        if (base.#typesWith(initial) !== base.#types) {
+            await client.#migrateNext(async () => {
+                await base.#migrate(initial, client.$database);
+                base.#serve(base.#typesWith(initial));
+            });
+        }
 
         // follow the scope's access rows when it replicates any
         await client.#followAccess();
@@ -913,41 +947,22 @@ export class DeviceReplica<
         types: readonly sync.ObjectTypeReference[],
         described: readonly ObjectDescription[],
     ): ObjectType[] {
-        // take the types the client lacks
-        const known = this.#known();
-        const lacking = this.#lacking(types);
-        if (lacking.length === 0) {
-            return [];
+        // resolve the missing types and log non-empty declarations
+        const declared = this.#catalog.resolve(this.$objects.value, types, described);
+        if (declared.length > 0) {
+            this.#instruments.log.debug("destack.client.declared", {
+                "destack.scope.id": this.$scope,
+                "destack.object.types": types.map((reference) =>
+                    sync.ObjectTypeReference.key(reference),
+                ),
+                "destack.object.described": described.map((each) => ObjectDescription.key(each)),
+                "destack.object.served": declared.map((type) =>
+                    sync.ObjectTypeReference.key(type.typeReference),
+                ),
+            });
         }
 
-        // declare the described types the pool lacks
-        const { pool } = this.#catalog;
-        this.#catalog.declare(
-            described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
-        );
-
-        // list the requested and described types
-        const keys = new Set([
-            ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
-            ...described.map((each) => ObjectDescription.key(each)),
-        ]);
-        const declared = [...keys]
-            .filter((key) => !known.has(key))
-            .map((key) => present(pool.objects.get(key), `the type ${key}`));
-
-        // log the declaration
-        this.#instruments.log.debug("destack.client.declared", {
-            "destack.scope.id": this.$scope,
-            "destack.object.types": lacking.map((reference) =>
-                sync.ObjectTypeReference.key(reference),
-            ),
-            "destack.object.described": described.map((each) => ObjectDescription.key(each)),
-            "destack.object.served": declared.map((type) =>
-                sync.ObjectTypeReference.key(type.typeReference),
-            ),
-        });
-
-        return this.#withReferences(declared);
+        return declared;
     }
 
     /** List some types with those they refer to or count that the client lacks. */
@@ -1060,17 +1075,22 @@ export class DeviceReplica<
         return ObjectType.packages((this.#base ?? this).#types);
     }
 
-    /** Upgrade to a home's later packages of the store's types, as the home describes them. */
+    /** Upgrade to a home's later packages, and add the types that stored ones read and lack. */
     async #upgrade(
         packages: readonly PackageVersion[],
         remote: ObjectRemote,
         scope: string,
     ): Promise<void> {
-        // read the descriptions of the later packages, whose local types the home lacks
-        const earlier = this.#types.filter(
-            (type) => type.storage !== "local" && type.compare(packages) === "earlier",
+        // list the home's types among the store's, as it lacks the local ones
+        const homed = this.#types.filter(
+            (type) => type.storage !== "local" && type.compare(packages) !== undefined,
         );
-        const types = earlier.map((type) => type.typeReference);
+
+        // read the descriptions of the later and the incomplete ones
+        const incomplete = this.#catalog.incomplete(homed);
+        const types = homed
+            .filter((type) => type.compare(packages) === "earlier" || incomplete.includes(type))
+            .map((type) => type.typeReference);
         if (types.length > 0) {
             await this.$upgrade(await remote.types(scope, { types }, this.#closing.signal));
         }
@@ -1106,10 +1126,10 @@ export class DeviceReplica<
             const catalog = base.#catalog.copy();
             const upgraded = catalog.declare(later);
 
-            // group them by the scopes that have them, with the types their rollups read
+            // group them by the scopes that have them or a type that reads them, with what they read
             const declared = new Map(
                 [...base.#clients].map((client) => {
-                    const known = client.$objects.value;
+                    const known = catalog.withRead(client.$objects.value);
                     const own = upgraded.filter((type) => known.some((each) => each.same(type)));
 
                     return [client, client.#withReferences(own, catalog)] as const;
@@ -1236,6 +1256,7 @@ export class DeviceReplica<
         scope: string,
         objects: Readonly<Record<string, ObjectType>>,
         tables: readonly Table[] = [],
+        beforeApply?: MigrateOptions["beforeApply"],
     ): Promise<void> {
         // split replicated and local tables, deduplicating plain tables by SQL name
         const { replicated, reloaded, local } = DeviceReplica.#divide(objects);
@@ -1251,6 +1272,7 @@ export class DeviceReplica<
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             reloaded: new Set(reloaded.map((table) => table[TABLE].sqlName)),
             local: [...localTables.values()],
+            ...(beforeApply === undefined ? {} : { beforeApply }),
         });
     }
 
@@ -1260,6 +1282,7 @@ export class DeviceReplica<
         types: readonly ObjectType[],
         scope?: string,
         tables: readonly Table[] = [],
+        beforeApply?: MigrateOptions["beforeApply"],
     ): Promise<void> {
         const objects = Object.fromEntries(
             types.map(
@@ -1271,6 +1294,7 @@ export class DeviceReplica<
             scope ?? (await database.log.scope()),
             objects,
             tables,
+            beforeApply,
         );
     }
 
@@ -1712,10 +1736,10 @@ export class DeviceReplica<
     ): AsyncGenerator<JsonValue> {
         // collect arriving events
         const topic = ObjectReference.key(object.reference(this.$scope, id));
-        const arrived: JsonValue[] = [];
+        const complete: JsonValue[] = [];
         let wake = () => DeviceReplica.#idle();
         const listener = (event: JsonValue) => {
-            arrived.push(event);
+            complete.push(event);
             wake();
         };
         const stop = this.$store.listen(topic, listener);
@@ -1724,7 +1748,7 @@ export class DeviceReplica<
         try {
             // yield them in order, waiting while none is left
             while (!signal.aborted) {
-                const event = arrived.shift();
+                const event = complete.shift();
                 if (event === undefined) {
                     const { promise, resolve } = Promise.withResolvers<void>();
                     wake = resolve;
@@ -1767,12 +1791,15 @@ export class DeviceReplica<
 
         // decide it once the access rows are there
         const database = this.$database;
-        const decide = async (): Promise<PermissionDecision> => {
-            await this.#access();
-
-            return id === null
+        const ready = async () => await this.#access();
+        const decideAt = async (position: LogPosition): Promise<PermissionDecision> =>
+            id === null
                 ? await this.#decideNew(this.$type({ packageId, type }))
-                : await this.#decideObject({ packageId, type, scope, id });
+                : await this.#decideOnce({ packageId, type, scope, id }, position);
+        const decide = async (): Promise<PermissionDecision> => {
+            await ready();
+
+            return await decideAt(await database.log.position());
         };
 
         // decide again as access, the caller's groups or the object's parents change
@@ -1806,8 +1833,9 @@ export class DeviceReplica<
             const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
             while (!signal.aborted) {
                 // decide at the log's position
+                await ready();
                 const position = await database.log.position();
-                let value = await decide();
+                let value = await decideAt(position);
                 yield { value, position, isComplete: true };
 
                 // follow every advance, restarting once compacted away
@@ -1838,6 +1866,28 @@ export class DeviceReplica<
             watch: (signal) => this.#current({ isRefused: () => false }, signal, changes),
             close: async () => {},
         });
+    }
+
+    /** Decide what the caller may do on an object, once for all who ask at a log position. */
+    async #decideOnce(
+        reference: ObjectReference,
+        position: LogPosition,
+    ): Promise<PermissionDecision> {
+        // join a decision that runs since the same position
+        const key = canonicalize([ObjectReference.parse(reference), position]);
+        const running = this.#decisions.get(key);
+        if (running !== undefined) {
+            return await running;
+        }
+
+        // else decide it, and forget the decision once made
+        const deciding = this.#decideObject(reference);
+        this.#decisions.set(key, deciding);
+        try {
+            return await deciding;
+        } finally {
+            this.#decisions.delete(key);
+        }
     }
 
     /** Decide what the caller may do on an object. */
@@ -2144,7 +2194,11 @@ export class DeviceReplica<
         const attributes = this.#attributes(object, query);
         const read = async () =>
             await this.#instruments.span("destack.client.query.read", attributes, async (span) => {
-                const items = await this.#rows(await named, compile(), followed.extent);
+                // read the items
+                const name = await named;
+                const items = await DeviceReplica.#readComplete(followed, () =>
+                    this.#rows(name, compile(), followed.extent),
+                );
                 span.setAttribute("destack.query.rows", items.length);
 
                 return items;
@@ -2215,7 +2269,13 @@ export class DeviceReplica<
 
         return Subscription.from({
             ready: followed.ready,
-            read: async () => await this.#groups(object, await named, compile(), followed.extent),
+            read: async () => {
+                const name = await named;
+
+                return await DeviceReplica.#readComplete(followed, () =>
+                    this.#groups(object, name, compile(), followed.extent),
+                );
+            },
             latest: () => undefined,
             watch: (signal) =>
                 this.#refusal.watch(
@@ -2245,17 +2305,24 @@ export class DeviceReplica<
         const closed = new AbortController();
         const signal = AbortSignal.any([closed.signal, this.#closing.signal]);
         const synced = Promise.withResolvers<void>();
+        const complete = Promise.withResolvers<void>();
+        complete.promise.catch(() => {});
         const follow = (): StorageFollow => {
             // settle by the first follow that the replica has
             const ended = new AbortController();
             const stopped = AbortSignal.any([signal, ended.signal]);
             const subscribed = this.#subscribe(split, stopped, source);
-            subscribed.ready.then(synced.resolve, (error: unknown) => {
-                // leave only a follow that another one replaces
-                if (signal.aborted || !ended.signal.aborted) {
-                    synced.reject(error);
-                }
-            });
+            for (const [settled, { resolve, reject }] of [
+                [subscribed.ready, synced],
+                [subscribed.complete, complete],
+            ] as const) {
+                settled.then(resolve, (error: unknown) => {
+                    // leave only a follow that another one replaces
+                    if (signal.aborted || !ended.signal.aborted) {
+                        reject(error);
+                    }
+                });
+            }
 
             return {
                 ...subscribed,
@@ -2341,6 +2408,8 @@ export class DeviceReplica<
             digest: DeviceReplica.#queryName(split.query, this.$environment.crypto),
             named: open.subscribed.named,
             ready,
+            complete: complete.promise,
+            isPending: () => open.subscribed.isPending(),
             close: async () => {
                 // stop following, ignoring a failure
                 closed.abort(new DOMException("the query closed", "AbortError"));
@@ -2572,7 +2641,15 @@ export class DeviceReplica<
 
             // log how the scope searches
             const status = this.#connections.connection.value.status;
-            const isLocal = options.types?.length === 0 || status !== "online";
+            const hasDeviceOnly = resolved.types.some(
+                (type) => type.storage === "local" || !type.isSearchable,
+            );
+            const isLocal =
+                options.types?.length === 0 ||
+                status !== "online" ||
+                (options.types !== undefined &&
+                    resolved.types.length > 0 &&
+                    resolved.types.every((type) => type.storage === "local"));
             this.#instruments.log.debug("destack.client.search", {
                 "destack.scope.id": this.$scope,
                 "destack.search.types": types.length,
@@ -2580,13 +2657,17 @@ export class DeviceReplica<
                 "destack.search.server": !isLocal,
             });
 
-            // search locally only for an empty type list or without the server
+            // search locally only for an empty type list, device-only types, or without the server
             if (isLocal) {
                 return this.#localSearch(text, resolved);
             }
 
-            // merge the server's hits across the space, corrected there, with those on the device
-            const local = this.#localSearch(text, { ...resolved, typos: "keep" });
+            // merge the server's hits and facets across the space with those on the device
+            const local = this.#localSearch(text, {
+                ...resolved,
+                typos: "keep",
+                ...(hasDeviceOnly ? {} : { facets: false }),
+            });
 
             return this.#hybridSearch(local, text, options);
         });
@@ -2669,39 +2750,52 @@ export class DeviceReplica<
         const aborting = new AbortController();
         const request = SearchRequest.of(this.$scope, text, options);
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#instruments
-            .span(
-                "destack.client.search.remote",
-                { "destack.scope.id": this.$scope },
-                async (span) => {
-                    // ask the server for its hits
-                    const result = await this.#remote.search(request, aborting.signal);
-                    span.setAttribute("destack.search.hits", result.hits.length);
+        let remoteStarted: Promise<void> | undefined;
+        const startRemote = (isThrottled: boolean): Promise<void> => {
+            if (remoteStarted !== undefined) {
+                return remoteStarted;
+            }
+            remoteStarted = this.#instruments
+                .span(
+                    "destack.client.search.remote",
+                    { "destack.scope.id": this.$scope },
+                    async (span) => {
+                        // throttle rapid typing so intermediate keystrokes cancel before hitting the server
+                        if (isThrottled && text.trim() !== "") {
+                            await this.#searchThrottle.pace(text, aborting.signal);
+                        }
 
-                    // declare the hit types the device lacks, as a view declares another app's types
-                    await this.$declare(
-                        result.hits.map(({ reference: { packageId, type } }) => ({
-                            packageId,
-                            type,
-                        })),
-                    );
+                        // ask the server for its hits
+                        const result = await this.#remote.search(request, aborting.signal);
+                        span.setAttribute("destack.search.hits", result.hits.length);
 
-                    return result;
-                },
-            )
-            .then(
-                (result) => {
-                    remoteResult = result;
-                },
-                // end quietly only once closed, failing the search otherwise
-                (error: unknown) => {
-                    if (!aborting.signal.aborted) {
-                        throw error;
-                    }
-                },
-            );
-        // let reads and watches take a failure, leaving none unhandled without them
-        remoteReady.catch(() => undefined);
+                        // declare the hit types the device lacks, as a view declares another app's types
+                        await this.$declare(
+                            result.hits.map(({ reference: { packageId, type } }) => ({
+                                packageId,
+                                type,
+                            })),
+                        );
+
+                        return result;
+                    },
+                )
+                .then(
+                    (result) => {
+                        remoteResult = result;
+                    },
+                    // end quietly only once closed, failing the search otherwise
+                    (error: unknown) => {
+                        if (!aborting.signal.aborted) {
+                            throw error;
+                        }
+                    },
+                );
+            // let reads and watches take a failure, leaving none unhandled without them
+            remoteStarted.catch(() => undefined);
+
+            return remoteStarted;
+        };
 
         return Subscription.from({
             ready: local.ready,
@@ -2711,7 +2805,7 @@ export class DeviceReplica<
                     { "destack.scope.id": this.$scope },
                     async (span) => {
                         // merge the local hits with the server's
-                        const [localValue] = await Promise.all([local.read(), remoteReady]);
+                        const [localValue] = await Promise.all([local.read(), startRemote(false)]);
                         const merged = mergeSearchResults(localValue, remoteResult, options);
                         span.setAttribute("destack.search.local", localValue.hits.length);
                         span.setAttribute("destack.search.hits", merged.hits.length);
@@ -2732,6 +2826,7 @@ export class DeviceReplica<
             },
             async *watch(signal) {
                 // stream local updates as they arrive and merge the remote result once it settles
+                const remoteReady = startRemote(true);
                 const iterator = Subscription.watch(local, signal)[Symbol.asyncIterator]();
                 const aborted = waitAborted(signal);
                 let latest: QuerySnapshot<SearchResult> | undefined;
@@ -3216,9 +3311,35 @@ export class DeviceReplica<
         );
     }
 
+    /** Read a follow, again with the home's rows where it took the created ones meanwhile. */
+    static async #readComplete<Value>(
+        followed: Pick<QueryFollow, "extent" | "complete" | "isPending">,
+        read: () => Promise<Value>,
+    ): Promise<Value> {
+        // read what the device has of an incomplete query, or of objects its home has yet to take
+        const isPending = await followed.isPending();
+        if (isPending || followed.extent === "every") {
+            const value = await read();
+            if (!isPending || (await followed.isPending())) {
+                return value;
+            }
+        }
+
+        // read the home's rows once they are here
+        await followed.complete;
+
+        return await read();
+    }
+
     /** Mark a watch's values complete once ready, skipping the incomplete pass if settled. */
     async *#complete<Value extends readonly unknown[]>(
-        { digest, named, ready }: Pick<QueryFollow, "digest" | "named" | "ready">,
+        {
+            digest,
+            named,
+            ready,
+            complete,
+            isPending,
+        }: Pick<QueryFollow, "digest" | "named" | "ready" | "complete" | "isPending">,
         watch: (
             name: Promise<string>,
             extent: Extent,
@@ -3272,14 +3393,32 @@ export class DeviceReplica<
         signal.throwIfAborted();
         if (!(await isReady)) {
             await ready.catch((error: unknown) => {
-                const message = error instanceof Error ? error.message : String(error);
-                this.#instruments.log.warn("destack.client.query.refused", {
-                    ...attributes,
-                    "error.message": message,
-                });
+                // report a query that the page wrote wrong
+                if (DatabaseError.is(error, "QUERY_INVALID")) {
+                    this.#instruments.captureException(error, { attributes });
+                }
+                // log any other refusal
+                else {
+                    const message = error instanceof Error ? error.message : String(error);
+                    this.#instruments.log.warn("destack.client.query.refused", {
+                        ...attributes,
+                        "error.message": message,
+                    });
+                }
                 throw error;
             });
         }
+
+        // show objects created here until their home takes them, then wait for its rows
+        if (await isPending()) {
+            for await (const snapshot of watch(named, "followed", signal)) {
+                if (!(await isPending())) {
+                    break;
+                }
+                yield { ...snapshot, isComplete: true };
+            }
+        }
+        await abortable(complete, signal);
 
         // watch again from a read that has the query
         const head = await this.$database.log.position();
@@ -3853,6 +3992,18 @@ export class DeviceReplica<
                 await Shape.ready(this.$database, shape, this.$objects.value, signal);
             }
         });
+
+        // wait for the home's rows of objects created here too
+        const complete = replicated.then(async () => {
+            if (await created) {
+                await Shape.ready(this.$database, shape, this.$objects.value, signal);
+            }
+        });
+
+        // show created objects until their home takes them
+        const isPending = async () => (await created) && (await this.#isCreated(split));
+
+        // follow the lookups of the rows
         const lookups = new Map<Lookup, LookupSubscription>();
         if (split.lookups.length === 0) {
             const unfollow = async (ttl: Duration) => {
@@ -3866,6 +4017,8 @@ export class DeviceReplica<
                 containment,
                 named,
                 ready: replicated,
+                complete,
+                isPending,
                 done: named.then(() => {}),
                 unfollow,
             };
@@ -3890,6 +4043,8 @@ export class DeviceReplica<
             containment,
             named,
             ready: replicated.then(async () => await Promise.race([ready, done])),
+            complete,
+            isPending,
             done,
             unfollow: async (ttl: Duration) => {
                 // unfollow the query's shape and its lookups'
@@ -4683,6 +4838,10 @@ interface QueryFollow extends QueryCompiler {
     readonly extent: Extent;
     /** Settles once the replica has the query. */
     readonly ready: Promise<void>;
+    /** Settles once the query is complete: the home's rows are here, also of created objects. */
+    readonly complete: Promise<void>;
+    /** Report whether it reads only objects created here that the home has yet to take. */
+    readonly isPending: () => Promise<boolean>;
     /** Stop following the query. */
     readonly close: () => Promise<void>;
 }
@@ -4711,6 +4870,10 @@ interface StorageFollow {
     readonly named: Promise<string>;
     /** Settles once the storage's replica has it and its first lookups are ready. */
     readonly ready: Promise<void>;
+    /** Settles once the query is complete: the home's rows are here, also of created objects. */
+    readonly complete: Promise<void>;
+    /** Report whether it reads only objects created here that the home has yet to take. */
+    readonly isPending: () => Promise<boolean>;
     /** Settles once the query stops, rejecting with a failed lookup. */
     readonly done: Promise<void>;
     /** Unfollow the query's and its lookups' shapes, kept followed for a time to live. */

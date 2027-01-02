@@ -38,6 +38,7 @@ import { type ElementProperties, mergeProperties, renderElement } from "../rende
 import { ShellLayout } from "@destack/view/frame/layout";
 import { bands, column, safeArea, titlebar } from "./bands.stylex.ts";
 import { isEscapeTaken } from "@destack/view/primitives/escape";
+import { createMediaQuery } from "@destack/view/primitives/media";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
@@ -71,6 +72,9 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
     start: "panel-left",
     end: "panel-right",
 };
+
+/** The window that fits a list, an object and its inspector side by side: 100 rem. */
+const WIDE_QUERY = "(width >= 100rem)";
 
 /** The least width of a region beside the content, which fits a property's name and value. */
 const LEAST = "12rem";
@@ -408,6 +412,8 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
     readonly onLayoutChange: (layout: ShellLayout) => void;
     /** What the content shows, such as its address: an open start sheet closes as it changes. */
     readonly place?: string | undefined;
+    /** Whether the content shows an object beside its list, which needs the end region's room. */
+    readonly isDivided?: boolean | undefined;
 };
 
 /** A shell's arrangement as its parts read and change it. */
@@ -420,6 +426,8 @@ export class ShellState {
     readonly size: Accessor<WindowSize>;
     /** The region open over the content, null with none. */
     readonly sheet: Accessor<PanelRegion | null>;
+    /** Whether an object beside its list leaves no room for the end region. */
+    readonly #isCrowded: Accessor<boolean>;
     /** Whether the shell shows served markup, without a measured size. */
     readonly isServed: Accessor<boolean>;
     /** Whether a dialog or sheet of the content covers it. */
@@ -456,6 +464,8 @@ export class ShellState {
         this.#setCovers = (change) => void setCovers(change);
         this.layout = () => properties.layout;
         this.size = size;
+        const isWide = createMediaQuery(WIDE_QUERY);
+        this.#isCrowded = () => properties.isDivided === true && !isWide();
         this.sheet = sheet;
         this.#setSheet = setSheet;
         this.#change = (layout) => properties.onLayoutChange(layout);
@@ -463,11 +473,11 @@ export class ShellState {
 
     /** Read where a region sits: beside the content, or over it as a sheet. */
     arrangement(region: PanelRegion): "beside" | "over" {
-        // lay both over a focused or compact shell's content, and the end over a medium one's
+        // lay both over a focused or compact shell's content, and the end over a crowded one's
         const isOver =
             this.layout().mode === "focus" ||
             this.size() === "compact" ||
-            (this.size() === "medium" && region === "end");
+            (region === "end" && (this.size() === "medium" || this.#isCrowded()));
 
         return isOver ? "over" : "beside";
     }

@@ -1,3 +1,4 @@
+import { ObjectPermalink } from "@destack/account/address";
 import { Role } from "@destack/access";
 import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
@@ -41,6 +42,7 @@ import {
     document,
     draft,
     folder,
+    job,
     journal,
     meeting,
     notesPackage,
@@ -196,6 +198,18 @@ export class TestNotification implements AsyncDisposable {
         };
     }
 
+    /** Link an object at the universe, as emails do. */
+    static link(object: ObjectReference): string {
+        return `https://universe.test${ObjectPermalink.of(object)}`;
+    }
+
+    /** Write the text of an email to a person, on the letterhead of the platform. */
+    static letter(paragraphs: readonly string[], settings = "Notification settings"): string {
+        const footer = `--\n${settings}:\nhttps://destack.test/notification-settings`;
+
+        return ["Destack", ...paragraphs, footer].join("\n\n");
+    }
+
     /** Serve the space with its people's homes, mails answering in turn. */
     static async open(
         options: {
@@ -339,9 +353,17 @@ export class TestNotification implements AsyncDisposable {
         const subjects = PEOPLE.map(
             (name) => space.universe.person(TestNotification.#email(name)).subject,
         );
-        const created = [document, folder, draft, journal, shelf, outline, meeting, agenda].map(
-            (object) => object.permission("create"),
-        );
+        const created = [
+            document,
+            folder,
+            draft,
+            job,
+            journal,
+            shelf,
+            outline,
+            meeting,
+            agenda,
+        ].map((object) => object.permission("create"));
         await space.role("author", [account.space.permission("list"), ...created], subjects);
 
         // wait for the people's profiles

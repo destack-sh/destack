@@ -16,6 +16,7 @@ import {
 } from "@destack/object";
 import { canonicalize, JsonValue, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import * as typography from "@destack/theme/text";
 import {
     color,
@@ -70,7 +71,6 @@ import { Loader } from "../loader/index.ts";
 import { touch, touchLines } from "../position/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 import { margin, safeArea } from "../shell/bands.stylex.ts";
-import { SkeletonText } from "../skeleton/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
 import { Button } from "../button/index.ts";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
@@ -139,9 +139,6 @@ const styles = style.create({
     name: {
         flexGrow: 1,
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: weight.medium,
     },
     // align the title with the versions
@@ -781,7 +778,7 @@ function HistoryBar(): JSX.Element {
             >
                 <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
             </Button>
-            <span {...style.attrs(styles.name)}>
+            <span {...style.attrs(truncate, styles.name)}>
                 {locale().render(history.object.history().title)}
             </span>
         </div>
@@ -797,8 +794,10 @@ function HistoryBanner(): JSX.Element {
     const action = history.object.reverter();
     const restore = async (element: HTMLElement, at: LogPosition) => {
         // restore, then show the object as it stands
-        await actions.run(action, element, { at });
-        history.open(false);
+        const results = await actions.attempt(action, element, { at });
+        if (results !== undefined) {
+            history.open(false);
+        }
     };
 
     // tell the time of an old version, nothing at the current one
@@ -888,7 +887,7 @@ export function HistoryTitle(
             <div data-slot="history-bar" {...style.attrs(styles.bar)}>
                 <DialogTitle
                     {...properties}
-                    xstyle={[styles.name, styles.heading, properties.xstyle]}
+                    xstyle={[truncate, styles.name, styles.heading, properties.xstyle]}
                 >
                     {title()}
                 </DialogTitle>
@@ -930,7 +929,7 @@ export function HistoryList(properties: HistoryElementProperties): JSX.Element {
 
     return renderElement("div", "history-list", properties, styles.list, {
         children: (
-            <Show when={history.versions()} fallback={<SkeletonText lines={4} />}>
+            <Show when={history.versions()} fallback={<Loader />}>
                 <ListBox
                     aria-label={locale().render(t.context("title")`Versions`)}
                     selectionBehavior="replace"

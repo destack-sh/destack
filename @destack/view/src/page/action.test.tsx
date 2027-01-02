@@ -15,6 +15,7 @@ import {
 } from "solid-js";
 import { createEffect } from "../solid/effect.ts";
 import {
+    Undoable,
     archivable,
     templated,
     type Action,
@@ -2638,6 +2639,40 @@ test("call across spaces", async () => {
     });
 });
 
+test("ask an input of a listed action", async () => {
+    // select a card, as the page of its inspector does
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "the first card");
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    onTestFinished(actions.place(() => new Place().with(selected(card), () => [apples]), part));
+
+    // answer with another title
+    const answer = { values: { title: "Apricots" }, again: null };
+    onTestFinished(actions.prompt(async () => answer));
+
+    // ask the title by the reference alone
+    const { reference } = card.setter("title");
+    const answered = await actions.ask({
+        action: reference,
+        asked: ["title"],
+        values: { id: apples },
+        title: null,
+        anchor: null,
+        isAgain: false,
+    });
+
+    // find every action the menu lists, and no other
+    const listed = await actions.at(part);
+    const other = { ...reference, name: "card.setColor" };
+    expect({
+        found: listed.map((action) => actions.find(action.reference)?.name),
+        other: actions.find(other),
+        answered,
+    }).toEqual({ found: listed.map(({ name }) => name), other: undefined, answered: answer });
+});
+
 test("go on to a creation of the person's own, never to one made inside a question", async () => {
     // keep blank notes, and titled cards whose title the person is asked for
     const note = defineObject(
@@ -2899,6 +2934,83 @@ test("confirm a final delete by title", async () => {
         isDestructive: deletion.isDestructive,
         canUndo: actions.undo().canUndo(),
     }).toEqual({ asked: ["Groceries"], isDestructive: true, canUndo: true });
+});
+
+test("run a press while scopes open", async () => {
+    // attach a page whose scopes open later
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+            traits: [trashable({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const [client] = await openBoards({ note });
+    const page = {
+        open: ActionHost.closed,
+        scope: client.$scope,
+        installation: "installation-1",
+        person: PERSON,
+    };
+    const clients = new Map([[client.$scope, client]]);
+    const create = note.action("create");
+    const press = (actions: ActionRegistry) => {
+        const button = document.createElement("button");
+        document.body.append(button);
+        onTestFinished(() => button.remove());
+        const ran = actions.attempt(create, null, {}, button);
+
+        return { button, ran };
+    };
+    const attachPage = (opening: PromiseWithResolvers<void>) => {
+        const actions = new ActionRegistry();
+        const attaching = new AbortController();
+        onTestFinished(() => attaching.abort());
+        actions.attach({ ...page, clients: new Map() }, attaching.signal, opening.promise);
+        const told: string[] = [];
+        onTestFinished(actions.report(({ kind }) => void told.push(kind)));
+
+        return { actions, told, signal: attaching.signal };
+    };
+
+    // press twice while they open, and remove one of the buttons
+    const opening = Promise.withResolvers<void>();
+    const { actions, signal } = attachPage(opening);
+    const isOffered = actions.has(create, null);
+    const [pressed, left] = [press(actions), press(actions)];
+    flush();
+    const isRunning = actions.isRunning(pressed.button);
+    left.button.remove();
+    actions.attach({ ...page, clients }, signal);
+    opening.resolve();
+    const results = [(await pressed.ran)?.length, await left.ran];
+    const live = client.$collection(note).findMany({}).subscribe();
+    const count = (await live.read()).length;
+    await live.close();
+
+    // press on a page whose scopes fail to open
+    const failing = Promise.withResolvers<void>();
+    const failed = attachPage(failing);
+    const { ran } = press(failed.actions);
+    failing.reject(ObjectError.of("SERVER_UNAVAILABLE", "space is unavailable: it is off"));
+    await ran;
+
+    // create one note, and tell the person of the failure
+    expect({ isOffered, isRunning, results, count, told: failed.told }).toEqual({
+        isOffered: true,
+        isRunning: true,
+        results: [1, undefined],
+        count: 1,
+        told: ["failed"],
+    });
 });
 
 test("offer the actions the caller may run", async () => {
@@ -3468,6 +3580,260 @@ test("offer the next states", async () => {
         moved: await statesOf(chore.setter("state")),
         created: await statesOf(chore.action("create")),
     }).toEqual({ moved: ["todo", "started"], created: ["todo", "started"] });
+});
+
+test("offer no value first", async () => {
+    // declare notes with a folder, and a method that requires the next one or none
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`title`),
+                folder: field
+                    .enum({ inbox: { title: t`Inbox` }, later: { title: t`Later` } })
+                    .optional()
+                    .labeled(t`folder`)
+                    .labeledNone(t`No folder`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            create: method.create(),
+            update: method.update(),
+            close: method.mutation({
+                title: t`Close`,
+                permission: "write",
+                input: {
+                    next: field.enum({ other: { title: t`Other` } }).nullable(),
+                },
+            }),
+        }),
+    );
+    const [client] = await openBoards({ note });
+    const { id } = await client.note.create({ title: "Groceries" });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // list the values of the folder's setter and of the method, the folder's by a text too
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const setter = note.setter("folder");
+    const close = note.action("close");
+    const list = async (action: Action, name: string, text: string) => {
+        const input = present(
+            action.inputs.find((each) => each.name === name),
+            `input '${name}'`,
+        );
+        const listed = await actions.choices(action, input, null, {}, text, localization);
+
+        return listed.map(({ title }) => title);
+    };
+    const listed = [
+        await list(setter, "folder", ""),
+        await list(setter, "folder", "la"),
+        await list(close, "next", ""),
+    ];
+
+    // read what the method asks for, and the value an open note has for it
+    const on = close.on([note.policy.reference(client.$scope, id)]);
+    const asked = actions.asked(close, null, on);
+    const call = present(close.call, "the call");
+    const next = present(asked[0], "the next input");
+    const values = call.values(next, [{ id, folder: null }], note);
+
+    expect({ listed, asked: asked.map(({ name }) => name), values }).toEqual({
+        listed: [["No folder", "Inbox", "Later"], ["Later"], ["None", "Other"]],
+        asked: ["next"],
+        values: undefined,
+    });
+});
+
+test("move a state by its method", async () => {
+    // make a trip that a method ends, which takes a reason
+    const trip = defineObject(
+        {
+            name: "trip",
+            plural: "trips",
+            title: t`${plural(argument("count"), { one: "trip", other: "trips" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                state: field
+                    .state({
+                        initial: "planned",
+                        final: ["ended"],
+                        moves: "any",
+                        states: {
+                            planned: { title: t`Planned` },
+                            running: { title: t`Running` },
+                            paused: { title: t`Paused` },
+                            ended: { title: t`Ended` },
+                        },
+                        transitions: {
+                            finish: {
+                                from: ["running"],
+                                to: "ended",
+                                permission: "write",
+                                method: "end",
+                                visibility: "package",
+                            },
+                            cancel: {
+                                from: ["paused"],
+                                to: "ended",
+                                permission: "write",
+                                method: "drop",
+                                visibility: "package",
+                            },
+                        },
+                    })
+                    .labeled(t`state`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            list: method.list(),
+            create: method.create({ permission: "read", title: t`New trip` }),
+            update: method.update({ fields: ["state"] }),
+            end: method.mutation({
+                title: t`End`,
+                permission: "write",
+                input: {
+                    reason: field
+                        .string()
+                        .optional()
+                        .labeled(t`reason`),
+                },
+                inverse: Undoable.nested,
+                isPredicted: true,
+            }),
+            drop: method.mutation({
+                title: t`Drop`,
+                permission: "write",
+                input: {
+                    reason: field
+                        .string()
+                        .optional()
+                        .labeled(t`reason`),
+                },
+                inverse: Undoable.nested,
+                isPredicted: true,
+            }),
+        }),
+    ).implement({
+        methods: {
+            end: async (call) => {
+                const { id, scope } = call;
+                await call.mutate(call.caller, [trip.record("finish", { id }, scope)]);
+
+                return call.target;
+            },
+            drop: async (call) => {
+                const { id, scope } = call;
+                await call.mutate(call.caller, [trip.record("cancel", { id }, scope)]);
+
+                return call.target;
+            },
+        },
+    });
+    const [client] = await openBoards({ trip });
+    const trips = [
+        await client.trip.create({}).predicted,
+        await client.trip.create({}).predicted,
+    ].map(({ id }) => trip.policy.reference(client.$scope, id));
+    const [started, other] = trips;
+
+    // answer the questions of a page, cancelling the first and the last
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const asked: string[][] = [];
+    const answers = [undefined, { reason: "Rain" }, { reason: "Snow" }, undefined];
+    actions.prompt(async ({ action, asked: inputs }: ActionQuestion) => {
+        asked.push([action.name, ...inputs.map(({ name }) => name)]);
+        const values = answers.shift();
+
+        return values === undefined ? undefined : { values, again: null };
+    });
+    const states = () =>
+        Promise.all(
+            trips.map(async ({ id }) => {
+                const row = await client.trip.findFirst({ where: { id } });
+
+                return row?.state;
+            }),
+        );
+
+    // start one trip, then end both, whose planned one no method ends
+    const setter = trip.setter("state");
+    await actions.run(setter, null, {
+        ...setter.on([present(started, "a trip")]),
+        state: "running",
+    });
+    await actions.run(setter, null, { ...setter.on(trips), state: "ended" });
+    const cancelled = await states();
+    await actions.run(setter, null, { ...setter.on(trips), state: "ended" });
+
+    const ended = await states();
+
+    // run the first again, then undo it, back into the state the method moves to
+    await actions.run(setter, null, {
+        ...setter.on([present(started, "a trip")]),
+        state: "running",
+    });
+    await client.$undoStack.undo();
+    const undone = await states();
+
+    // end one trip and cancel the question of the other, whose state another method moves
+    for (const [reference, state] of [
+        [started, "running"],
+        [other, "paused"],
+    ] as const) {
+        await actions.run(setter, null, { ...setter.on([present(reference, "a trip")]), state });
+    }
+    await actions.run(setter, null, { ...setter.on(trips), state: "ended" });
+
+    expect({ asked, cancelled, ended, undone, apart: await states() }).toEqual({
+        asked: [
+            ["trip.end", "reason"],
+            ["trip.end", "reason"],
+            ["trip.end", "reason"],
+            ["trip.drop", "reason"],
+        ],
+        cancelled: ["running", "planned"],
+        ended: ["ended", "ended"],
+        undone: ["ended", "ended"],
+        apart: ["ended", "paused"],
+    });
 });
 
 test("ask for missing values", async () => {
@@ -4446,6 +4812,71 @@ test("narrow search results at once as a person types", async () => {
     flush();
 
     expect(container.textContent).toBe("Zebra stripes");
+});
+
+test("never replace a newer search answer with an older one", async () => {
+    // serve two cards with distinct titles
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    await first.card.create({ title: "Alpha" }).predicted;
+    await first.card.create({ title: "Beta" }).predicted;
+    const input = present(
+        follow.inputs.find(({ name }) => name === "after"),
+        "the picked input",
+    );
+
+    // delay the first search answer while letting the second answer immediately
+    const original = first.$search.bind(first);
+    const release = Promise.withResolvers<void>();
+    let isDelayed = true;
+    first.$search = (typed, options) => {
+        const live = original(typed, options);
+        if (!isDelayed) {
+            return live;
+        }
+        isDelayed = false;
+
+        return Subscription.defer(async () => {
+            await release.promise;
+
+            return live;
+        });
+    };
+
+    // start the slow search, then replace it with a newer text
+    const [text, setText] = createSignal<string | undefined>("Alpha");
+    const { container } = render(
+        () => {
+            const client = actions.clientOf(follow, input, null);
+            const found = useSearch(text, {
+                types: [card],
+                limit: 5,
+                ...(client === undefined ? {} : { scope: () => client.$scope }),
+            });
+
+            return <output>{titlesOf(found())}</output>;
+        },
+        { actions },
+    );
+    flush();
+    await Promise.resolve();
+    setText("Beta");
+    flush();
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("Beta");
+
+    // release the older search and verify it never overwrites the newer answer
+    release.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    flush();
+
+    expect(container.textContent).toBe("Beta");
 });
 
 test("drop the search results of another condition or type at once", async () => {

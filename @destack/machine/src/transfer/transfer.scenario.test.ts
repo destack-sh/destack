@@ -459,8 +459,6 @@ test("move a space's tables", async () => {
             "destack__account__space",
             "destack__account__space_session",
             "destack__account__user",
-            "destack__connection__connection",
-            "destack__connection__integration",
             "destack__finance__product",
             "destack__finance__product_feature",
             "destack__finance__quota",

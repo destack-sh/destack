@@ -8,7 +8,7 @@ import type { ObjectReference } from "@destack/sync";
 import { media } from "@destack/style/media.stylex";
 import { surface } from "@destack/theme/surface";
 import { swatches } from "@destack/theme/swatch";
-import { text } from "@destack/theme/text";
+import { clamp, text } from "@destack/theme/text";
 import {
     color,
     icon,
@@ -163,7 +163,7 @@ const styles = style.create({
         fontWeight: weight.medium,
         color: color.foreground,
     },
-    // write the title on one line below a picture, so every picture is as high
+    // cut the title below a picture alone, so without `truncate`, as every picture is as high
     words: {
         display: { default: "inline", [style.when.ancestor(COVERED, cardMarker)]: "block" },
         overflow: { default: null, [style.when.ancestor(COVERED, cardMarker)]: "hidden" },
@@ -191,7 +191,7 @@ const styles = style.create({
         [icons.size]: space[4],
     },
     mark: (tone: string) => ({ display: "inline-grid", color: tone }),
-    // cut the first fact short before the time
+    // cut the first fact before a time alone, so without `truncate`
     first: {
         display: {
             default: "block",
@@ -248,13 +248,9 @@ const styles = style.create({
         fontVariantNumeric: "tabular-nums",
     },
     description: {
-        display: "-webkit-box",
-        overflow: "hidden",
         margin: 0,
         marginBlockStart: space[3],
         color: color.mutedForeground,
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: DESCRIPTION_LINES,
     },
     // set the facts beside each other, under a line
     facts: {
@@ -704,7 +700,11 @@ export function ObjectCardDescription(): JSX.Element {
 
     return (
         <Show when={card.appearance().description}>
-            {(description) => <p {...style.attrs(text.sm, styles.description)}>{description()}</p>}
+            {(description) => (
+                <p {...style.attrs(text.sm, clamp(DESCRIPTION_LINES), styles.description)}>
+                    {description()}
+                </p>
+            )}
         </Show>
     );
 }

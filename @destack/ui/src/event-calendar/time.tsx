@@ -23,7 +23,7 @@ import {
     swatch,
     weight,
 } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
@@ -156,6 +156,7 @@ const styles = style.create({
     },
     zones: {
         display: "flex",
+        textAlign: "end",
     },
     gutter: {
         display: "flex",
@@ -171,12 +172,7 @@ const styles = style.create({
     zoneLabel: {
         flexGrow: 1,
         flexBasis: 0,
-        textAlign: "end",
         paddingInlineEnd: space[2],
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     hours: {
         position: "relative",
@@ -600,7 +596,7 @@ export function EventCalendarDayHeader(
                                             <span
                                                 data-slot="event-calendar-zone"
                                                 data-zone={zone.zone}
-                                                {...style.attrs(styles.zoneLabel)}
+                                                {...style.attrs(truncate, styles.zoneLabel)}
                                             >
                                                 {zone.label ?? zoneName(zone.zone)}
                                             </span>

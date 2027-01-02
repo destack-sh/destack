@@ -64,6 +64,8 @@ test("attach files beside a refused one", async () => {
     });
     const failures: unknown[] = [];
     vi.spyOn(globalThis, "reportError").mockImplementation((error) => void failures.push(error));
+    const told: string[] = [];
+    onTestFinished(actions.report(({ kind }) => void told.push(kind)));
     const { container } = render(() => <Reports />, { actions });
 
     // drop three files on the row
@@ -78,9 +80,11 @@ test("attach files beside a refused one", async () => {
 
     expect({
         names: names.toSorted((one, other) => one.localeCompare(other)),
+        told,
         failures: failures.map(String),
     }).toEqual({
         names: ["a.txt", "c.txt"],
+        told: ["failed"],
         failures: ["TypeError: 'b.txt' is refused"],
     });
 });
@@ -182,13 +186,16 @@ test("move own objects and create one from others", async () => {
     // record what runs
     const actions = new ActionRegistry();
     const started: unknown[] = [];
+    const moved: unknown[] = [];
     vi.spyOn(actions, "start").mockImplementation((action, _element, given) => {
         started.push({ action: action.name, given });
     });
 
     // land the three in a column
     const Column = () => {
-        const drop = useObjectLayoutDrop(task);
+        const drop = useObjectLayoutDrop(task, (objects, { values }) => {
+            moved.push({ objects, values });
+        });
         drop?.({
             items: [...texts].map(([type, text]) => ({ kind: "text", type, text })),
             values: { status: "started", after: null },
@@ -208,8 +215,8 @@ test("move own objects and create one from others", async () => {
         { actions },
     );
 
+    expect(moved).toEqual([{ objects: [own], values: { status: "started", after: null } }]);
     expect(started).toEqual([
-        { action: "task.move", given: { status: "started", after: null, id: [own] } },
         {
             action: createFrom.name,
             given: {

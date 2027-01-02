@@ -30,10 +30,10 @@ import {
     TimeZone,
     WEEK_DAYS,
 } from "@destack/schema";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import { LINK_TYPE } from "../drag/index.ts";
-import { useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
+import { type ObjectLayoutDrop, useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
 import { bar } from "../shell/bands.stylex.ts";
 import { createContainer, createNarrow } from "../position/index.ts";
 import {
@@ -109,7 +109,12 @@ import {
     GridLayout,
 } from "../gallery/index.ts";
 import { useFrame } from "../frame/context.ts";
-import { useObjectNavigation } from "../object-chip/index.ts";
+import {
+    type ObjectNavigation,
+    ObjectNavigationContext,
+    useObjectNavigation,
+} from "../object-chip/index.ts";
+import { FramePlacement } from "@destack/view/frame";
 import { ObjectCover } from "../object-cover/index.ts";
 import { ObjectChart, ObjectChartSelection } from "../object-chart/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
@@ -125,6 +130,7 @@ import {
     ObjectListGroupTitle,
     ObjectListGroupTotal,
     ObjectListItem,
+    ObjectListItemActions,
     ObjectListItemAvatar,
     ObjectListItemByline,
     ObjectListItemContent,
@@ -174,7 +180,7 @@ import {
 } from "../timeline/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
+import { Loader } from "../loader/index.ts";
 import { ObjectFieldValue, usePeriod, writeValue } from "../value-field/index.ts";
 import { SearchContext } from "../highlight/index.ts";
 import { LineText } from "../line-text/index.ts";
@@ -196,9 +202,6 @@ const CARD_HEIGHT = 104;
 
 /** The height of a feed's entry, in pixels, until it is measured: a line between its paddings. */
 const ENTRY_HEIGHT = 36;
-
-/** The lines shown while a pressed object's card loads: its title, its time and its place. */
-const CARD_LINES = 3;
 
 /** The length of an event placed by a single time, an hour as calendars create one by default. */
 const HOUR = 60 * 60 * 1000;
@@ -312,9 +315,6 @@ const styles = style.create({
     title: {
         flexGrow: 1,
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -370,8 +370,6 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
     readonly query: LayoutQuery<Row>;
     /** What scrolls the objects: their own viewport by default, or the page around them. */
     readonly scroll?: Scroll;
-    /** Handle the person moving to an object in a list or a tree, such as to peek at it. */
-    readonly onActiveChange?: (row: Row) => void;
     /** Render an object's row in a list and a narrow display, the type's default where absent. */
     readonly row?: (item: ObjectListItemProperties<Row>) => JSX.Element;
     /** The parts that draw a display their own way, each other one by the default part. */
@@ -380,6 +378,57 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
 
 /** Render the objects as the layout's display shows them, by the type's default items. */
 export function ObjectLayoutDisplay<Row extends ObjectRow>(
+    properties: ObjectLayoutDisplayProperties<Row>,
+): JSX.Element {
+    const { query } = untrack(() => properties);
+
+    return (
+        <ObjectNavigationContext value={useLayoutNavigation(query)}>
+            <ObjectLayoutDisplayRoot {...properties} />
+        </ObjectNavigationContext>
+    );
+}
+
+/** Open the objects of a list as the layout says, a page of their own or beside the list. */
+function useLayoutNavigation(query: ObjectLayoutDisplayProperties<ObjectRow>["query"]) {
+    // leave a list outside a frame
+    const navigation = useContext(ObjectNavigationContext);
+    if (navigation === null) {
+        return null;
+    }
+    const isPeek = (reference: ObjectReference) =>
+        query.layout().opening === "peek" && query.catalog.type.is(reference);
+
+    return {
+        ...navigation,
+        link: (reference) => {
+            const link = navigation.link(reference);
+
+            // show an object beside the list where a plain press would open it here
+            return link === undefined || !isPeek(reference)
+                ? link
+                : {
+                      ...link,
+                      onClick: (event) => {
+                          const isHere = event.button === 0 && FramePlacement.of(event) === "here";
+                          if (isHere && !event.defaultPrevented) {
+                              event.preventDefault();
+                              navigation.open(reference, "peek");
+                          } else {
+                              link.onClick(event);
+                          }
+                      },
+                  };
+        },
+        open: (reference, placement) => {
+            const isBeside = placement === "here" && isPeek(reference);
+            navigation.open(reference, isBeside ? "peek" : placement);
+        },
+    } satisfies ObjectNavigation;
+}
+
+/** Render a layout's display inside the navigation of its objects. */
+function ObjectLayoutDisplayRoot<Row extends ObjectRow>(
     properties: ObjectLayoutDisplayProperties<Row>,
 ): JSX.Element {
     // follow the objects, and the list their rows share
@@ -395,9 +444,6 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
                 ? query.totals().groupCount(group)
                 : undefined,
         onLayoutChange: (layout) => void query.catalog.arrange(layout),
-        ...(properties.onActiveChange === undefined
-            ? {}
-            : { onActiveChange: properties.onActiveChange }),
     });
     const scroll = properties.scroll ?? "self";
     const groups = createMemo(() => query.groups().flatMap((group) => group.leaves()));
@@ -423,7 +469,8 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
 
         return display.kind === "calendar"
             ? new CalendarPlacement(object, display.by).isMovable
-            : display.kind === "board" && object.movement() !== undefined;
+            : display.kind === "board" &&
+                  object.movement(Layout.values(query.layout())) !== undefined;
     };
     useObjectLayoutTransfer({ object, rows: byId, selected, reference, isMoving });
 
@@ -804,6 +851,11 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                     {columns?.()}
                 </TableColumnContext>
             </ObjectListItemContent>
+
+            {/* Actions that the layout lists */}
+            <Show when={display.query.layout().actions}>
+                {(names) => <ObjectListItemActions item={properties.item} names={names()} />}
+            </Show>
         </ObjectListItem>
     );
 }
@@ -1140,19 +1192,19 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
     // move objects into a cell after a card where their states reach its column, and create one
     //  first or last there, with the cell's values
     let element: HTMLDivElement | undefined;
-    const move = object.movement();
+    const move = createMemo(() => object.movement(Layout.values(query.layout())));
     const create = object.creation();
     const valuesOf = (cell: board.BoardCell) =>
         object.defaults(query.layout(), context(), groupOf(cell.column, cell.lane));
-    const onMove =
-        (action: Action) =>
-        ({ ids, previous, ...cell }: board.BoardMove) => {
-            actions.start(action, element ?? null, {
-                ...action.pick({ ...valuesOf(cell), after: previous ?? null }),
-                ...action.on(ids.map(reference)),
-            });
-        };
-    const drop = useObjectLayoutDrop(object);
+    const moveTo = (moved: readonly ObjectReference[], values: JsonObject) => {
+        const action = move();
+        if (action !== undefined) {
+            actions.start(action, element ?? null, { ...action.pick(values), ...action.on(moved) });
+        }
+    };
+    const onItemMove = ({ ids, previous, ...cell }: board.BoardMove) =>
+        moveTo(ids.map(reference), { ...valuesOf(cell), after: previous ?? null });
+    const drop = useObjectLayoutDrop(object, (moved, { values }) => moveTo(moved, values));
     const onReceive = ({ items, previous, column, lane }: board.BoardDrop) =>
         drop?.({
             items,
@@ -1174,6 +1226,10 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 }),
                 title,
             });
+
+    // rank the cards by hand where the type orders them and the layout sorts by nothing
+    const isRanked = () =>
+        object.order !== undefined && Object.keys(query.layout().orderBy ?? {}).length === 0;
 
     // render the cards of a column, or of a lane under it
     const cards = (group: Accessor<ObjectGroup<Row>>) => (
@@ -1203,7 +1259,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 scroll={display.scroll}
                 xstyle={styles.fill}
                 count={count}
-                order={Object.keys(query.layout().orderBy ?? {}).length === 0 ? "manual" : "sorted"}
+                order={isRanked() ? "manual" : "sorted"}
                 selection={{
                     multiple: true,
                     behavior: "replace",
@@ -1212,7 +1268,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 }}
                 reference={reference}
                 onAction={(id) => navigation.open(object.page(rowOf(id)), "here")}
-                {...(move === undefined ? {} : { onItemMove: onMove(move), isAllowed })}
+                {...(move() === undefined ? {} : { onItemMove, isAllowed })}
                 {...(create === undefined ? {} : { onCreate: onCreate(create) })}
                 {...(drop === undefined ? {} : { dropTypes: [LINK_TYPE], onReceive })}
             >
@@ -2030,15 +2086,20 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
             onEventChange(placement.from(row, looks, start, moment()), each);
         }
     };
-    const drop = useObjectLayoutDrop(object, untrack(placed).isMovable);
+    const drop = useObjectLayoutDrop<ObjectLayoutDrop & Pick<CalendarDrop, "start">>(
+        object,
+        untrack(placed).isMovable
+            ? (moved, { start }) => {
+                  scheduler.task(async () => move(moved, start)).catch(reportError);
+              }
+            : undefined,
+    );
     const onReceive = ({ items, start }: CalendarDrop) => {
         drop?.({
             items,
             values: placed().starting(start, moment()),
             element: element ?? null,
-            onMove: (moved) => {
-                scheduler.task(async () => move(moved, start)).catch(reportError);
-            },
+            start,
         });
     };
 
@@ -2143,7 +2204,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                         {(row) => (
                             <div ref={[place(() => Place.current(reference(row().id))), ...taking]}>
                                 {/* Open at once, before the card's own objects are read */}
-                                <Loading fallback={<SkeletonText lines={CARD_LINES} />}>
+                                <Loading fallback={<Loader />}>
                                     {properties.children?.(row, () => card.state.payload()?.date)}
                                 </Loading>
                             </div>
@@ -2320,7 +2381,7 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                                         />
                                     </span>
                                 </Show>
-                                <span {...style.attrs(styles.title)}>
+                                <span {...style.attrs(truncate, styles.title)}>
                                     <LineText text={appearance(rowOf(node().item.key)).title} />
                                 </span>
                             </TimelineRowLabel>
@@ -2407,7 +2468,7 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
         <div {...style.attrs(text.sm, styles.entry)}>
             {/* Icon and title */}
             <ObjectRowIcon object={display.object} row={properties.row} />
-            <span {...style.attrs(styles.title)}>
+            <span {...style.attrs(truncate, styles.title)}>
                 <LineText text={appearance(properties.row).title} />
             </span>
 

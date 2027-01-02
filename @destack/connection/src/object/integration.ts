@@ -1,6 +1,6 @@
 import { anyone, contained, none, principal, relation, through, union } from "@destack/access";
 import { Expression, type SelectRecord } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, WebhookDescription } from "@destack/object";
 import { AccountHandle } from "@destack/account/address";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -97,6 +97,33 @@ export const Registration = schema.object({
 /** A client an authorization server registered dynamically. */
 export type Registration = schema.Infer<typeof Registration>;
 
+/** The place of a value in a JSON document (RFC 6901). */
+const JsonPointer = schema.string().regex(/^(?:\/(?:[^~/]|~[01])*)+$/u);
+
+/** How a provider reports changes of every account to one address. */
+export const IntegrationWebhook = schema.object({
+    /** The signature of the reports. */
+    signature: WebhookDescription.shape.signature,
+    /** The account of a report. */
+    account: schema.object({
+        /** The place in the body. */
+        pointer: JsonPointer,
+        /** The place in the JSON that the body has there in Base64, absent for plain values. */
+        inside: JsonPointer.exactOptional(),
+    }),
+    /** The account of an access token. */
+    identity: schema.object({
+        /** The address that returns the account. */
+        url: schema.url({ protocol: /^https$/u }),
+        /** The place in the answer. */
+        pointer: JsonPointer,
+    }),
+    /** What a watch gives the provider as the receiver, such as a topic. */
+    target: schema.string().min(1),
+});
+/** How a provider reports changes of every account to one address. */
+export type IntegrationWebhook = schema.Infer<typeof IntegrationWebhook>;
+
 /** An integration registered at an external authorization server, used by OAuth connections. */
 export const integration = defineObject(
     {
@@ -121,6 +148,8 @@ export const integration = defineObject(
                 .json(schema.array(schema.url({ protocol: /^https$/u })))
                 .default([])
                 .hidden(),
+            /** How the provider reports changes, absent for a provider that does not. */
+            webhook: field.json(IntegrationWebhook).optional().hidden(),
             /** Whether the owner registered the client or a connection did (RFC 7591). */
             registration: field.enum(["static", "dynamic"]).default("static").hidden(),
         },
@@ -181,6 +210,7 @@ export const integration = defineObject(
                 "authentication",
                 "redirectUris",
                 "resources",
+                "webhook",
             ],
             input: schema.object({
                 /** The client secret or private key as JWK or PEM text, kept by the connections. */
@@ -249,9 +279,25 @@ export const integration = defineObject(
             prepared: schema.object({}),
             isAudited: true,
         }),
+        /** Report the changes of an account to another space's connection, for a week. */
+        watch: method.mutation({
+            permission: "request",
+            input: schema.object({
+                /** An access token of the account. */
+                token: schema.sensitive(schema.string().min(1)),
+                /** The connection, in the space of the caller. */
+                connection: ObjectReference,
+            }),
+            output: schema.object({}),
+            prepared: schema.object({
+                /** The digest of the account. */
+                account: schema.string().min(1),
+            }),
+            isPredicted: false,
+        }),
         update: method.update({
             permission: "manage",
-            fields: ["title", "icon", "endpoints", "redirectUris", "resources"],
+            fields: ["title", "icon", "endpoints", "redirectUris", "resources", "webhook"],
         }),
         delete: method.delete({ permission: "manage" }),
     }),

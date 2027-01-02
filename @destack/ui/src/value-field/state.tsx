@@ -2,6 +2,7 @@ import { Icon } from "../icon/index.ts";
 import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -25,10 +26,6 @@ export const stateStyles = style.create({
     },
     name: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-        unicodeBidi: "plaintext",
     },
 });
 
@@ -79,7 +76,7 @@ export function ValueLabel(properties: {
     const label = (): JSX.Element => (
         <FieldLabel xstyle={[stateStyles.label, properties.state === "unset" && stateStyles.unset]}>
             <Show when={properties.icon}>{(icon) => <Icon icon={icon()} />}</Show>
-            <span {...style.attrs(stateStyles.name)}>{properties.label}</span>
+            <span {...style.attrs(truncate, stateStyles.name)}>{properties.label}</span>
         </FieldLabel>
     );
 

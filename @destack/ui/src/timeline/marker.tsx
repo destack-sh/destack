@@ -6,7 +6,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     For,
     type JSX,
@@ -91,11 +91,7 @@ const styles = style.create({
         insetBlockStart: 0,
         insetInlineStart: 0,
         maxWidth: "100%",
-        overflow: "hidden",
         paddingInline: space[1],
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     tint: (background: string, label: string) => ({ backgroundColor: background, color: label }),
 });
@@ -445,7 +441,9 @@ export function TimelineRange(properties: TimelineRangeProperties): JSX.Element 
                             <>
                                 <Show when={properties.children}>
                                     {(label) => (
-                                        <span {...style.attrs(text.xs, styles.rangeLabel)}>
+                                        <span
+                                            {...style.attrs(text.xs, truncate, styles.rangeLabel)}
+                                        >
                                             {label()}
                                         </span>
                                     )}

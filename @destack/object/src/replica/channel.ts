@@ -34,7 +34,7 @@ import { UndoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import { QueryCache } from "../client/cache.ts";
-import { QuerySubject, Subscription } from "../client/query.ts";
+import { QuerySubject, type QuerySnapshot, Subscription } from "../client/query.ts";
 import type { ObjectSource } from "../client/collection.ts";
 import { ObjectType } from "../object/object.ts";
 import type { FindResult } from "../query/item.ts";
@@ -442,6 +442,14 @@ export class ObjectChannel implements ObjectRemote {
     readonly #queued = new Map<string, Promise<unknown>>();
     /** The live queries of every scope, shared by the replicas that read them. */
     readonly #queries: QueryCache;
+    /** Open queries of a type in this tab, by scope and type, for seeding single-row reads. */
+    readonly #rows = new Map<
+        string,
+        Set<{
+            readonly query: SendOf<"rows">["query"];
+            readonly live: Subscription<readonly FindResult[]>;
+        }>
+    >();
     /** The node serving the channel, absent while none does. */
     #node: string | undefined;
     /** Settles once a node serves the channel, renewed each time it stops. */
@@ -742,19 +750,19 @@ export class ObjectChannel implements ObjectRemote {
             rows: (object, query) =>
                 this.#shared(
                     { verb: "rows", scope, ...ObjectChannel.#read(object, query) },
-                    () => ObjectChannel.#applied(),
+                    (send) => this.#openRows(send),
                     signal,
                 ),
             results: (object, query) =>
                 this.#shared(
                     { verb: "results", scope, ...ObjectChannel.#read(object, query) },
-                    () => (value) => groups.parse(value),
+                    (send) => this.#live(send, (value) => groups.parse(value)),
                     signal,
                 ),
             permissions: (_object, target) =>
                 this.#shared(
                     { verb: "permissions", scope, target: PermissionTarget.parse(target) },
-                    () => (value) => PermissionDecision.parse(value),
+                    (send) => this.#live(send, (value) => PermissionDecision.parse(value)),
                     signal,
                 ),
         };
@@ -1250,14 +1258,98 @@ export class ObjectChannel implements ObjectRemote {
         return { type: object.typeReference, query: QUERY.parse(query) };
     }
 
+    /** Open a row follow, seeding a plain id read from an open query of the same type. */
+    #openRows(send: SendOf<"rows">): Subscription<readonly FindResult[]> {
+        // seed from an open query of the same type when this read asks for one plain row by id
+        const key = `${send.scope}\0${sync.ObjectTypeReference.key(send.type)}`;
+        const opened = this.#live(send, ObjectChannel.#applied(), this.#seedRow(key, send.query));
+        if (send.query.columns !== undefined) {
+            return opened;
+        }
+        const entry = { query: send.query, live: opened };
+        const open = this.#rows.get(key) ?? new Set();
+        open.add(entry);
+        this.#rows.set(key, open);
+
+        return {
+            ...opened,
+            close: async () => {
+                open.delete(entry);
+                if (open.size === 0) {
+                    this.#rows.delete(key);
+                }
+                await opened.close();
+            },
+        };
+    }
+
+    /** Seed a plain single-row id read from an open query of the same type in this tab. */
+    #seedRow(
+        key: string,
+        query: SendOf<"rows">["query"],
+    ): QuerySnapshot<readonly FindResult[]> | undefined {
+        // require a plain single-row read by id, optionally narrowed by scope
+        const { where, columns, extras, deleted, archived } = query;
+        const open = this.#rows.get(key);
+        const condition =
+            where !== undefined && typeof where === "object" && !Array.isArray(where)
+                ? where
+                : undefined;
+        const { id, scope, ...other } = condition ?? {};
+        if (
+            open === undefined ||
+            columns !== undefined ||
+            extras !== undefined ||
+            Object.keys(query.with ?? {}).length > 0 ||
+            typeof id !== "string" ||
+            (scope !== undefined && typeof scope !== "string") ||
+            Object.keys(other).length > 0
+        ) {
+            return undefined;
+        }
+
+        // find the row in an open query whose phase matches and strip its extra fields
+        for (const entry of open) {
+            const latest = entry.live.latest();
+            const found = latest?.value.find(
+                (row) => row["id"] === id && (scope === undefined || row["scope"] === scope),
+            );
+            if (found === undefined || latest === undefined) {
+                continue;
+            }
+            const isDeleted = found["deletedAt"] !== null && found["deletedAt"] !== undefined;
+            const isArchived = found["archivedAt"] !== null && found["archivedAt"] !== undefined;
+            if (
+                (deleted === "only" ? !isDeleted : deleted !== "include" && isDeleted) ||
+                (archived === "only" ? !isArchived : archived !== "include" && isArchived)
+            ) {
+                continue;
+            }
+            const strip = new Set([
+                ...Object.keys(entry.query.with ?? {}),
+                ...Object.keys(entry.query.extras ?? {}),
+            ]);
+            const row =
+                strip.size === 0
+                    ? found
+                    : Object.fromEntries(
+                          Object.entries(found).filter(([name]) => !strip.has(name)),
+                      );
+
+            return { value: [row], position: latest.position, isComplete: false };
+        }
+
+        return undefined;
+    }
+
     /** Follow a send for one reader until its signal aborts, sharing the same send's follow. */
-    #shared<Value>(
-        send: Send,
-        parser: () => (value: unknown) => Value,
+    #shared<Request extends Send, Value>(
+        send: Request,
+        open: (send: Request) => Subscription<Value>,
         signal: AbortSignal,
     ): Subscription<Value> {
         // share the follow, and let go once
-        const live = this.#queries.subscribe(canonicalize(send), () => this.#live(send, parser()));
+        const live = this.#queries.subscribe(canonicalize(send), () => open(send));
         const close = async () => {
             signal.removeEventListener("abort", abort);
             await live.close();
@@ -1274,20 +1366,38 @@ export class ObjectChannel implements ObjectRemote {
     }
 
     /** Follow a send at the node, giving each value to its observers before its position. */
-    #live<Value>(send: Send, parse: (value: unknown) => Value): Subscription<Value> {
+    #live<Value>(
+        send: Send,
+        parse: (value: unknown) => Value,
+        initial?: QuerySnapshot<Value>,
+    ): Subscription<Value> {
         // take each position the node sends with its changed value, a complete one making the query ready
         const closing = new AbortController();
         const first = Promise.withResolvers<void>();
         const complete = Promise.withResolvers<void>();
         const subject = new QuerySubject<Value>();
+        let isSeeded = initial !== undefined;
+        if (initial !== undefined) {
+            subject.next(initial);
+            first.resolve();
+        }
         const sent = this.#send(send, {
             signal: closing.signal,
             advance: (advance) => {
-                // give the value to the observers
+                // give the value to the observers, skipping a duplicate incomplete echo of a seed
                 const value =
                     "value" in advance
                         ? parse(advance.value)
                         : present(subject.latest, "the query's value").value;
+                const isDuplicateSeed =
+                    isSeeded &&
+                    !advance.isComplete &&
+                    subject.latest !== undefined &&
+                    canonicalize(value) === canonicalize(subject.latest.value);
+                isSeeded = false;
+                if (isDuplicateSeed) {
+                    return;
+                }
                 subject.next({
                     value,
                     position: advance.position,

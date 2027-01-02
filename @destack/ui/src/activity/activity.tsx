@@ -15,7 +15,7 @@ import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { clamp, text, truncate } from "@destack/theme/text";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 import {
@@ -151,14 +151,11 @@ const styles = style.create({
     before: {
         textDecorationLine: "none",
     },
-    // end a long value after two lines, on a row after one
+    // cut a long value after one line on a row
     shown: {
         display: { default: "-webkit-box", [ROW]: "block" },
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: QUOTE_LINES,
         minWidth: 0,
         maxWidth: { default: "100%", [ROW]: VALUE },
-        overflow: "hidden",
         textOverflow: "ellipsis",
     },
     arrow: {
@@ -176,8 +173,7 @@ const styles = style.create({
     // end the words of a change without values in an ellipsis
     edited: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
+        whiteSpace: "inherit",
     },
     after: {
         textDecorationLine: "none",
@@ -212,10 +208,6 @@ const styles = style.create({
         borderInlineStartColor: color.border,
         paddingInlineStart: space[2],
         color: color.mutedForeground,
-        overflow: "hidden",
-        display: "-webkit-box",
-        WebkitBoxOrient: "vertical",
-        WebkitLineClamp: QUOTE_LINES,
     },
     // stack an item's words, a button over their corner
     card: {
@@ -527,7 +519,10 @@ export function ActivityText(properties: ActivityElementProperties<HTMLDivElemen
 export function ActivityQuote(
     properties: ActivityElementProperties<HTMLQuoteElement>,
 ): JSX.Element {
-    return renderElement("blockquote", "activity-quote", properties, styles.quote);
+    return renderElement("blockquote", "activity-quote", properties, [
+        clamp(QUOTE_LINES),
+        styles.quote,
+    ]);
 }
 
 /** Render who did something in a line, such as their avatar and name. */
@@ -694,7 +689,7 @@ export function ActivityFieldValue(
             <Show
                 when={values()}
                 fallback={
-                    <span {...style.attrs(styles.edited)}>
+                    <span {...style.attrs(truncate, styles.edited)}>
                         {properties.children}{" "}
                         {locale().render(
                             properties.children === undefined ? EDITED : LABELED_EDITED,
@@ -715,6 +710,7 @@ export function ActivityFieldValue(
                                             <ins
                                                 {...style.attrs(
                                                     styles.after,
+                                                    clamp(QUOTE_LINES),
                                                     styles.shown,
                                                     properties.xstyle,
                                                 )}
@@ -729,6 +725,7 @@ export function ActivityFieldValue(
                                     <del
                                         {...style.attrs(
                                             isFollowed() ? styles.before : styles.removed,
+                                            clamp(QUOTE_LINES),
                                             styles.shown,
                                             properties.xstyle,
                                         )}
@@ -749,6 +746,7 @@ export function ActivityFieldValue(
                                     <ins
                                         {...style.attrs(
                                             styles.after,
+                                            clamp(QUOTE_LINES),
                                             styles.shown,
                                             properties.xstyle,
                                         )}

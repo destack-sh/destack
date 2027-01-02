@@ -51,9 +51,19 @@ export function useObjectAppearance(
     const found = useObjects(() => (isOwn() && !isContact() ? [reference()] : []));
 
     // follow the object that titles it, such as a tagging's tag
-    const titling = useObjects(() =>
-        found().flatMap(({ type, row }) => type.titleReference(row) ?? []),
+    const titleReference = createMemo(
+        () => {
+            const [object] = found();
+
+            return object?.type.titleReference(object.row);
+        },
+        { equals: (one, other) => ObjectReference.isSame(one, other) },
     );
+    const titling = useObjects(() => {
+        const by = titleReference();
+
+        return by === undefined || principal.contact.is(by) ? [] : [by];
+    });
 
     // follow it through the shell otherwise, a contact without waiting
     const followed = createMemo(() => {
@@ -71,6 +81,7 @@ export function useObjectAppearance(
         // read the object, the object titling it, and the shell's answer
         const [object] = found();
         const [titled] = titling();
+        const by = titleReference();
         const shown = followed();
 
         // an email contact, by the title the shell has for its address, else by the given name
@@ -91,6 +102,10 @@ export function useObjectAppearance(
         // the object titling it
         else if (titled !== undefined) {
             return titled.type.appearance(titled.row, context(), locale());
+        }
+        // the email contact titling it
+        else if (by !== undefined && principal.contact.is(by)) {
+            return ObjectAppearance.contact(Contact.read(by.id));
         }
         // the object itself
         else if (object.type.titleReference(object.row) === undefined) {

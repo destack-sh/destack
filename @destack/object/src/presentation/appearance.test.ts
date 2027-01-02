@@ -405,6 +405,7 @@ test("color a contact by its name, else by its address", () => {
     const contact = Contact.email("mira@studio.example");
     const named = ObjectAppearance.contact(contact, "Mira Sander");
     const unnamed = ObjectAppearance.contact(contact);
+    expect(ObjectAppearance.contact(contact, contact.address)).toEqual(unnamed);
 
     expect([named, unnamed]).toEqual([
         {

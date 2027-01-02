@@ -12,6 +12,7 @@ import { ObjectTypeReference } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, size, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     createMemo,
@@ -63,8 +64,6 @@ const styles = style.create({
     action: {
         width: "100%",
         maxWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
     },
     // align the keys with their header past the recorder's padding
     keys: {
@@ -359,7 +358,7 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                 <Table aria-label={properties["aria-label"]}>
                     <TableHeader>
                         <TableRow>
-                            <TableHead xstyle={styles.action}>
+                            <TableHead xstyle={[truncate, styles.action]}>
                                 {locale().render(t.context("label")`Action`)}
                             </TableHead>
                             <TableHead>{locale().render(t.context("label")`Keys`)}</TableHead>
@@ -425,7 +424,7 @@ function KeybindingRowView(properties: {
     return (
         <TableRow>
             {/* Action */}
-            <TableCell xstyle={styles.action}>
+            <TableCell xstyle={[truncate, styles.action]}>
                 <Highlight text={properties.view.title} />
             </TableCell>
 

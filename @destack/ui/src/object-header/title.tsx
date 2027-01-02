@@ -11,7 +11,6 @@ import {
 } from "@destack/object";
 import { type JsonValue, present, schema } from "@destack/schema";
 import {
-    ActionRegistry,
     createEffect,
     createMemo,
     createSignal,
@@ -31,6 +30,7 @@ import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { isFocusFree } from "@destack/view/primitives/focus";
 import { debounce } from "@destack/view/primitives/scheduled";
+import { direction } from "@destack/theme/text";
 import { color } from "@destack/theme/tokens.stylex";
 import { ObjectTitle, useTitleReference } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -55,6 +55,7 @@ const styles = style.create({
         display: "grid",
         isolation: "isolate",
     },
+    // wrap the title on a page and cut it in a header alone, so without `truncate`
     drawn: {
         gridArea: "1 / 1",
         zIndex: 1,
@@ -285,11 +286,7 @@ function TitleEditor(properties: {
             ...setter.on([object.reference(last.scope, last.id)]),
             [name]: value,
         };
-        try {
-            await actions.run(setter, element ?? null, values);
-        } catch (error) {
-            actions.fail(ActionRegistry.change(setter, values, null), error);
-        }
+        await actions.attempt(setter, element ?? null, values);
     };
 
     // edit the title as one line of the page's editor group
@@ -463,7 +460,7 @@ function TitleEditor(properties: {
             data-slot="object-title"
             onFocusOut={commit}
             onKeyDown={leave}
-            {...style.attrs(isMarked() && styles.title, titleMarker)}
+            {...style.attrs(direction.row, isMarked() && styles.title, titleMarker)}
         >
             <TextEditor text={buffer} kinds={[]} marks={[]}>
                 {/* Title with its marks, until the person edits it */}
@@ -527,7 +524,7 @@ function DrawnTitle(properties: {
     };
 
     return (
-        <span aria-hidden="true" onClick={edit} {...style.attrs(styles.drawn)}>
+        <span aria-hidden="true" onClick={edit} {...style.attrs(direction.row, styles.drawn)}>
             <LineText text={properties.title} />
         </span>
     );

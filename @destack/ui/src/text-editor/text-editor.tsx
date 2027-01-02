@@ -345,17 +345,19 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             return;
         }
 
-        // find the neighbors and whether the caret is on the first or last row
+        // find the neighbors, the direction of the line, and whether the caret is on an outer row
         const before = group.next(editor, -1);
         const after = group.next(editor, 1);
         const rowOf = (offset: number) => editor.box(offset, offset)?.y;
+        const isReversed = editor.direction(head) === "rtl";
         const isFirstRow = () => rowOf(head) === rowOf(editor.state.start(first));
         const isLastRow = () => rowOf(head) === rowOf(length);
 
         // step into the previous editor
         if (
             before !== undefined &&
-            ((event.key === "ArrowLeft" && head === editor.state.start(first)) ||
+            ((event.key === (isReversed ? "ArrowRight" : "ArrowLeft") &&
+                head === editor.state.start(first)) ||
                 (event.key === "ArrowUp" && isFirstRow()))
         ) {
             before.state.select(before.state.length());
@@ -364,7 +366,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         // step into the next editor
         else if (
             after !== undefined &&
-            ((event.key === "ArrowRight" && head === length) ||
+            ((event.key === (isReversed ? "ArrowLeft" : "ArrowRight") && head === length) ||
                 (event.key === "ArrowDown" && isLastRow()))
         ) {
             after.state.select(after.state.start(nth(after.state.current(), 0)));

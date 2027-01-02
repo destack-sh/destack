@@ -1,12 +1,18 @@
+import { principal } from "@destack/access";
 import type { Subject } from "@destack/sync";
-import { Backoff, type Environment, OUTAGE_RETRY, RetryPolicy } from "@destack/environment";
+import {
+    Backoff,
+    type Environment,
+    NetworkError,
+    OUTAGE_RETRY,
+    RetryPolicy,
+} from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import { DeviceCache } from "@destack/object/device/cache";
 import { OriginPath } from "@destack/package";
 import { ViewDescription } from "@destack/package/manifest";
-import { present } from "@destack/schema";
-import type { ViewContext } from "../declare/context.ts";
+import { type Digest, present } from "@destack/schema";
 import { OfflinePageSet, PageHead } from "../declare/render.ts";
 import { FailurePage } from "../static/failure.ts";
 import { PageStorage } from "./storage.ts";
@@ -22,6 +28,16 @@ type PageEnvironment = Pick<
     Environment<BrowserCapability>,
     "clock" | "locks" | "network" | "storage"
 >;
+
+/** The build an installation runs for a person. */
+export interface PageBuild {
+    /** The name of the installation. */
+    readonly installation: string;
+    /** The build's image as its machine links it to the platform. */
+    readonly link: Digest;
+    /** The person signed in, or the visitor. */
+    readonly user: Subject;
+}
 
 /** The pages a device opens offline, with the files in `DeviceCache`. */
 export class PageCache {
@@ -52,8 +68,8 @@ export class PageCache {
         return name === undefined ? undefined : views[name]?.head;
     }
 
-    /** Store the pages of a person, removing another's first, once the server answers. */
-    async follow(user: Subject, signal: AbortSignal): Promise<void> {
+    /** Store the pages of a person once the server answers, or fail past a timeout while online. */
+    async follow(user: Subject, signal: AbortSignal, timeout?: number): Promise<void> {
         // remove the pages of another person at once
         const stored = await this.#read();
         if (stored !== undefined && stored.user.id !== user.id) {
@@ -65,31 +81,70 @@ export class PageCache {
         const losses = new Backoff(OUTAGE_RETRY, clock, network, (failures) =>
             RetryPolicy.draw(`${this.#store.root} ${failures}`),
         );
+        const passed = timeout === undefined ? undefined : clock.timeout(timeout);
+        const isRetried = (error: unknown): boolean => {
+            // go on while the link is down, or for a lost request until the timeout
+            signal.throwIfAborted();
+            const isLost = NetworkError.is(error, "FETCH_UNAVAILABLE");
+
+            return passed === undefined
+                ? Failure.isOutage(Failure.of(error))
+                : !network.isOnline || (isLost && !passed.aborted);
+        };
         for (;;) {
-            try {
-                // write from one tab at once
-                return await locks.request(LOCK_NAME, { signal }, () => this.#update(signal));
-            } catch (error) {
-                signal.throwIfAborted();
-                if (!Failure.isOutage(Failure.of(error))) {
-                    throw error;
-                }
-                losses.fail();
-                await losses.wait(signal);
+            const ending =
+                timeout === undefined ? signal : AbortSignal.any([signal, clock.timeout(timeout)]);
+            // ask from one tab at once, which waits before the next one asks
+            const isStored = await locks
+                .request(LOCK_NAME, { signal: ending }, async () => {
+                    try {
+                        await this.#update(ending);
+
+                        return true;
+                    } catch (error) {
+                        // fail where no retry helps
+                        if (!isRetried(error)) {
+                            throw error;
+                        }
+                        losses.fail();
+                        await losses.wait(signal);
+
+                        return false;
+                    }
+                })
+                .catch((error: unknown) => {
+                    // wait for the lock again after a timeout without a link
+                    if (!isRetried(error)) {
+                        throw error;
+                    }
+
+                    return false;
+                });
+            if (isStored) {
+                return;
             }
         }
     }
 
-    /** Store the pages again when an app runs another build than the stored page. */
-    async renew({ installation, link }: ViewContext, signal: AbortSignal): Promise<void> {
-        // leave a device without pages
+    /** Store the pages again when an installation runs another build than the stored page. */
+    async renew(
+        { installation, link, user }: PageBuild,
+        signal: AbortSignal,
+        timeout?: number,
+    ): Promise<void> {
+        // leave the pages for a visitor, and a device without pages
+        if (!principal.user.is(user) || (await this.#store.description()) === undefined) {
+            return;
+        }
+
+        // store the pages unless the build's page is stored
         const set = await this.#read();
-        const page = set?.pages.find((each) => each.installation === installation.name);
+        const page = set?.pages.find((each) => each.installation === installation);
         const isStored = Object.values(page?.views ?? {}).some(
             ({ head }) => head.context?.link === link,
         );
-        if (set !== undefined && !isStored) {
-            await this.follow(set.user, signal);
+        if (!isStored) {
+            await this.follow(user, signal, timeout);
         }
     }
 

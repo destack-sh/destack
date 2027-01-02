@@ -18,12 +18,16 @@ export const CollectionRecord = schema.object({
     values: schema.jsonObject(),
     /** The provider's version, such as an etag, null for none. */
     version: schema.string().min(1).nullable(),
+    /** The time of the creation in UTC epoch milliseconds, null for unknown. */
+    createdAt: schema.number().int().nullable().default(null),
     /** The time of the last change in UTC epoch milliseconds, null for unknown. */
     updatedAt: schema.number().int().nullable(),
     /** The fields that the person may change, null for all. */
     fields: schema.array(schema.string().min(1)).nullable(),
     /** Whether the person may delete the record. */
     isDeletable: schema.boolean(),
+    /** Whether the page has every record directly inside, so the others inside are deleted. */
+    isWhole: schema.boolean().default(false),
     /** The key given to `create`, null where the record has that key or was made elsewhere. */
     creation: schema.string().min(1).nullable().default(null),
 });
@@ -201,8 +205,8 @@ export const WatchInput = schema.object({
     address: schema.string().min(1),
     /** The identifier of the new watch, unique for the provider. */
     id: schema.string().min(1),
-    /** The URL that the provider calls after a change. */
-    url: schema.url({ protocol: /^https$/u }),
+    /** What receives the reports: a URL, or the target of the integration. */
+    receiver: schema.string().min(1),
     /** The secret that the provider sends back. */
     token: schema.string().min(1),
 });
@@ -228,6 +232,22 @@ export const Watch = schema.object({
 });
 /** The answer of `watch`. */
 export type Watch = schema.Infer<typeof Watch>;
+
+/** The answer of `watch` for an address without reports. */
+export const Unsupported = schema.object({ kind: schema.literal("unsupported") });
+/** The answer of `watch` for an address without reports. */
+export type Unsupported = schema.Infer<typeof Unsupported>;
+
+/** The answer of `watch` from a provider that refuses now. */
+export const WatchRefusal = schema.object({
+    kind: schema.literal("refused"),
+    /** The HTTP status. */
+    status: schema.number().int(),
+    /** The provider's code for the log, such as "forbidden". */
+    reason: schema.string(),
+});
+/** The answer of `watch` from a provider that refuses now. */
+export type WatchRefusal = schema.Infer<typeof WatchRefusal>;
 
 /** Why a change is not at the provider. */
 export const RefusalReason = schema.enum([
@@ -337,10 +357,18 @@ const CollectionMethods = schema.object({
     restore: schema.object({}).exactOptional(),
     /** Report each change. */
     watch: schema
-        .object({
-            /** The webhook that the provider calls, with the source in its path. */
-            webhook: DeclarationReference,
-        })
+        .union([
+            schema.object({
+                /** What reports: the provider, to each source. */
+                by: schema.literal("webhook").default("webhook"),
+                /** The webhook that the provider calls, with the source in its path. */
+                webhook: DeclarationReference,
+            }),
+            schema.object({
+                /** What reports: the webhook of the account's integration. */
+                by: schema.literal("client"),
+            }),
+        ])
         .exactOptional(),
 });
 /** A change in a batch. */
@@ -467,7 +495,10 @@ export interface CollectionHandler<Cursor = unknown> {
     /** Restore a deleted record and its children. */
     readonly restore?: (input: RestoreInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Request a report of each change, until a time. */
-    readonly watch?: (input: WatchInput, context: CollectionContext) => Promise<Watch | Busy>;
+    readonly watch?: (
+        input: WatchInput,
+        context: CollectionContext,
+    ) => Promise<Watch | Unsupported | WatchRefusal | Busy>;
     /** End a watch, but none that another space may share. */
     readonly unwatch?: (input: UnwatchInput, context: CollectionContext) => Promise<void>;
 }
@@ -521,6 +552,8 @@ export const CollectionDescription = schema.object({
     package: PackageVersion,
     /** The name, unique in the package. */
     name: schema.string().min(1),
+    /** The format of the records, where a new number lists everything again. */
+    format: schema.number().int().positive().default(1),
     /** The record types, parents first. */
     types: schema.array(DeclarationReference).min(1),
     /** The account, null for public addresses. */
@@ -583,8 +616,11 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                 );
             }
         }
-        if ((handler.watch === undefined) !== (handler.unwatch === undefined)) {
-            throw new TypeError(`handler of '${name}' is invalid: 'watch' must have an 'unwatch'`);
+        const hasWebhook = description.methods.watch?.by === "webhook";
+        if (hasWebhook !== (handler.unwatch !== undefined)) {
+            throw new TypeError(
+                `handler of '${name}' is invalid: must have 'unwatch' for a webhook alone`,
+            );
         }
 
         // run the called method
@@ -604,7 +640,9 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                 const { watch = this.#refuse } = handler;
                 const answer = await BusyError.catch(async () => await watch(input, context));
 
-                return JsonValue.of(schema.union([Watch, Busy]).parse(answer));
+                return JsonValue.of(
+                    schema.union([Watch, Unsupported, WatchRefusal, Busy]).parse(answer),
+                );
             } else {
                 const { unwatch = this.#refuse } = handler;
                 await unwatch(input, context);
@@ -764,8 +802,14 @@ const METHODS = {
     /** Restore a deleted record and its children. */
     restore: () => ({}),
     /** Report each change. */
-    watch: ({ webhook }: { readonly webhook: Webhook }) => {
+    watch: (options: { readonly webhook: Webhook } | { readonly by: "client" }) => {
+        // leave the webhook of the integration
+        if ("by" in options) {
+            return options;
+        }
+
         // require a path for each source, with its own secret
+        const { webhook } = options;
         const { name, template, secret } = webhook;
         const [parameter, ...others] = template.parameters;
         if (parameter !== "{source}" || others.length > 0 || secret !== null) {
@@ -774,7 +818,7 @@ const METHODS = {
             );
         }
 
-        return { webhook: DeclarationReference.of(webhook) };
+        return { by: "webhook" as const, webhook: DeclarationReference.of(webhook) };
     },
 };
 
@@ -785,6 +829,8 @@ export function defineCollection<Cursor = never>(
         readonly name: string;
         /** The record types, parents first. */
         readonly records: readonly RecordType[];
+        /** The format of the records, 1 by default, raised once they have more values. */
+        readonly format?: number;
         /** The account, absent for public addresses. */
         readonly account?: CollectionAccount;
         /** Report whether a response means a limit, besides the status 429. */
@@ -820,6 +866,7 @@ export function defineCollection<Cursor = never>(
         CollectionDescription.parse({
             package: owner,
             name,
+            format: definition.format,
             types: records.map((record) => record.reference),
             account: account ?? null,
             of: definition.of?.name ?? null,

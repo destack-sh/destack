@@ -1866,10 +1866,16 @@ export class Space {
             return known;
         }
 
-        // pull it once, forgetting a failed pull
+        // deduplicate concurrent pulls of the same image so evicted images pull again
         const pulling = this.#pull(packageId, image, has);
         this.#pulled.set(image, pulling);
-        pulling.catch(() => this.#pulled.delete(image));
+        void pulling
+            .finally(() => {
+                if (this.#pulled.get(image) === pulling) {
+                    this.#pulled.delete(image);
+                }
+            })
+            .catch(() => undefined);
 
         return pulling;
     }

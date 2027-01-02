@@ -5,7 +5,7 @@ import { nth } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { space, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { type Accessor, For, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import { Draggable } from "../drag/index.ts";
 import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
@@ -49,10 +49,6 @@ const styles = style.create({
     },
     words: {
         minWidth: 0,
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
     },
     cell: {
         display: "flex",
@@ -60,10 +56,6 @@ const styles = style.create({
         gap: space[1],
         minWidth: 0,
         paddingInline: space[2],
-        overflow: "hidden",
-        whiteSpace: "nowrap",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
     },
     toggle: {
         display: "inline-flex",
@@ -249,7 +241,9 @@ export function TimelineRowLabel(properties: TimelinePartProperties): JSX.Elemen
                             <TimelineRowGrip />
                             <TimelineRowGuide />
                             <TimelineRowToggle />
-                            <span {...style.attrs(styles.words)}>{node().item.label}</span>
+                            <span {...style.attrs(truncate, styles.words)}>
+                                {node().item.label}
+                            </span>
                         </>
                     ));
                 },
@@ -377,7 +371,7 @@ export function TimelineRowToggle(
 export function TimelineCell(properties: TimelinePartProperties): JSX.Element {
     const rest = properties;
 
-    return renderElement("div", "timeline-cell", rest, styles.cell, {
+    return renderElement("div", "timeline-cell", rest, [truncate, styles.cell], {
         role: "gridcell" as const,
     });
 }

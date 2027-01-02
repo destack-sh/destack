@@ -26,7 +26,7 @@ test("require a sign-in of a connection", () => {
         title: "Weather",
         provider: "other",
         reference: "account-1",
-        integration: { packageId: "other", type: "integration", scope: "other", id: "other" },
+        integration: { ...connection.reference("space-2", "client"), type: "integration" },
         granted: ["read"],
         subject: "ada",
         storedAt: 2_000,
@@ -36,7 +36,11 @@ test("require a sign-in of a connection", () => {
     };
 
     // import it without its credential, due at once
-    const imports = new InstallationImport({ installations: new Map(), builds: new Set() });
+    const imports = new InstallationImport({
+        installations: new Map(),
+        builds: new Set(),
+        secrets: new Set(),
+    });
     const imported = imports.row(connection.table, row);
     expect(imported).toEqual(
         expect.objectContaining({
@@ -45,13 +49,21 @@ test("require a sign-in of a connection", () => {
             title: "Weather",
             provider: "egress",
             reference: id,
-            integration: null,
-            granted: [],
-            subject: null,
+            integration: row.integration,
+            granted: ["read"],
+            subject: "ada",
             storedAt: null,
             expiresAt: null,
             renewAt: 1_000,
             conditions: {},
         }),
     );
+
+    // leave out the installation of an app
+    const installed = { ...row, spec: { ...spec, protocol: { kind: "installation" } } };
+    expect(imports.row(connection.table, installed)).toEqual({
+        ...imported,
+        spec: installed.spec,
+        subject: null,
+    });
 });

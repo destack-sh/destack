@@ -4,6 +4,7 @@ import type { IconName } from "@destack/icon";
 import type { JsonValue } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     createSignal,
@@ -42,10 +43,6 @@ const styles = style.create({
     },
     text: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -131,7 +128,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
                     >
                         <ChoiceIcon choice={choice} />
                     </Show>
-                    <span {...style.attrs(styles.text)}>{choice.title}</span>
+                    <span {...style.attrs(truncate, styles.text)}>{choice.title}</span>
                 </>
             )}
         </For>
@@ -171,7 +168,9 @@ export function ActionSelect<Inputs extends ActionInputs>(
                         fallback={
                             <>
                                 {mark()}
-                                <span {...style.attrs(styles.text, styles.empty)}>{nothing()}</span>
+                                <span {...style.attrs(truncate, styles.text, styles.empty)}>
+                                    {nothing()}
+                                </span>
                             </>
                         }
                     >
@@ -183,7 +182,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
                         {/* Mixed */}
                         <Match when={isMixed() && properties.children === undefined}>
                             {mark()}
-                            <span {...style.attrs(styles.text)}>
+                            <span {...style.attrs(truncate, styles.text)}>
                                 {locale().render(t.context("option")`Mixed`)}
                             </span>
                         </Match>

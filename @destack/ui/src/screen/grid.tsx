@@ -3,13 +3,13 @@ import { Place, Screen, type ScreenArea, type ScreenPlace, ScreenWidget } from "
 import { canonicalize, JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius } from "@destack/theme/tokens.stylex";
-import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { FrameHeader } from "../frame/index.ts";
 import { HeaderActions } from "../header/index.ts";
 import { Page } from "../page/index.ts";
 import { toggleEnd } from "../shell/index.ts";
-import { WidgetContent, WidgetGrid, WidgetItem } from "../widget/index.ts";
+import { WidgetContent, WidgetFailure, WidgetGrid, WidgetItem } from "../widget/index.ts";
 import {
     createMemo,
     For,
@@ -327,7 +327,7 @@ function ScreenDraft(properties: {
                     const { component: Content } = widget;
 
                     return (
-                        <AsyncBoundary fallback={null} failure={BoundaryFailure}>
+                        <AsyncBoundary fallback={null} failure={WidgetFailure}>
                             <WidgetContent>
                                 <Content {...widget.values(entry.properties)} />
                             </WidgetContent>
@@ -427,7 +427,7 @@ function ScreenItem(properties: {
             variant={properties.entry.ground}
             onResize={(area) => arrangement.resize(id, area)}
         >
-            <AsyncBoundary fallback={null} failure={BoundaryFailure}>
+            <AsyncBoundary fallback={null} failure={WidgetFailure}>
                 <WidgetContent>
                     <Content {...values()} />
                 </WidgetContent>

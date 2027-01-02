@@ -16,9 +16,10 @@ import { testSignal } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
-import { installation, database } from "@destack/installation/object";
+import { build, installation, database } from "@destack/installation/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import { PackageVersion } from "@destack/package";
+import { RUNTIMES } from "@destack/package/runtime";
 import { MemoryBuild } from "@destack/package/manifest";
 import { testSimulation } from "@destack/object/test";
 
@@ -55,6 +56,80 @@ test("delete a space", async () => {
     }).toEqual({
         removed: [false, [], [accountObject.Account.home(ids.account)]],
         builds: [true, true],
+    });
+});
+
+test("install a space build again after machine builds collect it", async () => {
+    // serve a space, record an uninstalled build and pull it into machine builds
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const reader = await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto);
+    const { build: recorded } = await fixture.recordBuild(reader);
+    const row = await fixture.database
+        .snapshot()
+        .read(build.table)
+        .findFirst({ where: { id: recorded } });
+    const image = present(row?.image, "the build's image");
+    const root = { kind: "image", digest: image } as const;
+    const space = await fixture.space;
+    await space.pull(ids.package, image);
+    const beforeCollect = await fixture.machine.builds.isLoadable(root, RUNTIMES);
+
+    // advance past the cache lease and grace and collect twice without restarting
+    const week = 7 * 24 * 60 * 60 * 1000;
+    const grace = fixture.machine.builds.blobs.graceMilliseconds;
+    await fixture.simulation.jump(fixture.machine.clock.now() + week + grace + 1);
+    await fixture.machine.builds.collect();
+    await fixture.simulation.jump(fixture.machine.clock.now() + grace + 1);
+    await fixture.machine.builds.collect();
+    const afterCollect = {
+        machine: await fixture.machine.builds.isLoadable(root, RUNTIMES),
+        space: await (await fixture.builds()).isLoadable(root, RUNTIMES),
+    };
+
+    // pull the image again and verify it is restored from the space's own builds
+    await space.pull(ids.package, image);
+    expect({
+        beforeCollect,
+        afterCollect,
+        restored: await fixture.machine.builds.isLoadable(root, RUNTIMES),
+    }).toEqual({
+        beforeCollect: true,
+        afterCollect: { machine: false, space: true },
+        restored: true,
+    });
+});
+
+test("install a release again after machine builds collect it", async () => {
+    // serve a space, publish a release to the registry and pull it into machine builds
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const reader = await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto);
+    const image = await fixture.publish(reader);
+    const root = { kind: "image", digest: image } as const;
+    const space = await fixture.space;
+    await space.pull(ids.package, image);
+    const beforeCollect = await fixture.machine.builds.isLoadable(root, RUNTIMES);
+
+    // advance past the cache lease and grace and collect twice without restarting
+    const week = 7 * 24 * 60 * 60 * 1000;
+    const grace = fixture.machine.builds.blobs.graceMilliseconds;
+    await fixture.simulation.jump(fixture.machine.clock.now() + week + grace + 1);
+    await fixture.machine.builds.collect();
+    await fixture.simulation.jump(fixture.machine.clock.now() + grace + 1);
+    await fixture.machine.builds.collect();
+    const afterCollect = await fixture.machine.builds.isLoadable(root, RUNTIMES);
+
+    // pull the release again and verify it is fetched from the registry
+    await space.pull(ids.package, image);
+    expect({
+        beforeCollect,
+        afterCollect,
+        restored: await fixture.machine.builds.isLoadable(root, RUNTIMES),
+    }).toEqual({
+        beforeCollect: true,
+        afterCollect: false,
+        restored: true,
     });
 });
 

@@ -21,26 +21,23 @@
         "@destack/access": "workspace:*",
         "@destack/account": "workspace:*",
         "@destack/db": "workspace:*",
+        "@destack/email": "workspace:*",
         "@destack/error": "workspace:*",
+        "@destack/icon": "workspace:*",
+        "@destack/installation": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/message": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/schema": "workspace:*",
         "@destack/setting": "workspace:*",
-        "@destack/icon": "workspace:*",
-        "@destack/installation": "workspace:*",
         "@destack/sync": "workspace:*"
     },
     "peerDependencies": {
-        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/test": "workspace:*"
     },
     "peerDependenciesMeta": {
-        "@destack/email": {
-            "optional": true
-        },
         "@destack/environment": {
             "optional": true
         },
@@ -49,7 +46,6 @@
         }
     },
     "devDependencies": {
-        "@destack/email": "workspace:*",
         "@destack/environment": "workspace:*",
         "@destack/identity": "workspace:*",
         "@destack/machine": "workspace:*",

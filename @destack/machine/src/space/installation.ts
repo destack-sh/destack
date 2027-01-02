@@ -1,5 +1,5 @@
 import { accessRelationship, principal } from "@destack/access";
-import { connection } from "@destack/connection/object";
+import { Connection, connection } from "@destack/connection/object";
 import { type Row, type Select, TABLE, Table } from "@destack/db";
 import {
     build,
@@ -13,7 +13,24 @@ import { InstallationSource } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import { Digest, present, schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { ObjectReference, Scope } from "@destack/sync";
+import { secret } from "@destack/vault/object";
+
+/** A connection in a file. */
+const ConnectionRow = schema.looseObject({
+    /** The space that has the connection. */
+    scope: schema.string(),
+    /** The package that declares the connection. */
+    definitionPackageId: PackageId,
+    /** The name of the declaration. */
+    definitionName: schema.string(),
+    /** The client that signs in, null for none. */
+    integration: ObjectReference.nullable(),
+    /** The provider's identifier of the account or of the installed app, null for none. */
+    subject: schema.string().nullable(),
+    /** What the connection signs in with. */
+    spec: schema.looseObject({ protocol: schema.looseObject({ kind: schema.string() }) }),
+});
 
 /** An installation in a file. */
 export const InstallationRow = schema.looseObject({
@@ -134,11 +151,18 @@ export class InstallationImport {
     readonly installations: ReadonlyMap<string, Pick<Installation, "source" | "trust">>;
     /** The builds of releases, which the space records again. */
     readonly builds: ReadonlySet<unknown>;
+    /** The secrets that installations wrote, which they write again. */
+    readonly secrets: ReadonlySet<unknown>;
 
     /** Set what the space decided. */
-    constructor({ installations, builds }: Pick<InstallationImport, "installations" | "builds">) {
+    constructor({
+        installations,
+        builds,
+        secrets,
+    }: Pick<InstallationImport, "installations" | "builds" | "secrets">) {
         this.installations = installations;
         this.builds = builds;
+        this.secrets = secrets;
     }
 
     /** Report whether an import writes rows of a table as an install does. */
@@ -149,6 +173,7 @@ export class InstallationImport {
             build.table,
             Scope.table,
             accessRelationship,
+            secret.table,
         ];
 
         return isResource(table) || tables.some((each) => isTable(table, each));
@@ -192,6 +217,10 @@ export class InstallationImport {
         else if (isTable(table, accessRelationship)) {
             return row["subjectType"] === principal.installation.name ? undefined : row;
         }
+        // leave out the secrets that installations write again
+        else if (isTable(table, secret.table)) {
+            return this.secrets.has(row["id"]) ? undefined : row;
+        }
         // install an installation
         else if (isTable(table, installation.table)) {
             const id = schema.string().parse(row["id"]);
@@ -202,12 +231,28 @@ export class InstallationImport {
         }
         // require a sign-in again, due at once
         else if (isTable(table, connection.table)) {
-            const columns = pick(row, [...RESOURCE_COLUMNS, "title"]);
+            const columns = pick(row, [...RESOURCE_COLUMNS, "title", "granted"]);
             const reference = schema.string().parse(row["id"]);
             const renewAt = schema.number().int().parse(row["createdAt"]);
             const address = { provider: EGRESS_PROVIDER, reference, renewAt };
 
-            return Table.completeRow(table, { ...columns, ...CONTROLLED, ...address });
+            // return to the client of a publisher, and register one of the space again
+            const parsed = ConnectionRow.parse(row);
+            const isPublished =
+                Connection.isAccount(parsed) && parsed.integration?.scope !== parsed.scope;
+            const integration = isPublished ? parsed.integration : null;
+
+            // read the subject of an account
+            const isInstalled = parsed.spec.protocol.kind === "installation";
+            const subject = isInstalled ? null : parsed.subject;
+
+            return Table.completeRow(table, {
+                ...columns,
+                ...CONTROLLED,
+                ...address,
+                integration,
+                subject,
+            });
         }
         // provision a resource
         else if (isResource(table)) {

@@ -739,7 +739,7 @@ test("show an own object through the shell on a modified click", async () => {
     });
     const id = "note-01996ab0-0000-7000-8000-000000000004";
     const reference = note.reference("space-01996ab0-0000-7000-8000-000000000005", id);
-    const Link = () => <a {...useLink(main)(reference)}>Note</a>;
+    const Link = () => <a {...useLink(main).object(reference)}>Note</a>;
     const mount = framedMount(null);
     const element = show(main, "/", () => (
         <ViewMountContext value={() => mount}>
@@ -777,6 +777,47 @@ test("show an own object through the shell on a modified click", async () => {
     });
 });
 
+test("link no person without a route", async () => {
+    // link a user, an agent and a group from a view without routes of them, inside a shell
+    const { shell } = await frameShell("/");
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: [
+            defineRoute("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p /> }),
+            }),
+        ],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const references = [principal.user, principal.agent, principal.group].map((kind) =>
+        kind.reference(Scope.universe.id, `${kind.name}-01996ab0-0000-7000-8000-000000000006`),
+    );
+    const Links = () => {
+        const link = useLink(main);
+
+        return references.map((reference) => <a {...link.object(reference)}>{reference.type}</a>);
+    };
+    const mount = framedMount(null);
+    const element = show(main, "/", () => (
+        <ViewMountContext value={() => mount}>
+            <ShellContext value={shell}>
+                <Links />
+            </ShellContext>
+        </ViewMountContext>
+    ));
+
+    // expect an address of the group alone
+    const anchors = [...element.querySelectorAll("a")];
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.hasAttribute("href")])).toEqual([
+        ["user", false],
+        ["agent", false],
+        ["group", true],
+    ]);
+});
+
 test("describe a view's start by its app once the shell tells it", async () => {
     // show a start route titled like another app
     const { shell, channel, documents } = await frameShell("/");
@@ -791,19 +832,26 @@ test("describe a view's start by its app once the shell tells it", async () => {
         routes: [start],
         component: async () => ({ default: () => <p /> }),
     });
-    show(main, "/", () => (
+    const tab = testBrowser();
+    const outlet = () => (
         <ShellContext value={shell}>
             <Outlet view={main} />
         </ShellContext>
-    ));
+    );
+    show(main, "/", outlet, refuse, tab);
     await vi.waitFor(() => expect(documents).toHaveLength(1));
 
     // tell the app it shows Pages
     channel.notify("installation.set", { title: "Pages", icon: { icon: "files" } });
 
-    // describe the start by its route, then by its app
     await vi.waitFor(() => expect(documents).toHaveLength(2));
-    expect(documents.map((described) => described.title)).toEqual(["Home", "Pages"]);
+
+    // open the trash at the start
+    tab.navigation.navigate(new URL("/?phase=trashed", tab.navigation.currentEntry.url).href);
+
+    // describe the start by its route, by its app, then by its route for a phase
+    await vi.waitFor(() => expect(documents).toHaveLength(3));
+    expect(documents.map((described) => described.title)).toEqual(["Home", "Pages", "Home"]);
 });
 
 test("place the objects the location opens as current in a panel", async () => {

@@ -1,13 +1,14 @@
+import type { ObjectType } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Kind, PackageVersion } from "@destack/package";
 import { BuildManifest } from "@destack/package/manifest";
 import { DeclarationReference } from "@destack/package/declare";
-import { Duration, present } from "@destack/schema";
+import { canonicalize, Duration, present } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
 import { COLLECTION_KIND, CollectionDescription } from "../declare/collection.ts";
 import { SOURCE_KIND, SourceDescription } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
-import type { Source } from "../object/source.ts";
+import type { Source, SourceFormat } from "../object/source.ts";
 import { RecordMapping } from "./mapping.ts";
 import { unavailable } from "./problem.ts";
 
@@ -21,6 +22,8 @@ export class SourceDeclaration {
     readonly limit: number | undefined;
     /** The paths that take changes. */
     readonly paths: readonly string[];
+    /** What a source reads with this release of the bridge and of the app. */
+    readonly format: SourceFormat;
     /** The keys of the collection's record types. */
     readonly #types: ReadonlySet<string>;
     /** The mappings from record types to object types. */
@@ -28,7 +31,7 @@ export class SourceDeclaration {
 
     /** Combine a collection with the mappings of an app. */
     private constructor(
-        { methods, interval, limit, paths, types }: CollectionDescription,
+        { format, methods, interval, limit, paths, types }: CollectionDescription,
         mappings: readonly RecordMapping[],
     ) {
         // store the collection and the mappings
@@ -38,6 +41,12 @@ export class SourceDeclaration {
         this.paths = paths;
         this.#types = new Set(types.map((type) => DeclarationReference.key(type)));
         this.#mappings = mappings;
+
+        // combine the format with the types that the app maps
+        const mapped = mappings
+            .map(({ record }) => DeclarationReference.key(record))
+            .filter((key) => this.#types.has(key));
+        this.format = { collection: format, types: mapped.toSorted() };
     }
 
     /** Find a declaration in the manifest of a package's installed release. */
@@ -99,6 +108,18 @@ export class SourceDeclaration {
         });
 
         return new SourceDeclaration(collection, mappings);
+    }
+
+    /** The object types of the records. */
+    get objects(): readonly ObjectType[] {
+        return this.#mappings.map(({ object }) => object);
+    }
+
+    /** Report whether a source needs everything again, as its cursor is of another format. */
+    isOutdated({ format }: Pick<Source, "format">): boolean {
+        return format === null
+            ? this.format.collection > 1
+            : canonicalize(format) !== canonicalize(this.format);
     }
 
     /** Find the mapping of a record type, absent for an unlisted type. */

@@ -4,7 +4,7 @@ import type { ObjectReference } from "@destack/sync";
 import { BYTES, type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { Icon, type IconProperties } from "@destack/ui/icon";
 import {
@@ -198,19 +198,11 @@ const styles = style.create({
         paddingBlockEnd: space[1],
     },
     title: {
-        overflow: "hidden",
         fontWeight: weight.medium,
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     description: {
-        overflow: "hidden",
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     error: {
         color: swatch.destructiveText,
@@ -554,7 +546,7 @@ export function FileItemContent(properties: FileItemElementProperties): JSX.Elem
 export function FileItemTitle(properties: FileItemElementProperties<HTMLSpanElement>): JSX.Element {
     const item = useFileItem();
 
-    return renderElement("span", "file-item-title", properties, styles.title, {
+    return renderElement("span", "file-item-title", properties, [truncate, styles.title], {
         get title() {
             return item.file.name;
         },
@@ -576,7 +568,7 @@ export function FileItemDescription(
         "span",
         "file-item-description",
         properties,
-        () => [text.sm, styles.description, item.isFailed && styles.error],
+        () => [text.sm, truncate, styles.description, item.isFailed && styles.error],
         {
             get role() {
                 return item.isFailed ? "alert" : undefined;

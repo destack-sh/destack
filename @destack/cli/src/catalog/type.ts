@@ -388,13 +388,13 @@ export class DiscoveryType {
         return this.entry.client(context, scope);
     }
 
-    /** Replicate the type's objects with those its rollups count, until the command ends. */
+    /** Replicate the type's objects with those it reads, until the command ends. */
     async replica(
         context: CommandContext,
         remote: ObjectConnection,
     ): Promise<DeviceClient<{ readonly type: ObjectType }>> {
-        const [, ...counted] = this.relations.withRollups([this.type]);
-        const objects = Object.fromEntries(counted.map((type) => [type.name, type]));
+        const [, ...read] = this.relations.withRead([this.type]);
+        const objects = Object.fromEntries(read.map((type) => [type.name, type]));
 
         return await this.entry.replica(context, { ...objects, type: this.type }, remote);
     }

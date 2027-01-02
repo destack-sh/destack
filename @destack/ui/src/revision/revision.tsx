@@ -13,7 +13,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { ObjectReference } from "@destack/sync";
 import { transition } from "@destack/theme/motion";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, size, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     createContext,
@@ -143,8 +143,7 @@ const styles = style.create({
     // end a long title in an ellipsis
     words: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
+        whiteSpace: "inherit",
     },
     // cut the former title before the new one
     titles: { display: "flex", minWidth: 0, whiteSpace: "pre" },
@@ -312,9 +311,9 @@ interface RevisionTitles {
 export function RevisionTitle(properties: RevisionTitles): JSX.Element {
     return (
         <span {...style.attrs(styles.titles)}>
-            <span {...style.attrs(styles.words, styles.former)}>{properties.before}</span>
+            <span {...style.attrs(truncate, styles.words, styles.former)}>{properties.before}</span>
             <span {...style.attrs(styles.arrow)}>{" → "}</span>
-            <span {...style.attrs(styles.words)}>{properties.after}</span>
+            <span {...style.attrs(truncate, styles.words)}>{properties.after}</span>
         </span>
     );
 }
@@ -463,7 +462,7 @@ export function RevisionCaller(properties: {
                 {(subject) => (
                     <>
                         <SubjectAvatar subject={subject()} size="xs" />
-                        <span {...style.attrs(styles.words, styles.name)}>
+                        <span {...style.attrs(truncate, styles.words, styles.name)}>
                             <SubjectTitle subject={subject()} />
                         </span>
                     </>
@@ -556,7 +555,7 @@ export function RevisionChange(properties: {
             <Show
                 when={field()}
                 fallback={
-                    <span {...style.attrs(styles.words)}>
+                    <span {...style.attrs(truncate, styles.words)}>
                         <ActivityChange line={line()} />
                     </span>
                 }

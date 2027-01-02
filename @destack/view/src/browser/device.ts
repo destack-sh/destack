@@ -125,12 +125,13 @@ export class PageDevice {
             return last;
         }
 
-        // read once for the views that read at the same time
+        // read once for the views that read at the same time, separating current checks from initial reads
+        const key = options.isCurrent ? `${scope}\0current` : scope;
         const reading =
-            this.#describing.get(scope) ??
-            this.#describe(scope, replica, last).finally(() => this.#describing.delete(scope));
-        this.#describing.set(scope, reading);
-        if (last === undefined) {
+            this.#describing.get(key) ??
+            this.#describe(scope, replica, last).finally(() => this.#describing.delete(key));
+        this.#describing.set(key, reading);
+        if (last === undefined && !options.isCurrent) {
             this.#descriptions.set(scope, reading);
         }
 
@@ -227,6 +228,8 @@ export class PageDevice {
                 root: authorization.root,
                 session: authorization.session,
                 build: context.build,
+                installation: context.installation.name,
+                link: context.link,
                 log: address.searchParams.get(LOG_PARAMETER),
                 logLevel: context.logLevel ?? "info",
             };

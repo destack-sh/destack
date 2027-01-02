@@ -68,9 +68,10 @@ const styles = style.create({
         textDecorationLine: "line-through",
         textDecorationColor: swatch.destructiveSolid,
     },
-    // an inline node in the muted color
+    // an inline node in the muted color and its own direction
     node: {
         color: color.mutedForeground,
+        unicodeBidi: "plaintext",
     },
     // an icon centred on the capitals beside it
     icon: {

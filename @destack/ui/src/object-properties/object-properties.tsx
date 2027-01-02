@@ -25,7 +25,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { HUES, SwatchName } from "@destack/style";
 import { transition } from "@destack/theme/motion";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     ActionRegistry,
@@ -237,9 +237,6 @@ const styles = style.create({
         all: "unset",
         boxSizing: "border-box",
         maxInlineSize: "100%",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         paddingInline: space[1],
         marginInline: `calc(-1 * ${space[1]})`,
         borderRadius: radius[2],
@@ -327,9 +324,6 @@ const styles = style.create({
     },
     text: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     // shorten a long line before the button at its end
     fit: {
@@ -693,7 +687,7 @@ function ObjectPropertyList(
                                                 }
                                                 xstyle={[styles.value, styles.fit]}
                                             >
-                                                <span {...style.attrs(styles.text)}>
+                                                <span {...style.attrs(truncate, styles.text)}>
                                                     <LineText text={lineOf(value())} />
                                                 </span>
                                             </ObjectPropertyPopover>
@@ -1711,7 +1705,7 @@ function ObjectCustomProperty(properties: {
                                         {...mergeProperties(attributes, {
                                             type: "button" as const,
                                         })}
-                                        {...style.attrs(styles.name)}
+                                        {...style.attrs(truncate, styles.name)}
                                     />
                                 )}
                             >

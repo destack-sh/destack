@@ -1,6 +1,7 @@
 import { join } from "node:path";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { schema } from "@destack/schema";
+import { DatabaseError } from "../error/index.ts";
 import { typedChannel } from "./channel.ts";
 import { channelFiles, socketChannel } from "./socket.ts";
 import { testHost } from "@destack/test/host";
@@ -145,7 +146,22 @@ test("refuse use after close", async () => {
     });
 
     expect(refusals).toEqual([
-        new TypeError(`the channel of '${path}' is closed`),
-        new TypeError(`the channel of '${path}' is closed`),
+        DatabaseError.of("CONNECTION_UNAVAILABLE", `channel '${path}' is unavailable: closed`),
+        DatabaseError.of("CONNECTION_UNAVAILABLE", `channel '${path}' is unavailable: closed`),
     ]);
+});
+
+test("join again after a failure", async () => {
+    // fail the first look at the runtime directory
+    const directory = await HOST.files.makeTemporaryDirectory("destack-socket-");
+    onTestFinished(() => HOST.files.remove(directory, { recursive: true }));
+    const looking = vi
+        .spyOn(HOST.files, "runtimeDirectory")
+        .mockRejectedValueOnce(new Error("the directory is busy"));
+    onTestFinished(() => looking.mockRestore());
+
+    // join at the second
+    const { stop, joins } = await party(join(directory, "database.db"));
+    onTestFinished(stop);
+    expect(joins()).toBe(1);
 });

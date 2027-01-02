@@ -246,6 +246,28 @@ test("refuse a directory outside every repository", async () => {
     );
 });
 
+test("look for a commit", async () => {
+    // commit into a repository, beside a directory that Git never initialized
+    const repository = await files.realPath(
+        await files.makeTemporaryDirectory("destack-checkout-"),
+    );
+    const plain = await files.realPath(await files.makeTemporaryDirectory("destack-plain-"));
+    onTestFinished(() => files.remove(repository, { recursive: true }));
+    onTestFinished(() => files.remove(plain, { recursive: true }));
+    await git(repository, "init", "--quiet", "--initial-branch=main");
+    await git(repository, "commit", "--quiet", "--allow-empty", "--message=Start");
+    const head = await git(repository, "rev-parse", "HEAD");
+
+    // find it in its repository alone
+    const local = new Git(host);
+    expect([
+        await local.has(repository, head),
+        await local.has(repository, "0".repeat(40)),
+        await local.has(plain, head),
+        await local.has(join(plain, "moved"), head),
+    ]).toEqual([true, false, false, false]);
+});
+
 test("mirror snapshots", async () => {
     // commit a file and a lockfile into a new working tree, and mirror its HEAD
     const repository = await files.realPath(

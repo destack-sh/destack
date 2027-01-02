@@ -11,7 +11,8 @@ You declare the APIs a package calls, connect external accounts once, and call t
 2. **Protocols**: set how a `connection` authenticates with a `ConnectionProtocol`, such as an API key or an OAuth grant.
 3. **Credentials**: connect an account, then authorize, complete and rotate a `connection`'s credential.
 4. **Loans**: lend a person's `connection` to an app of another space with a `loan`.
-5. **Signatures**: sign HTTP messages by RFC 9421 with `MessageSignature`.
+5. **Reports of changes**: take the reports of a provider's `webhook` for a `loan`.
+6. **Signatures**: sign HTTP messages by RFC 9421 with `MessageSignature`.
 
 For example, this is how you declare GitHub's API, then call it from your package's server.
 
@@ -267,6 +268,41 @@ The borrower calls `loan.lease` for the current credential, and each lease requi
 | the person or the app ends it                        | ends                                 |
 | the connection is deleted                            | ends                                 |
 | `integration.resources` does not list its `resource` | refuses at once                      |
+
+### Reports of changes
+
+Some providers report the changes of every account to one address of the integration, such as a topic.
+The `webhook` of an `integration` describes these reports, and `loan.watch` passes them to the borrower.
+
+```ts
+import type connectionPackage from "@destack/connection/client";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type { Identifier } from "@destack/schema";
+
+/** Take the reports of a loan's account, and return the target for the provider. */
+export async function watch(
+    client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
+    scope: string,
+    id: Identifier<"loan">,
+    receiver: string,
+    token: string,
+) {
+    const { target } = await client.loan.watch({ scope, id, receiver, token });
+
+    return target;
+}
+```
+
+A report has no content, so the borrower reads the account after each report.
+
+| What happens                         | What the borrower gets                                 |
+| ------------------------------------ | ------------------------------------------------------ |
+| the integration has no `webhook`     | a null `target`                                        |
+| the account needs a new sign-in      | a null `target`                                        |
+| the person signs in again            | a `POST` with the `token` in `connection-report-token` |
+| the account changes                  | a `POST` with the `token` in `connection-report-token` |
+| the borrower answers with 404 or 410 | no further reports until the next `loan.watch`         |
+| a week passes without a `loan.watch` | no further reports until the next `loan.watch`         |
 
 ### Signatures
 

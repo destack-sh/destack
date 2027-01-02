@@ -3,7 +3,7 @@ import { ObjectAppearance } from "@destack/object";
 import type { Localization } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { color, icon, radius, space, width } from "@destack/theme/tokens.stylex";
@@ -14,6 +14,7 @@ import {
     createContext,
     type JSX,
     type LinkAttributes,
+    type LinkPlacement,
     Loading,
     omit,
     Show,
@@ -44,7 +45,7 @@ export interface ObjectNavigation {
     /** Link an object to its page, none where nothing opens it. */
     readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
     /** Open an object's page where the placement asks. */
-    readonly open: (reference: ObjectReference, placement: FramePlacement) => void;
+    readonly open: (reference: ObjectReference, placement: LinkPlacement) => void;
     /** Open an object's page here and move the focus into it, as after creating it. */
     readonly enter: (reference: ObjectReference) => void;
     /** Show a location of an app, such as another app's list, where the placement asks. */
@@ -103,6 +104,10 @@ const styles = style.create({
         },
         textUnderlineOffset: "0.2em",
     },
+    // an object without a page
+    unlinked: {
+        textDecorationLine: "none",
+    },
     icon: {
         alignSelf: "center",
         display: "inline-flex",
@@ -111,17 +116,9 @@ const styles = style.create({
     avatar: {
         marginInlineEnd: `calc(${space[1]} / 2)`,
     },
-    title: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
     // shorten the address as far as the name
     address: {
         marginInlineStart: space[1],
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         color: color.mutedForeground,
     },
     // gray a title that reads untitled, as an empty value's placeholder is
@@ -227,15 +224,21 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     const rest = omit(properties, "variant", "xstyle");
     const swatch = () => swatches[chip.appearance().color ?? "accent"];
     const look = () => (properties.variant === "plain" ? styles.plain : styles.tint(swatch().tint));
+    const link = () => navigation?.link(chip.reference);
 
     return (
         <HoverCardTrigger
             data-variant={properties.variant ?? "tint"}
-            {...navigation?.link(chip.reference)}
+            {...link()}
             {...{ [ObjectPath.attribute]: ObjectPath.of(chip.reference) }}
             {...useObjectDraggable()}
             {...rest}
-            xstyle={[styles.trigger, look(), properties.xstyle]}
+            xstyle={[
+                styles.trigger,
+                look(),
+                link() === undefined && styles.unlinked,
+                properties.xstyle,
+            ]}
         />
     );
 }
@@ -282,7 +285,7 @@ export function ObjectChipTitle(): JSX.Element {
             <span
                 data-slot="object-chip-title"
                 aria-busy={chip.isWaiting ? "true" : undefined}
-                {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
+                {...style.attrs(truncate, chip.appearance().isUntitled && styles.untitled)}
             >
                 <LineText text={chip.appearance().title} />
             </span>
@@ -290,7 +293,10 @@ export function ObjectChipTitle(): JSX.Element {
             {/* Address of a named contact */}
             <Show when={address()}>
                 {(value) => (
-                    <span data-slot="object-chip-address" {...style.attrs(text.sm, styles.address)}>
+                    <span
+                        data-slot="object-chip-address"
+                        {...style.attrs(text.sm, truncate, styles.address)}
+                    >
                         {value()}
                     </span>
                 )}

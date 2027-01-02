@@ -151,6 +151,108 @@ test("dispatch placed jobs to a runner machine end to end", async () => {
     ]);
 });
 
+test("follow open jobs alone on the runner", async () => {
+    // start a computer with one fast handler and one gated handler
+    const arrived = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let wasAborted = false;
+    const computer = await TestComputer.open({
+        jobs: {
+            "agent.fast": async () => ({ ok: true }),
+            "agent.gated": async (_input, context) => {
+                context.signal.addEventListener("abort", () => {
+                    wasAborted = true;
+                });
+                arrived.resolve();
+                await release.promise;
+
+                return { done: true };
+            },
+        },
+    });
+    const login = await computer.signIn(computer.world.owner.email);
+    const { account: accountId } = computer.world.owner;
+    await computer.enroll(login, accountId);
+    const spaceId = await computer.space(login.id, accountId, "jobs-open");
+    const { credential } = await computer.device.session(login.id);
+    const token = await credential.token(workflowPackage.id, { partition: spaceId });
+    const client = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(computer.endpoint, spaceId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        computer.device.environment,
+    );
+    const runner = Subject.object(
+        principal.machine.reference(Scope.universe.id, computer.machine.id),
+    );
+    const deadline = computer.clock.timeout(WAIT_MILLISECONDS);
+    const waitDone = async (id: string) => {
+        await computer.world.simulation.wait(
+            (async () => {
+                while (!deadline.aborted) {
+                    const row = await client.job.get({ scope: spaceId, id });
+                    if (row.completedAt !== null) {
+                        return;
+                    }
+                    await computer.clock.sleep(25);
+                }
+            })(),
+        );
+
+        return await client.job.get({ scope: spaceId, id });
+    };
+
+    // run three jobs to completion so the space holds three completed jobs for this runner
+    const completedIds = await Promise.all(
+        [1, 2, 3].map(async () => {
+            const created = await client.job.create({
+                spaceId,
+                runner,
+                function: "agent.fast",
+                input: {},
+            });
+
+            return created.id;
+        }),
+    );
+    await Promise.all(completedIds.map(waitDone));
+
+    // start one open job and check that the runner holds only the open row
+    const openJob = await client.job.create({
+        spaceId,
+        runner,
+        function: "agent.gated",
+        input: {},
+    });
+    await computer.world.simulation.wait(arrived.promise);
+    const whileRunning = (
+        await computer.machine.database.snapshot().read(job.table).findMany()
+    ).map((row) => row.id);
+
+    // complete the job and verify it leaves the replica without aborting runUntil
+    release.resolve();
+    const finished = await waitDone(openJob.id);
+    await computer.world.simulation.until(async () => {
+        const rows = await computer.machine.database.snapshot().read(job.table).findMany();
+
+        return rows.length === 0;
+    });
+
+    expect({
+        whileRunning,
+        output: finished.output,
+        failure: finished.failure,
+        wasAborted,
+    }).toEqual({
+        whileRunning: [openJob.id],
+        output: { done: true },
+        failure: null,
+        wasAborted: false,
+    });
+});
+
 test("retry a first opening after the bucket refuses once", async () => {
     // refuse the first archive read for the new home once, then allow subsequent reads
     let hasFailedOnce = false;

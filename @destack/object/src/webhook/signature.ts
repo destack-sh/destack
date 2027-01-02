@@ -1,10 +1,24 @@
 import type { Crypto, Environment } from "@destack/environment";
-import { type JsonObject, schema, type JsonValue } from "@destack/schema";
+import { Jwks, JwsAlgorithm, Jwt } from "@destack/identity";
+import { IdentityError } from "@destack/identity/error";
+import { Digest, type JsonObject, schema, type JsonValue } from "@destack/schema";
 import { ObjectError } from "../error/index.ts";
 import { RequestBody } from "../http/body.ts";
 import { HmacKey } from "./hmac.ts";
 import { StandardWebhook } from "./standard.ts";
 import { WebhookDelivery, type WebhookDescription, type WebhookParameters } from "./webhook.ts";
+
+/** The longest time between two reads of a sender's public keys, in milliseconds. */
+const KEY_CACHE_MILLISECONDS = 60 * 60_000;
+
+/** The longest wait for a sender's public keys, and the pause after a read, in milliseconds. */
+const KEY_TIMEOUT_MILLISECONDS = 5000;
+
+/** The seconds that a sender's clock may differ. */
+const CLOCK_TOLERANCE_SECONDS = 60;
+
+/** The scheme of an authorization header with a token (RFC 6750 2.1). */
+const BEARER = /^Bearer +(\S+)$/iu;
 
 /** A signed webhook message. */
 export interface WebhookMessage {
@@ -46,6 +60,8 @@ export const WebhookSignature = {
             return new StandardSignature();
         } else if (name === "token") {
             return new TokenSignature(TokenOptions.parse(options));
+        } else if (name === "jwt") {
+            return new JwtSignature(JwtOptions.parse(options));
         }
 
         throw ObjectError.of(
@@ -141,6 +157,99 @@ export class TokenSignature implements WebhookSignature {
             const payload = WebhookSignature.payload(
                 await RequestBody.text(request, "a webhook delivery"),
             );
+
+            return WebhookDelivery.parse({ id, event: null, payload, parameters, receivedAt });
+        };
+    }
+}
+
+/** The options of a JWT scheme. */
+const JwtOptions = schema.object({
+    /** The issuer of the sender's tokens. */
+    issuer: schema.string().min(1),
+    /** The URL of the issuer's public keys. */
+    keys: schema.url({ protocol: /^https$/u }),
+    /** The algorithms of the signatures. */
+    algorithms: schema.array(JwsAlgorithm).min(1),
+    /** The audience of the tokens. */
+    audience: schema.string().min(1),
+    /** The further claims of the sender, such as its email address. */
+    claims: schema.record(schema.string(), schema.union([schema.string(), schema.boolean()])),
+});
+
+/** A JWT of the sender as bearer token (RFC 7519), verified with the public keys of its issuer. */
+export class JwtSignature implements WebhookSignature {
+    /** The scheme's name. */
+    readonly name: string;
+    /** The scheme's options. */
+    readonly options: schema.Infer<typeof JwtOptions>;
+
+    /** Create the scheme of a sender's tokens. */
+    constructor(options: schema.Infer<typeof JwtOptions>) {
+        this.name = "jwt";
+        this.options = options;
+    }
+
+    /** Refuse to sign, as only the issuer has the private key. */
+    sign(): Promise<Headers> {
+        return Promise.reject(
+            ObjectError.of(
+                "SECRET_BLOCKED",
+                `cannot sign a webhook message: only issuer '${this.options.issuer}' signs`,
+            ),
+        );
+    }
+
+    /** Verify deliveries with the issuer's keys, read again after an hour. */
+    verifier(environment: Environment): WebhookVerifier {
+        // read the keys from public addresses
+        const { issuer, audience, algorithms, claims: expected } = this.options;
+        const { crypto, network } = environment;
+        const keys = Jwks.remote(
+            new URL(this.options.keys),
+            {
+                fetch: (request) => network.fetch(request, { isPublicOnly: true }),
+                maxAge: KEY_CACHE_MILLISECONDS,
+                cooldown: KEY_TIMEOUT_MILLISECONDS,
+                timeout: KEY_TIMEOUT_MILLISECONDS,
+            },
+            environment,
+        );
+
+        return async (request, _secrets, parameters, receivedAt) => {
+            // verify the token
+            const [, token] = BEARER.exec(request.headers.get("authorization") ?? "") ?? [];
+            if (token === undefined) {
+                throw ObjectError.of(
+                    "SIGNATURE_UNAUTHENTICATED",
+                    "authentication required: webhook token is missing",
+                );
+            }
+            const options = {
+                issuer,
+                audience,
+                algorithms,
+                requiredClaims: ["exp", ...Object.keys(expected)],
+                clockTolerance: CLOCK_TOLERANCE_SECONDS,
+                now: receivedAt,
+            };
+            const { claims } = await Jwt.verify(token, keys, options, crypto);
+
+            // compare the further claims
+            const given = new Map<string, unknown>(Object.entries(claims));
+            for (const [name, value] of Object.entries(expected)) {
+                if (given.get(name) !== value) {
+                    throw IdentityError.of(
+                        "CLAIM_UNAUTHENTICATED",
+                        `authentication required: claim '${name}' does not match`,
+                    );
+                }
+            }
+
+            // identify the delivery by its body, the same for each try
+            const body = await RequestBody.bytes(request, "a webhook delivery");
+            const id = await Digest.of(body, crypto);
+            const payload = WebhookSignature.payload(new TextDecoder().decode(body));
 
             return WebhookDelivery.parse({ id, event: null, payload, parameters, receivedAt });
         };

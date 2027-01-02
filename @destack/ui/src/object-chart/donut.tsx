@@ -1,6 +1,6 @@
 import { type ObjectRow } from "@destack/object";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, space, weight, width } from "@destack/theme/tokens.stylex";
 import { createMemo, createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
@@ -72,9 +72,6 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     value: { margin: 0, textAlign: "end", fontVariantNumeric: "tabular-nums" },
     share: { color: color.mutedForeground },
@@ -172,7 +169,7 @@ export function ObjectChartDonut<Row extends ObjectRow>(
                 <For each={slices()} keyed={({ key }) => key}>
                     {(slice) => (
                         <div {...style.attrs(styles.group)}>
-                            <dt {...style.attrs(styles.title)}>
+                            <dt {...style.attrs(truncate, styles.title)}>
                                 <ObjectChartPress query={properties.query} group={slice().group} />
                                 <ObjectChartKey fill={slice().fill} />
                                 <ObjectGroupTitle

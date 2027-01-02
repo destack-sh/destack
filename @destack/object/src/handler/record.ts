@@ -162,7 +162,9 @@ export const Answer = Object.assign(answerSchema, {
         try {
             return { result: await run() };
         } catch (error) {
-            const stack = error instanceof Error ? error.stack : undefined;
+            // answer with the stack the handler failed at
+            const origin = Failure.causes(error).at(-1);
+            const stack = origin instanceof Error ? origin.stack : undefined;
 
             return { error: Failure.of(error), ...(stack === undefined ? {} : { stack }) };
         }

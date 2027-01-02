@@ -502,7 +502,9 @@ async function show(
 
         // store the pages again for a build the device lacks
         if (exchanged.kind === "mount" && exchanged.head.context !== undefined) {
-            pages.renew(exchanged.head.context, mount.signal).catch((error: unknown) => {
+            const { installation: mounted, link, user } = exchanged.head.context;
+            const build = { installation: mounted.name, link, user };
+            pages.renew(build, mount.signal).catch((error: unknown) => {
                 if (!mount.signal.aborted) {
                     reportError(error);
                 }

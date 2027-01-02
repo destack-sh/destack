@@ -12,6 +12,7 @@ import type { ConnectionProtocol, ConnectionProtocolKind } from "../declare/prot
 import { ConnectionError } from "../error/error.ts";
 import { authorizationRequest } from "../object/authorization-request.ts";
 import {
+    EXPIRED,
     Connection,
     connection,
     AUTHORIZED,
@@ -19,6 +20,7 @@ import {
     AUTHORIZED_CONDITION,
     REFRESH_CONTROLLER,
 } from "../object/connection.ts";
+import { markReceivers } from "./receiver.ts";
 import { EGRESS_PROVIDER } from "@destack/resource";
 import {
     PERSON_KINDS,
@@ -110,15 +112,37 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                 handle: (context) => authorization.create(context),
             },
             authorize: {
-                prepare: (context) =>
-                    authorization.start(context, context.target, {
-                        redirectUri: context.input.redirectUri,
-                        scopes: ConnectionAuthorization.scopes(
-                            context.target,
-                            context.input.scopes,
-                        ),
-                    }),
+                prepare: async (context) => {
+                    // refuse an API that the integration of an account does not list
+                    const { input, target } = context;
+                    if (Connection.isAccount(target)) {
+                        await tokens.requireResource(context, target, target.spec.resource);
+                    }
+
+                    // start the sign-in
+                    return await authorization.start(context, target, {
+                        redirectUri: input.redirectUri,
+                        scopes: ConnectionAuthorization.scopes(target, input.scopes),
+                    });
+                },
                 handle: (context) => authorization.authorize(context),
+            },
+            report: {
+                authorize: (context) =>
+                    tokens.requireReporter(
+                        context,
+                        context.caller,
+                        context.input.connection,
+                        context.scope,
+                    ),
+                handle: async (context) => {
+                    // mark the receivers of its loans
+                    const { connection: id } = context.input;
+                    const marks = await markReceivers(context, id, context.now);
+                    await context.mutate(tokens.self(context.now), marks);
+
+                    return { isWatched: marks.length > 0 };
+                },
             },
             complete: {
                 prepare: (context) => authorization.exchange(context),
@@ -249,7 +273,7 @@ async function advance(
         return awaitPerson(reconciliation, current, tokens, authorization);
     }
     // obtain or refresh a token before it expires
-    else if (reason !== "Expired") {
+    else if (reason !== EXPIRED) {
         return renewToken(runner, current, tokens, reconciliation.now);
     }
     // leave an expired grant for a person to authorize again

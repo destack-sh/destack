@@ -34,7 +34,7 @@ export function BackupMenu(): JSX.Element {
     const run = async () => {
         // back up the space, then open that backup
         const expiresAt = clock.now() + Duration.milliseconds(Retention.week);
-        const results = await actions.run(createBackup, null, { reason: "export", expiresAt });
+        const results = await actions.attempt(createBackup, null, { reason: "export", expiresAt });
         const created = Created.safeParse(results?.[0]).data;
         if (created !== undefined) {
             navigation.open(backup.reference(view().space, created.id), "here");

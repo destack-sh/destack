@@ -1,13 +1,12 @@
 import { now } from "@destack/db";
-import { argument, type Localization, t } from "@destack/locale";
 import type { MethodCallOf, ObjectServer, ResultOf } from "@destack/object";
 import { nth, TimeZone } from "@destack/schema";
 import { Recipient, Settings } from "../message/index.ts";
-import { NotificationContent } from "../notification/content.ts";
 import { Inbox, InboxGroup } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
+import { NotificationMail } from "./mail.ts";
 import { createMessage } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
@@ -62,7 +61,7 @@ async function send(
     );
 
     // email the summary
-    const locale = await server.localization(context, [import.meta.destack.package.id], recipient);
+    const mail = await NotificationMail.open(context, recipient, server);
     const decided = entries.map((entry, index) => ({
         entry,
         settings: nth(settings, index),
@@ -77,15 +76,9 @@ async function send(
         const included = entries.filter((_entry, index) => nth(decisions, index).action === "send");
         const [latest] = included;
         if (latest !== undefined) {
-            const content = new NotificationContent({
-                object: undefined,
-                title: locale.render(t.context("title")`Scheduled summary`),
-                body: InboxGroup.list(included)
-                    .map((line) => describe(line, locale))
-                    .join("\n"),
-            });
             const source = notification.reference(context.scope, latest.notification.id);
-            await createMessage(context, to, content.email(), source);
+            const content = mail.summarize(InboxGroup.list(included), source);
+            await createMessage(context, to, content, source);
         }
     }
 
@@ -116,19 +109,6 @@ async function send(
     await context.mutate(context.self, [...next, release(context.scope, at)]);
 
     return context.update({ sentAt: context.now });
-}
-
-/** Describe a line of the inbox: its strongest notification, and how many more it has. */
-function describe({ first, entries }: InboxGroup, locale: Localization): string {
-    const line = NotificationContent.of(first.notice).line();
-    const more = entries.length - 1;
-
-    return more === 0
-        ? line
-        : locale.render(t`${argument("notification")} · ${argument("count")} more`, {
-              notification: line,
-              count: more,
-          });
 }
 
 /** Release the notifications still waiting for a summary at a time. */

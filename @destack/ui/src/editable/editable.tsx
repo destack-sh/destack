@@ -4,6 +4,7 @@ import { field } from "@destack/object";
 import { present } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
@@ -91,8 +92,6 @@ const styles = style.create({
     },
     preview: {
         whiteSpace: "pre",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         cursor: { default: "text", ":is([data-disabled])": "default" },
         backgroundColor: {
             default: "transparent",
@@ -446,6 +445,7 @@ export function EditablePreview(
                 () => [
                     state.focus,
                     styles.text,
+                    truncate,
                     styles.preview,
                     editable.properties.multiline === true && styles.lines,
                     transition.hover,

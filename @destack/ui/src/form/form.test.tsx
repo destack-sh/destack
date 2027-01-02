@@ -1,7 +1,16 @@
 import { schema } from "@destack/schema";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { createSignal, flush, createDraft, Repeat, useForm } from "@destack/view";
+import {
+    createDraft,
+    createSignal,
+    flush,
+    type JSX,
+    onCleanup,
+    Repeat,
+    Show,
+    useForm,
+} from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { Checkbox } from "../checkbox/index.ts";
 import { Field, FieldConflict, FieldError, FieldLabel } from "../field/index.ts";
@@ -28,6 +37,26 @@ function typeInto(input: HTMLInputElement | undefined, text: string): void {
     typed.value = text;
     typed.dispatchEvent(new InputEvent("input", { bubbles: true }));
     flush();
+}
+
+/** Render a form that gives up the focus as it unmounts, as a dialog does. */
+function TripDialog(): JSX.Element {
+    const form = useForm<Pick<Trip, "title">>({
+        values: () => ({ title: "Lake" }),
+        schema: schema.object({ title: schema.string().min(1) }),
+        submit: () => undefined,
+        draft: createDraft(),
+    });
+    let input: HTMLInputElement | undefined;
+    onCleanup(() => input?.blur());
+
+    return (
+        <Form form={form}>
+            <Field field={form.field("title")}>
+                <Input ref={(created: HTMLInputElement) => (input = created)} />
+            </Field>
+        </Form>
+    );
 }
 
 /** Draw a trip's form, settling each submission as the test says. */
@@ -310,4 +339,23 @@ test("require a number", async () => {
     };
 
     expect([await settle("two"), await settle("2")]).toEqual(["Enter a number", undefined]);
+});
+
+test("close a dialog from a refused field", () => {
+    // show a form in a dialog
+    const [isOpen, setOpen] = createSignal(true);
+    const { container } = render(() => (
+        <Show when={isOpen()}>
+            <TripDialog />
+        </Show>
+    ));
+
+    // clear the title, then close the dialog with the focus inside
+    const input = present(container.querySelector("input"), "the input");
+    input.focus();
+    typeInto(input, "");
+    setOpen(false);
+    flush();
+
+    expect(container.querySelector("form")).toBeNull();
 });

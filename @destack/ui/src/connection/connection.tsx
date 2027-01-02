@@ -17,11 +17,10 @@ import {
     For,
     type JSX,
     omit,
-    onCleanup,
+    handle,
     place,
     QueryStatus,
     Show,
-    useActions,
     useAppearance,
     useClient,
     useContext,
@@ -235,9 +234,11 @@ function ConnectionUses(): JSX.Element {
         }),
     );
     const addressOf = (row: { readonly name: string; readonly scope: string }) => {
-        const handle = accounts().find((each) => each.id === row.scope)?.handle;
+        const owner = accounts().find((each) => each.id === row.scope);
 
-        return handle === undefined ? row.name : SpaceAddress.of({ space: row.name, handle });
+        return owner === undefined
+            ? row.name
+            : SpaceAddress.of({ space: row.name, handle: owner.handle });
     };
 
     // tell that nothing uses the account once both lists are whole
@@ -320,7 +321,9 @@ export function ConnectionActions(): JSX.Element {
     return (
         <ItemActions ref={place(at)}>
             <Show when={!isDeleting() && needsSignIn(current())}>
-                <ConnectionSignIn />
+                <ConnectionSignIn
+                    connection={connections.connection.reference(current().scope, current().id)}
+                />
             </Show>
             <Show when={isDeletable()}>
                 <DropdownMenu>
@@ -341,35 +344,35 @@ export function ConnectionActions(): JSX.Element {
     );
 }
 
-/** Render the button that opens the sign-in page of the provider. */
-function ConnectionSignIn(): JSX.Element {
+/** Render the button that opens the sign-in page of an account's provider. */
+export function ConnectionSignIn(properties: {
+    /** The account. */
+    readonly connection: ObjectReference;
+}): JSX.Element {
     // open the page of the provider, which returns to Home
-    const current = useConnection();
     const view = useView();
-    const actions = useActions();
     const { navigation } = useEnvironment();
     const client = useClient(
         { connection: connections.connection },
-        { scope: () => current().scope },
+        { scope: () => properties.connection.scope },
     );
-    const stop = actions.handle(signIn, {
-        run: async ({ values }) => {
-            const { url } = await client.connection.authorize({
-                scope: values.target.scope,
-                id: connections.connection.identifier(values.target.id),
-                redirectUri: connections.Connection.redirectUri(view().pages),
-            });
-            navigation.assign(url);
-        },
-    });
-    onCleanup(stop);
 
     return (
         <ActionButton
+            ref={handle(signIn, {
+                run: async ({ values }) => {
+                    const { url } = await client.connection.authorize({
+                        scope: values.target.scope,
+                        id: connections.connection.identifier(values.target.id),
+                        redirectUri: connections.Connection.redirectUri(view().pages),
+                    });
+                    navigation.assign(url);
+                },
+            })}
             action={signIn}
             size="sm"
             variant="outline"
-            given={{ target: connections.connection.reference(current().scope, current().id) }}
+            given={{ target: properties.connection }}
         />
     );
 }

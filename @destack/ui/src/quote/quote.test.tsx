@@ -19,8 +19,8 @@ test("link and retract a quote", () => {
     expect(markup(container)).toBe(
         [
             '<a data-slot="quote" href="#noon"><span data-slot="quote-icon" aria-hidden="true">*</span>',
-            '<div data-slot="quote-content">By noon</div></a>',
-            '<div data-slot="quote"><div data-slot="quote-content">By noon</div>',
+            '<div data-slot="quote-content" style="--x-WebkitLineClamp: 3;">By noon</div></a>',
+            '<div data-slot="quote"><div data-slot="quote-content" style="--x-WebkitLineClamp: 3;">By noon</div>',
             '<button data-variant="ghost" data-size="sm" type="button" data-slot="quote-dismiss" aria-label="Remove quote">x</button></div>',
         ].join(""),
     );

@@ -6,6 +6,7 @@ import { type Integration, integration, type Registration } from "../object/inte
 import { AuthorizationGrant } from "../oauth/grant.ts";
 import { AuthorizationServer } from "../oauth/server.ts";
 import { Runner, ConnectionCredential } from "./token.ts";
+import { findAccount, requireWatcher, watchAccount } from "./watch.ts";
 
 /** Serve integrations. */
 export function integrationServer(tokens: ConnectionCredential): ObjectServer<typeof integration> {
@@ -64,6 +65,11 @@ export function integrationServer(tokens: ConnectionCredential): ObjectServer<ty
                     return {};
                 },
                 handle: async (context) => context.prepared,
+            },
+            watch: {
+                authorize: async (context) => requireWatcher(context),
+                prepare: (context) => findAccount(context, tokens),
+                handle: (context) => watchAccount(context, tokens),
             },
             delete: (call, next) => destroy(call, next, tokens),
         },

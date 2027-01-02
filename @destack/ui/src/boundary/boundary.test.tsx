@@ -128,7 +128,7 @@ function Arriving(properties: { readonly text: Promise<string> }): JSX.Element {
 
 /** Read an element's text and whether it shows lines in place of it. */
 function read(element: Element) {
-    return [element.textContent, element.querySelector("[data-slot=skeleton-text]") !== null];
+    return [element.textContent, element.querySelector("[data-slot=loader]") !== null];
 }
 
 test("load and fail in place, with what is around it as it was", async () => {

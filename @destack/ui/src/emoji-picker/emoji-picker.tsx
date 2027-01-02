@@ -5,6 +5,7 @@ import { EMOJI_LOCALES } from "@destack/emoji";
 import type { IconName } from "@destack/icon";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
+import { truncate } from "@destack/theme/text";
 import { Locale, type LocaleTag, type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, size, space } from "@destack/theme/tokens.stylex";
@@ -169,10 +170,6 @@ const styles = style.create({
     // keep the footer's height whatever a name's length
     words: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     placeholder: {
         color: color.mutedForeground,
@@ -507,7 +504,7 @@ function ActiveEmoji(properties: {
         <Show
             when={properties.entry}
             fallback={
-                <span {...style.attrs(styles.words, styles.placeholder)}>
+                <span {...style.attrs(truncate, styles.words, styles.placeholder)}>
                     {locale().render(t.context("label")`Pick an emoji`)}
                 </span>
             }
@@ -517,7 +514,7 @@ function ActiveEmoji(properties: {
                     <span aria-hidden="true" {...style.attrs(styles.emoji)}>
                         {entry().emoji}
                     </span>
-                    <span {...style.attrs(styles.words)}>{entry().label}</span>
+                    <span {...style.attrs(truncate, styles.words)}>{entry().label}</span>
                 </span>
             )}
         </Show>

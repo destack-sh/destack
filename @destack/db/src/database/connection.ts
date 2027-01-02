@@ -67,6 +67,7 @@ import type { SequencedEntry } from "../log/entry.ts";
 import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
 import {
     describeLog,
+    LOG_EPOCH,
     LOG_TABLES,
     LOG_TOPIC,
     LOG_WINDOW_MILLISECONDS,
@@ -458,34 +459,17 @@ export class DatabaseConnection<
             "destack.database.migrate",
             { "db.namespace": this.state.name, "destack.migration.manager": manager },
             async (span) => {
-                // create TEMP log tables before migrating session-logged SQLite databases so migration queries see them
-                if (
-                    this.dialect === "sqlite" &&
-                    this.state.triggerLog !== undefined &&
-                    this.state.log === "session" &&
-                    !this.state.triggerLog.isStarted
-                ) {
-                    await this.driver.session.exec(this.state.triggerLog.tables.join(";\n"));
-                }
+                // create a session log's tables, which the migration reads
+                await this.#createSessionLog();
 
                 // migrate, then record its outcome, the stamp it found and its steps
                 const migrated = await this.#migrate(tables, options);
                 ({ outcome } = migrated);
                 const { plan } = migrated;
 
-                // register lazy SQLite log triggers and start the session log epoch once
-                if (this.dialect === "sqlite" && this.state.triggerLog !== undefined) {
-                    this.state.triggerLog.add(triggerLogs(tables, options));
-                    if (this.state.log === "session") {
-                        this.state.logging = "logged";
-
-                        // start a new epoch for a new session, whose positions restart
-                        if (!this.state.triggerLog.isStarted) {
-                            this.state.triggerLog.isStarted = true;
-                            await this.log.renew();
-                        }
-                    }
-                }
+                // register lazy SQLite log triggers, then start a new database's session log
+                this.state.triggerLog?.add(triggerLogs(tables, options));
+                await this.#startSessionLog();
                 span.setAttributes({
                     "destack.migration.stamp": migrated.stamp,
                     "destack.migration.steps": plan.steps.length,
@@ -504,6 +488,32 @@ export class DatabaseConnection<
             },
             { duration: { attributes: () => ({ "destack.migration.outcome": outcome }) } },
         );
+    }
+
+    /** Create the TEMP tables of a session log, once per connection. */
+    async #createSessionLog(): Promise<void> {
+        const { log, triggerLog } = this.state;
+        if (log === "session" && triggerLog?.isStarted === false) {
+            await this.driver.session.exec(triggerLog.tables.join(";\n"));
+        }
+    }
+
+    /** Start a session log at a new epoch, as its positions restart, once per connection. */
+    async #startSessionLog(): Promise<void> {
+        // skip a durable log
+        const { log, triggerLog } = this.state;
+        if (log !== "session" || triggerLog === undefined) {
+            return;
+        }
+
+        // record that the connection has its log, which a migration leaves unknown
+        this.state.logging = "logged";
+
+        // write the new epoch
+        if (!triggerLog.isStarted) {
+            triggerLog.isStarted = true;
+            await this.log.renew();
+        }
     }
 
     /** Digest a declaration's stamp, describing it unless given its description. */
@@ -696,6 +706,10 @@ export class DatabaseConnection<
                 "destack.migration.manager": manager,
                 "destack.migration.steps": plan.steps.length,
             });
+        }
+
+        // prepare the change, also of a state without steps
+        if (!plan.isEmpty) {
             await options.beforeApply?.(plan);
         }
 
@@ -763,6 +777,12 @@ export class DatabaseConnection<
         // refuse a database in an older format
         const names = await readTables(this);
         await requireFormat(this, names);
+
+        // start a stored database's session log, which a write before the migration needs
+        if (names.includes(relation(LOG_EPOCH, namespace))) {
+            await this.#createSessionLog();
+            await this.#startSessionLog();
+        }
 
         // declare the given tables among the ones it has
         const existing = new Set(names);

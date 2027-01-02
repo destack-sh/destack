@@ -880,14 +880,14 @@ class ObjectConnectionSocket {
         }
     }
 
-    /** Report the outage as an error. */
+    /** Report the outage. */
     #report(failure: Failure): void {
         const scope = TelemetryScope.of(
             import.meta.destack.package,
             this.#options.environment.telemetry,
         );
         scope.captureException(Failure.error(failure), {
-            level: "error",
+            level: CallError.level(failure),
             attributes: {
                 ...(this.#options.scope === undefined
                     ? {}
@@ -907,7 +907,7 @@ class ObjectConnectionSocket {
     /** Refuse the connection after a revoked session. */
     #refuse(error: unknown): unknown {
         // pass other failures on
-        if (error === undefined || Failure.of(error).reason !== "SESSION_UNAUTHENTICATED") {
+        if (error === undefined || !CallError.isSessionEnd(Failure.of(error))) {
             return error;
         }
 

@@ -111,10 +111,12 @@ export class ExportIndex {
 
     /** Read the value at a recorded export path, refusing any other. */
     resolve(path: ExportPath): unknown {
-        return present(
-            this.#values.get(ExportIndex.#key(path)),
-            `the export ${path.package}#${path.path.join(".")}`,
-        );
+        const value = this.#values.get(ExportIndex.#key(path));
+        if (value === undefined) {
+            throw unsupported("export", `${path.package}#${path.path.join(".")}`);
+        }
+
+        return value;
     }
 
     /** List the exported object types and policies. */
@@ -578,7 +580,7 @@ export class ObjectTypePool {
             case "$export":
                 return this.exports.resolve(ExportPath.parse(value));
             default:
-                throw new TypeError(`a description has an unknown tag '${tag}'`);
+                throw unsupported("tag", tag);
         }
     }
 
@@ -603,9 +605,7 @@ export class ObjectTypePool {
         let built = this.#invoke(builders, present(first, "the first builder call"), named);
         for (const each of rest) {
             if (!modifiers.includes(each.builder)) {
-                throw new TypeError(
-                    `a description modifies with '${each.builder}', which is not a modifier`,
-                );
+                throw unsupported("modifier", each.builder);
             }
             built = this.#invoke(built, each, named);
         }
@@ -624,7 +624,7 @@ export class ObjectTypePool {
                 ? Reflect.get(owner, built.builder)
                 : undefined;
         if (typeof builder !== "function" || built.builder === "constructor") {
-            throw new TypeError(`a description calls '${built.builder}', which is not a builder`);
+            throw unsupported("builder", built.builder);
         }
 
         return Reflect.apply(
@@ -718,6 +718,11 @@ export class ObjectTypePool {
 
         return declaration;
     }
+}
+
+/** Make the refusal of a description that a later engine wrote. */
+function unsupported(noun: string, name: string): Error {
+    return ObjectError.of("DECLARATION_UNSUPPORTED", `${noun} '${name}' is not supported`);
 }
 
 /** Where a value sits in a definition being described, which encodes the values found there. */

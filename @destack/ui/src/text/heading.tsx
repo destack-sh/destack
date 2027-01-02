@@ -1,5 +1,5 @@
 import { nth } from "@destack/schema";
-import { type TextBlock, TextValue } from "@destack/object";
+import { TextBlock, TextValue } from "@destack/object";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
@@ -48,7 +48,10 @@ export function TextHeadingBlock(properties: TextBlockProperties): JSX.Element {
                 <>
                     <TextLine block={properties.block} element={element()} />
                     <Show when={properties.block.blocks.length > 0}>
-                        <div {...style.attrs(textStyles.nested)}>
+                        <div
+                            dir={TextBlock.direction([properties.block])}
+                            {...style.attrs(textStyles.nested)}
+                        >
                             <TextFlow blocks={properties.block.blocks} />
                         </div>
                     </Show>
@@ -80,7 +83,7 @@ function Toggle(properties: {
     return (
         <>
             {/* Caret and text */}
-            <div {...style.attrs(styles.toggle)}>
+            <div dir={TextBlock.direction([properties.block])} {...style.attrs(styles.toggle)}>
                 <button
                     type="button"
                     data-decoration=""
@@ -105,7 +108,10 @@ function Toggle(properties: {
 
             {/* Nested blocks, while open */}
             <Show when={isShown()}>
-                <div {...style.attrs(textStyles.nested)}>
+                <div
+                    dir={TextBlock.direction([properties.block])}
+                    {...style.attrs(textStyles.nested)}
+                >
                     <TextFlow blocks={properties.block.blocks} />
                 </div>
             </Show>

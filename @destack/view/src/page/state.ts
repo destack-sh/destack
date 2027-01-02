@@ -16,6 +16,7 @@ import {
     createDeferred,
     createMemo,
     createSignal,
+    createStream,
     onCleanup,
     untrack,
 } from "../solid/reactive.ts";
@@ -397,7 +398,7 @@ function followChecks(
         return decisions(actions.decide(current, stopping.signal), clock, stopping.signal);
     };
 
-    return createMemo(decide, { lazy: true });
+    return createStream(decide, LAZY);
 }
 
 /** Follow a check's decisions, undefined before a late first one. */

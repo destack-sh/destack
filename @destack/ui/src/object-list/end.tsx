@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
@@ -16,16 +16,23 @@ import {
     type ObjectFieldValueProperties,
     useValueType,
 } from "../value-field/index.ts";
+import { cellMarker } from "../grid-list/marker.stylex.ts";
 import { contentMarker, endMarker } from "./marker.stylex.ts";
 
 /** The words of a value, which hide before the value does. */
 const LABEL = "[data-slot=object-list-item-label]";
+
+/** A value of words alone. */
+const WORDS = `:not(:has(${LABEL}))`;
 
 /** A row with a byline before its title. */
 const BYLINE = ":has(> [data-slot=object-list-item-byline])";
 
 /** A row of an object the person has not read. */
 const UNREAD = ":has(> [data-slot=object-list-item-unread])";
+
+/** A row that shows its actions over its end. */
+const ACTING = ":is(:hover, :focus-visible):has([data-slot=object-list-item-actions])";
 
 /** The second value of a row and later ones. */
 const SECOND =
@@ -125,10 +132,6 @@ const styles = style.create({
         flexBasis: { default: "10rem", [STACKED]: 0 },
         minWidth: 0,
         minHeight: "1lh",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
         fontWeight: {
             default: null,
             [style.when.ancestor(UNREAD, contentMarker)]: weight.semibold,
@@ -141,10 +144,6 @@ const styles = style.create({
         flexBasis: { default: 0, [STACKED]: "100%" },
         minWidth: 0,
         minHeight: "1lh",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
         color: color.mutedForeground,
     },
     // line up in a column at the row's end, else beside the byline
@@ -178,10 +177,18 @@ const styles = style.create({
             [FOURTH]: { default: null, [FOURTH_ICON]: "none" },
             [FIFTH]: { default: null, [FIFTH_ICON]: "none" },
             // hide a value of words alone where its words would
-            [`${SECOND}:not(:has(${LABEL}))`]: { default: null, [SECOND_WORDS]: "none" },
-            [`${THIRD}:not(:has(${LABEL}))`]: { default: null, [THIRD_WORDS]: "none" },
-            [`${FOURTH}:not(:has(${LABEL}))`]: { default: null, [FOURTH_WORDS]: "none" },
-            [`${FIFTH}:not(:has(${LABEL}))`]: { default: null, [FIFTH_WORDS]: "none" },
+            [`${SECOND}${WORDS}`]: { default: null, [SECOND_WORDS]: "none" },
+            [`${THIRD}${WORDS}`]: { default: null, [THIRD_WORDS]: "none" },
+            [`${FOURTH}${WORDS}`]: { default: null, [FOURTH_WORDS]: "none" },
+            [`${FIFTH}${WORDS}`]: { default: null, [FIFTH_WORDS]: "none" },
+        },
+        // leave the line to the actions, which would cut a value
+        visibility: {
+            default: null,
+            [style.when.ancestor(ACTING, cellMarker)]: {
+                default: null,
+                [STACKED]: { default: "hidden", [media.pointerCoarse]: null },
+            },
         },
         // ignore taps on the second line
         pointerEvents: {
@@ -206,8 +213,10 @@ const styles = style.create({
             ":has(button)": { default: `calc(-1 * ${space.controlSm})`, [STACKED]: null },
         },
         position: "relative",
-        flexShrink: 1,
+        // cut a value with an icon before a value of words alone, such as a key
+        flexShrink: { default: 1, [WORDS]: 0 },
         minWidth: 0,
+        maxWidth: { default: null, [WORDS]: "10rem" },
         // leave the height of the byline's line to its words
         height: {
             default: null,
@@ -221,6 +230,10 @@ const styles = style.create({
             },
         },
         color: color.mutedForeground,
+    },
+    // keep a value of words alone on one line
+    words: {
+        minWidth: 0,
     },
     // stack a value over its column's widest
     column: {
@@ -274,9 +287,6 @@ const styles = style.create({
             [style.when.ancestor(FIFTH, endMarker)]: { default: null, [FIFTH_WORDS]: HIDDEN },
         },
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -325,7 +335,7 @@ export function ObjectListItemByline(
     return (
         <span
             data-slot="object-list-item-byline"
-            {...style.attrs(styles.byline, properties.xstyle)}
+            {...style.attrs(truncate, styles.byline, properties.xstyle)}
         >
             <Show when={properties.text === undefined} fallback={properties.text}>
                 <Show when={reference()} fallback={<ObjectListItemText {...properties} />}>
@@ -401,7 +411,10 @@ export function ObjectListItemUnread(): JSX.Element {
 export function ObjectListItemSubtitle(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-list-item-subtitle", properties, styles.subtitle);
+    return renderElement("span", "object-list-item-subtitle", properties, [
+        truncate,
+        styles.subtitle,
+    ]);
 }
 
 /** Render the value a list is ordered by, in a column at the row's end. */
@@ -501,7 +514,9 @@ function ObjectListColumnRoom(properties: {
 export function ObjectListItemText(properties: ObjectListItemValueProperties): JSX.Element {
     return (
         <Show when={isPresent(properties)}>
-            <ObjectFieldValue {...properties} time="timestamp" />
+            <span {...style.attrs(truncate, styles.words)}>
+                <ObjectFieldValue {...properties} time="timestamp" />
+            </span>
         </Show>
     );
 }
@@ -528,5 +543,5 @@ export function ObjectListItemEnd(
 export function ObjectListItemLabel(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-list-item-label", properties, styles.label);
+    return renderElement("span", "object-list-item-label", properties, [truncate, styles.label]);
 }

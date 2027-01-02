@@ -313,6 +313,14 @@ export const ViewDescription = Object.assign(viewDescription, {
         return path === "/" || view.routes.some((route) => ViewRoute.match(route, path) !== null);
     },
 
+    /** Report whether a view answers a path, where a person's view draws a missing page itself. */
+    answers(
+        view: { readonly audience: ViewAudience; readonly routes: readonly ViewRoute[] },
+        path: string,
+    ): boolean {
+        return view.audience === "person" || ViewDescription.shows(view, path);
+    },
+
     /** Find the main view, refusing two. */
     main(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
         return only(views, "main");
@@ -345,20 +353,10 @@ export const ViewDescription = Object.assign(viewDescription, {
 
     /** Find the view of a path, else the main view. */
     find(
-        views: Readonly<Record<string, Pick<ViewDescription, "categories" | "routes">>>,
+        views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
         pathname: string,
     ): string | undefined {
-        // take the view with the name
-        const read = ViewDescription.read(views, pathname);
-        if (read.view !== undefined) {
-            return read.view;
-        }
-
-        // take the main view if a route matches the path
-        const main = ViewDescription.main(views);
-        const shown = main === undefined ? undefined : views[main];
-
-        return shown !== undefined && ViewDescription.shows(shown, read.path) ? main : undefined;
+        return ViewDescription.read(views, pathname).view ?? ViewDescription.main(views);
     },
 
     /** Refuse a main view whose routes collide with views. */

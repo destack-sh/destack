@@ -59,6 +59,7 @@ The package defines these record types.
 | ---------------- | ------------------------------------- |
 | `CalendarRecord` | a calendar: its name and time zone    |
 | `EventRecord`    | an event, after JSCalendar (RFC 8984) |
+| `AttendeeRecord` | a person invited to an event          |
 | `MailboxRecord`  | a mailbox: its address and its start  |
 | `ThreadRecord`   | a conversation in a mailbox           |
 | `EmailRecord`    | an email, after JMAP (RFC 8621)       |
@@ -134,7 +135,7 @@ A listing has these fields, where only the first three are required.
 | `"unknown"`    | no deletions              | all objects stay                           |
 
 `next` has a `cursor` in the shape that the collection declares.
-The server starts a full listing for a cursor of another shape.
+The server starts a full listing for a cursor of another shape, and once for a collection with a new `format`.
 
 | `next.kind` | When the server lists again                             |
 | ----------- | ------------------------------------------------------- |
@@ -311,14 +312,35 @@ export const watchedShift = defineCollection(
 );
 ```
 
+Another provider reports the changes of every account to one address of the client, such as a topic.
+The `webhook` of the [integration](../connection#reports-of-changes) describes these reports, and the `receiver` of a `watch` is the `target` of the integration.
+
+```ts
+// watch the collection through the client
+export const sharedShift = defineCollection(
+    { name: "shared-shift", records: [EventRecord] },
+    (method) => ({
+        list: method.list(),
+        watch: method.watch({ by: "client" }),
+    }),
+);
+```
+
 A lost report is found by the next listing, and a provider without watches is listed as before.
 
-| What the server does   | When                                                        |
-| ---------------------- | ----------------------------------------------------------- |
-| lists the source       | after a report, up to 20 at once and one every five minutes |
-| lists it by itself     | every six hours while it is watched                         |
-| renews the watch       | in its last day                                             |
-| requests a watch again | a day after a refusal                                       |
+| What the server does   | By a webhook                                                | By the client                                    |
+| ---------------------- | ----------------------------------------------------------- | ------------------------------------------------ |
+| lists the source       | after a report, up to 20 at once and one every five minutes | after a report                                   |
+| lists without a report | every six hours                                             | every 30 minutes                                 |
+| renews the watch       | in the last day                                             | each day                                         |
+| requests a watch again | a day after a refusal                                       | a day after a refusal, an hour without an answer |
+
+These answers of `watch` are for a provider that opens none.
+
+| Answer                                | When the server requests a watch again        |
+| ------------------------------------- | --------------------------------------------- |
+| `{ kind: "unsupported" }`             | after an update of the app or the bridge      |
+| `{ kind: "refused", status, reason }` | after a day too, and the log has the `reason` |
 
 ### Sources
 

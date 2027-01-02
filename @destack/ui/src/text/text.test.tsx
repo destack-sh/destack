@@ -8,11 +8,16 @@ import { Text, type TextReveal, TextLine } from "./index.ts";
 import { Chunk, type Group } from "./flow.tsx";
 import { TextHeading } from "./outline.ts";
 
-/** Render Markdown and read its markup inside the prose and page elements. */
+/** Render Markdown and read the markup of its blocks. */
 function drawn(text: string): string {
     const { container } = render(() => <Text blocks={Markdown.parse(text)} />);
     flush();
 
+    return blocksOf(container);
+}
+
+/** Read the markup of a text's blocks, inside the prose and page elements. */
+function blocksOf(container: Element): string {
     return markup(container).replace(/^<div[^>]*><div data-chunk="">|<\/div><\/div>$/gu, "");
 }
 
@@ -27,9 +32,9 @@ test("draw blocks by element", () => {
         drawn("- one\n- two\n  1. nested"),
         drawn("> quoted\n\n---"),
     ]).toEqual([
-        '<h2 data-anchor="0">Plan</h2><p><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
-        "<ul><li>one</li><li>two<ol><li>nested</li></ol></li></ul>",
-        "<blockquote><p>quoted</p></blockquote><hr>",
+        '<h2 dir="ltr" data-anchor="0">Plan</h2><p dir="ltr"><strong>bold </strong><strong><em>both</em></strong> <s>gone</s> <code>code</code><br>next</p>',
+        '<ul dir="ltr"><li>one</li><li>two<ol dir="ltr"><li>nested</li></ol></li></ul>',
+        '<blockquote dir="ltr"><p dir="ltr">quoted</p></blockquote><hr>',
     ]);
 });
 
@@ -39,8 +44,8 @@ test("guard links and images", () => {
         drawn("[script](javascript:alert) <b onclick=x>html</b>"),
         drawn("![words](https://example.com/a.png?secret=1)"),
     ]).toEqual([
-        `<p>${anchor("https://example.com", "web")} <a href="mailto:a@b.c">mail</a></p>`,
-        "<p>script <strong>html</strong></p>",
+        `<p dir="ltr">${anchor("https://example.com", "web")} <a href="mailto:a@b.c">mail</a></p>`,
+        '<p dir="ltr">script <strong>html</strong></p>',
         `<p>${anchor("https://example.com/a.png?secret=1", "words")}</p>`,
     ]);
 });
@@ -109,14 +114,14 @@ test("redraw a retyped block", () => {
     const [blocks, setBlocks] = createSignal(parser.blocks(true));
     const { container } = render(() => <Text blocks={blocks()} />);
     flush();
-    const before = container.querySelector("p, h1")?.outerHTML;
+    const before = blocksOf(container);
     parser.append("\n=====\n\nText");
     setBlocks(parser.blocks(true));
     flush();
 
-    expect([before, container.querySelector("p, h1")?.outerHTML]).toEqual([
-        "<p>Title</p>",
-        '<h1 data-anchor="0">Title</h1>',
+    expect([before, blocksOf(container)]).toEqual([
+        '<p dir="ltr">Title</p>',
+        '<h1 dir="ltr" data-anchor="0">Title</h1><p dir="ltr">Text</p>',
     ]);
 });
 

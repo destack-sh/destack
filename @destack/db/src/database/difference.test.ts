@@ -584,8 +584,11 @@ test("restrict a restore by snapshot content", async () => {
     // list what a restore writes beside present history, and without any
     const base = await copy();
     const difference = await DatabaseDifference.of(database, tables, { base, snapshot, store });
-    const written = async (isHistoryAbsent: boolean) => {
-        const restricted = await difference.restrict({ isHistoryAbsent });
+    const written = async (isHistoryAbsent: boolean, added?: Table) => {
+        const restricted = await difference.restrict({
+            isHistoryAbsent,
+            isAdded: (table) => table[TABLE].sqlName === added?.[TABLE].sqlName,
+        });
         const listed = tables.map(async (table): Promise<[string, string[]]> => [
             table[TABLE].name,
             (await Array.fromAsync(restricted.rows(table))).map(
@@ -608,6 +611,13 @@ test("restrict a restore by snapshot content", async () => {
     };
     expect(await written(false)).toEqual({ ...expected, visit: [] });
     expect(await written(true)).toEqual({ ...expected, visit: ["added before"] });
+
+    // add the lost edition of a present paper too
+    expect(await written(false, edition)).toEqual({
+        ...expected,
+        edition: ["added a1", "added b1", "deleted c1"],
+        visit: [],
+    });
 });
 
 test("leave a row without one of its owners", async () => {
@@ -766,4 +776,36 @@ test("ignore the key order of a nested value", async () => {
         store,
     });
     expect(await Array.fromAsync(difference.rows(photo))).toEqual([]);
+});
+
+test("leave the values of columns that a snapshot lacks", async () => {
+    // write a snapshot without the notes, and with another key of one project
+    const { environment, database, store, handle, digest, before, read } = await openWorkspace();
+    const snapshot = await DatabaseSnapshot.read(store, digest);
+    const lacking = await DatabaseSnapshot.map(
+        store,
+        snapshot,
+        [project],
+        async function* (_table, pages) {
+            for await (const rows of pages) {
+                yield rows.map(({ note: _note, ...row }) =>
+                    row["id"] === "p1" ? { ...row, key: "FIRST" } : row,
+                );
+            }
+        },
+        environment,
+    );
+
+    // restore it over the present rows, which changes the key alone
+    const changed = await DatabaseSnapshot.write(store, lacking);
+    expect(await DatabaseHandle.compare(handle, changed, store)).toEqual({
+        added: 0,
+        changed: 1,
+        deleted: 0,
+    });
+    await DatabaseHandle.restore({ database, tables: OBJECTS }, changed, store);
+    expect(await read()).toEqual({
+        ...before,
+        project: before.project.map((row) => (row.id === "p1" ? { ...row, key: "FIRST" } : row)),
+    });
 });

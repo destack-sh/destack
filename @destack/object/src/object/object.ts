@@ -964,6 +964,10 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly setterMethods: () => ReadonlyMap<string, string>;
     /** The action setting each input people set one value of, by the input. */
     readonly setters: () => ReadonlyMap<string, Action>;
+    /** The action of each titled method clients call, by the method. */
+    readonly methodActions: () => ReadonlyMap<string, Action>;
+    /** Every action menus list for the objects, by its key. */
+    readonly listedActions: () => ReadonlyMap<string, Action>;
     /** The update clients call to set the properties people define, absent without one. */
     readonly propertyUpdate: () => string | undefined;
     /** The compiled conditions of the methods that declare one, by the condition. */
@@ -2220,12 +2224,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return undefined;
         }
 
-        // read the field, or the member of its current kind
+        // read the field, and the members of its current kind
         const [name = "", member] = path.split(".");
         const value = row[name] ?? null;
         const members = JsonValue.isObject(value) ? value : {};
+        const values =
+            member === undefined ? [value, ...Object.values(members)] : [members[member]];
 
-        return ObjectReference.safeParse(member === undefined ? value : members[member]).data;
+        // take the first that refers to an object
+        const [found] = values.flatMap((each) => ObjectReference.safeParse(each).data ?? []);
+
+        return found;
     }
 
     /** Check whether any of the objects' fields has a final state, such as a task's done status. */
@@ -3758,6 +3767,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return named?.target === "scope" ? undefined : named;
     }
 
+    /** List every action menus list for the objects. */
+    get listedActions(): readonly Action[] {
+        return [...this.derived.listedActions().values()];
+    }
+
+    /** Find an action menus list for the objects, absent for another. */
+    listedAction(reference: DeclarationReference): Action | undefined {
+        return this.derived.listedActions().get(DeclarationReference.key(reference));
+    }
+
     /** List the actions on some rows: the declared calls applying, then one per titled method. */
     actions(
         this: ObjectType,
@@ -3789,19 +3808,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     call?.isWhole === true && this.same(call.object) && call.method === method,
             );
         const updates = this.derived.setterMethods();
-        const derived = Object.keys(this.methods).flatMap((name) => {
-            // title the method when clients call it on an object
-            const title = this.actionTitle(name);
-
-            return isCovered(name) ||
-                this.#isSetterCovered(name, updates) ||
-                !this.#isClientMethod(name) ||
-                title === undefined ||
-                this.method(name).isHidden === true ||
-                !rows.every((row) => this.#runsOn(name, row, context.moment.now))
+        const derived = [...this.derived.methodActions()].flatMap(([name, action]) =>
+            isCovered(name) ||
+            this.#isSetterCovered(name, updates) ||
+            !rows.every((row) => this.#runsOn(name, row, context.moment.now))
                 ? []
-                : [this.#action(name, title)];
-        });
+                : [action],
+        );
 
         // derive the setters of picked inputs and of the title
         const set = [...this.settersOn(rows, context)].flatMap(([input, action]) => {
@@ -4207,9 +4220,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return method === undefined ? undefined : this.action(method);
     }
 
-    /** Build the action moving objects, if the type has a titled move clients call. */
-    movement(this: ObjectType): Action | undefined {
-        return this.#first("move");
+    /** Build the action moving objects to values of fields: the titled move, else an update. */
+    movement(this: ObjectType, fields: readonly string[] = []): Action | undefined {
+        const move = this.#first("move");
+
+        return move === undefined && fields.length > 0 ? this.updater(fields) : move;
     }
 
     /** Build the action of the first titled method of a kind clients call, if the type has one. */
@@ -6652,6 +6667,31 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                         ...type.#rollupSetters(),
                     ]),
             ),
+            methodActions: once(
+                () =>
+                    new Map(
+                        Object.keys(type.methods).flatMap((name) => {
+                            // title the method when clients call it on an object
+                            const title = type.actionTitle(name);
+
+                            return !type.#isClientMethod(name) ||
+                                title === undefined ||
+                                type.method(name).isHidden === true
+                                ? []
+                                : [[name, type.#action(name, title)] as const];
+                        }),
+                    ),
+            ),
+            listedActions: once(
+                () =>
+                    new Map(
+                        [
+                            ...type.derived.methodActions().values(),
+                            ...type.setters(),
+                            ...type.attachers(),
+                        ].map((action) => [DeclarationReference.key(action.reference), action]),
+                    ),
+            ),
             propertyUpdate: once(() =>
                 Object.keys(type.methods).find(
                     (name) =>
@@ -6777,6 +6817,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             // require the unique key a method finds its object by
             if (declared.key !== undefined) {
                 type.keyOf(declared.key);
+            }
+        }
+
+        // require the methods that move a state, whose transitions clients do not call
+        const moves = Object.values(type.fields).flatMap(({ machine }) =>
+            Object.entries(machine?.transitions ?? {}),
+        );
+        for (const [name, { method, to, visibility }] of moves) {
+            if (method === undefined) {
+                continue;
+            } else if (!Object.hasOwn(methods, method)) {
+                throw new TypeError(
+                    `object '${type.name}' moves to '${to}' by '${method}', which is not a method of it`,
+                );
+            } else if (visibility === undefined || visibility === "client") {
+                throw new TypeError(
+                    `object '${type.name}' moves to '${to}' by '${method}', but clients call its transition '${name}'`,
+                );
             }
         }
 

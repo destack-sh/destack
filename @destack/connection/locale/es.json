@@ -13,6 +13,16 @@
             "locations": ["src/object/connection.ts"],
             "translation": "Las apps conservan lo que ya cargaron, pero no pueden usar más la cuenta."
         },
+        "1aun9c37q84nx": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{watch}}",
+                "* {{watches}}"
+            ],
+            "locations": ["src/object/watch.ts"],
+            "translation": ".input {$count :number} .match $count one {{seguimiento}} * {{seguimientos}}"
+        },
         "1auuzdivrv52": {
             "source": "{$objects} disconnected",
             "locations": ["src/object/connection.ts"],
@@ -22,6 +32,22 @@
             "source": "Use the services you connect for your apps",
             "locations": ["src/package.ts"],
             "translation": "Usar los servicios que conectas para tus apps"
+        },
+        "1bw4pi18s376": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} account}}",
+                "* {{{$count} accounts}}"
+            ],
+            "locations": ["src/object/notification.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} cuenta}} * {{{$count} cuentas}}"
+        },
+        "1f7c92fadf6f": {
+            "source": "Accounts",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Cuentas"
         },
         "1fe2jvfmtagu8": {
             "source": "secret access key",
@@ -53,6 +79,16 @@
                 "one {{préstamo}}",
                 "* {{préstamos}}"
             ]
+        },
+        "1wqyc6djnva94": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{receiver}}",
+                "* {{receivers}}"
+            ],
+            "locations": ["src/object/receiver.ts"],
+            "translation": ".input {$count :number} .match $count one {{receptor}} * {{receptores}}"
         },
         "1wtnya373tzqh": {
             "source": "Waiting for the sign-in.",
@@ -130,6 +166,11 @@
             "context": "label",
             "locations": ["src/object/connection.ts"],
             "translation": "nombre"
+        },
+        "2ta380sezqrm": {
+            "source": "An account you connected needs a new sign-in.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Una cuenta que conectaste necesita que inicies sesión de nuevo."
         },
         "2y15qtpwem37s": {
             "source": "Issue",
@@ -294,6 +335,12 @@
             "source": "{$objects} rotated",
             "locations": ["src/object/connection.ts"],
             "translation": "Renovado: {$objects}"
+        },
+        "xd3o3ckwzqo5": {
+            "source": "Sign in again",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Inicia sesión de nuevo"
         }
     }
 }

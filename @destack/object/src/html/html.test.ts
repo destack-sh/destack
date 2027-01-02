@@ -46,13 +46,23 @@ test("write an email from Markdown", () => {
     const html = Html.of(Markdown.parse(markdown));
 
     expect([html.source, html.text()]).toEqual([
-        "<h2>Move <strong>in</strong></h2>" +
-            '<p>Hi <em>Ada</em> &amp; <a href="https://example.org/?a=1&amp;b=2">the &lt;team&gt;</a>,</p>' +
-            "<ul><li>Tea<ol><li>Green</li><li>Black</li></ol></li><li>Cake</li></ul>" +
-            '<ol start="3"><li>Third</li></ol><blockquote>When?</blockquote>' +
+        '<h2 dir="ltr">Move <strong>in</strong></h2>' +
+            '<p dir="ltr">Hi <em>Ada</em> &amp; <a href="https://example.org/?a=1&amp;b=2">the &lt;team&gt;</a>,</p>' +
+            '<ul dir="ltr"><li>Tea<ol dir="ltr"><li>Green</li><li>Black</li></ol></li><li>Cake</li></ul>' +
+            '<ol dir="ltr" start="3"><li>Third</li></ol><blockquote dir="ltr">When?</blockquote>' +
             "<pre><code>1 &lt; 2</code></pre><hr>",
         "Move in\n\nHi Ada & the <team>,\n\n- Tea\n\n- Green\n- Black\n\n- Cake\n\n- Third\n\nWhen?\n\n1 < 2",
     ]);
+});
+
+test("write blocks in their own direction", () => {
+    // write a list by its first item with a letter, and a paragraph without letters
+    const html = Html.of(Markdown.parse("# خطة\n\n- 1\n- خطة\n- Plan\n\n> Plan\n\n12:30"));
+
+    expect(html.source).toBe(
+        '<h1 dir="rtl">خطة</h1><ul dir="rtl"><li>1</li><li>خطة</li><li>Plan</li></ul>' +
+            '<blockquote dir="ltr">Plan</blockquote><p>12:30</p>',
+    );
 });
 
 test("link only addresses that lead outside the space", () => {
@@ -72,11 +82,11 @@ test("link only addresses that lead outside the space", () => {
     );
 
     expect(written).toEqual([
-        '<p><a href="https://example.org/"><strong>Plan</strong></a></p>',
-        '<p><a href="http://example.org/"><strong>Plan</strong></a></p>',
-        '<p><a href="mailto:ada@example.org"><strong>Plan</strong></a></p>',
-        '<p><a href="tel:+41446681800"><strong>Plan</strong></a></p>',
-        ...Array.from({ length: 4 }, () => "<p><strong>Plan</strong></p>"),
+        '<p dir="ltr"><a href="https://example.org/"><strong>Plan</strong></a></p>',
+        '<p dir="ltr"><a href="http://example.org/"><strong>Plan</strong></a></p>',
+        '<p dir="ltr"><a href="mailto:ada@example.org"><strong>Plan</strong></a></p>',
+        '<p dir="ltr"><a href="tel:+41446681800"><strong>Plan</strong></a></p>',
+        ...Array.from({ length: 4 }, () => '<p dir="ltr"><strong>Plan</strong></p>'),
     ]);
 });
 

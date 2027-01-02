@@ -233,6 +233,7 @@ export const ObjectError = defineErrorFamily({
         SCOPE_MOVED: { data: ScopeMove },
 
         // unsupported
+        DECLARATION_UNSUPPORTED: {},
         STORE_FORMAT_UNSUPPORTED: {},
 
         // unavailable
@@ -247,6 +248,7 @@ export const ObjectError = defineErrorFamily({
         REPLICA_UNAVAILABLE: {},
         SERVER_UNAVAILABLE: {},
         SETTLEMENT_UNAVAILABLE: {},
+        TYPE_UNAVAILABLE: {},
         WAKE_UP_UNAVAILABLE: {},
         WORKLOAD_UNAVAILABLE: {},
 
@@ -261,6 +263,7 @@ export const ObjectError = defineErrorFamily({
         DECLARATION_BROKEN: {},
         HOST_BROKEN: {},
         INSTANCE_BROKEN: {},
+        METHOD_BROKEN: {},
         OUTCOME_BROKEN: {},
         WORKLOAD_BROKEN: {},
         OUTPUT_BROKEN: { data: Issues },

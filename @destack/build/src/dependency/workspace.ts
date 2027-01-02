@@ -18,7 +18,7 @@ import { Resolver } from "@destack/package/resolver";
 import { BuildEngine } from "../build/engine.ts";
 import { BuildMode, type BundleMode } from "@destack/package/build";
 import { PRIMARY_RUNTIMES } from "@destack/package/runtime";
-import { Digest, found, nth, Ordinal, present, schema, Version } from "@destack/schema";
+import { Digest, found, mapValues, nth, Ordinal, present, schema, Version } from "@destack/schema";
 import { NpmInstallation, type NpmCopy } from "./npm.ts";
 import { Bunfig, REGISTRY_VARIABLE } from "./bunfig.ts";
 import type { WorkspaceRegistry } from "./registry.ts";
@@ -1118,6 +1118,21 @@ export class WorkspacePackage {
             queue.push(...image.builtins);
         }
 
+        // add the host's packages whose build extensions write modules into an app on the engine
+        const { resolver } = this.workspace;
+        const isEngined = this.members.some(
+            (member) => member.packageJson.engines["destack"] !== undefined,
+        );
+        if (host !== undefined && isEngined) {
+            const engine = await Promise.all(
+                [...resolver.packages.values()].map((directory) =>
+                    readPackageJson(directory, resolver),
+                ),
+            );
+            const extending = engine.filter((each) => each.definition.build !== undefined);
+            queue.push(...extending.map((each) => each.package.name));
+        }
+
         // expand transitive host builtins required by resolved images
         while (queue.length > 0) {
             const name = present(queue.pop(), "queued builtin name");
@@ -1820,7 +1835,16 @@ export class WorkspacePackage {
             const resolver = new Resolver(files, { packages, source, versions });
             const { version } = (await readPackageJson(member.directory, resolver)).package;
 
-            return await this.#store.release(build, { version, destack });
+            // require each engine package at the version built with or later
+            const { requires } = await this.workspace.manifest(build);
+            const isEngined = member.packageJson.engines["destack"] !== undefined;
+            const ranges = mapValues<typeof requires, typeof requires>(requires, (range, name) =>
+                isEngined && packages.has(name)
+                    ? Version.narrow(range, this.workspace.resolver.version(name))
+                    : range,
+            );
+
+            return await this.#store.release(build, { version, destack, requires: ranges });
         });
 
         // copy the graph and source maps onto a cached release when the source build carries them

@@ -525,7 +525,7 @@ function Navigation() {
     return (
         <nav>
             <a {...link({ route: archive, parameters: {} })}>Archive</a>
-            <a {...link(page)}>Launch plan</a>
+            <a {...link.object(page)}>Launch plan</a>
             <Outlet view={notes} />
         </nav>
     );

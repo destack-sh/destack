@@ -302,7 +302,8 @@ async function requestRollout(
 
     // record a plan it newly asked
     if (asked !== undefined) {
-        await call.update({ rollout: asked });
+        const changes = await rollout.describe(call, options.space);
+        await call.update({ rollout: asked, changes });
     }
 
     return rollout;
@@ -414,7 +415,7 @@ async function open(
     const reader = await options.space.root(target.packageId, built.image);
     const views = ViewDescription.list(reader.manifest);
     const [pathname = "/"] = path.split("?");
-    const name = ViewDescription.read(views, pathname).view ?? ViewDescription.main(views);
+    const name = ViewDescription.find(views, pathname);
     const mounted = name === undefined ? undefined : views[name];
     if (name === undefined || mounted === undefined) {
         throw InstallationError.of(

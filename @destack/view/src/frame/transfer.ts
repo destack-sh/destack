@@ -72,7 +72,10 @@ export function acceptsTransfer(type: ObjectType, types: readonly string[]): boo
 }
 
 /** Run what takes a transfer on an app's page until the signal aborts. */
-export function connectTransfer(shell: Pick<Shell, "open">, signal: AbortSignal): void {
+export function connectTransfer(
+    shell: Pick<Shell, "open" | "address" | "title">,
+    signal: AbortSignal,
+): void {
     // work in the space as the person
     const actions = useActions();
     const client = useClient({ file, link });
@@ -123,13 +126,17 @@ export function connectTransfer(shell: Pick<Shell, "open">, signal: AbortSignal)
     // create an object, and add the transfer once the person created it
     const stopCreating = actions.handle(createFrom, {
         run: async ({ values }) => {
-            // title it after the first object
+            // title it after the first object, read where the link has the address alone
             const action = actions.require(values.creation);
             const call = present(action.call, `the call of action '${action.name}'`);
-            const title = values.transfer.objects[0]?.title;
+            const [first] = values.transfer.objects;
+            const isAddress = first !== undefined && first.title === shell.address(first.object);
+            const title = isAddress ? await shell.title(first.object) : first?.title;
             const input = {
                 ...action.pick(values.values ?? {}),
-                ...(call.title === undefined || title === undefined ? {} : { [call.title]: title }),
+                ...(call.title === undefined || title === undefined || title === null
+                    ? {}
+                    : { [call.title]: title }),
             };
             const object = (await actions.create(action, null, input))?.reference;
             if (object === undefined) {

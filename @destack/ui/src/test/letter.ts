@@ -68,6 +68,7 @@ export const letter = defineObject(
                         groupBy: [{ field: "receivedAt", by: "relative" }],
                         display: { kind: "list" },
                         fields: ["author", "excerpt", "topic", "receivedAt"],
+                        actions: ["letter.read", "letter.unread"],
                     }),
                 ],
             }),

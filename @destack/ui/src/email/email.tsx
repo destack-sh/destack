@@ -1,4 +1,4 @@
-import { MAIL_FONTS, MAIL_PALETTE, type MailContent } from "@destack/email/letterhead";
+import { MAIL_FONTS, MAIL_PALETTE, MAIL_STYLES, type MailContent } from "@destack/email/letterhead";
 import type { Localization } from "@destack/locale";
 import { LocaleContext } from "@destack/view/locale";
 import {
@@ -157,10 +157,7 @@ export function EmailTitle(properties: EmailTextProperties): JSX.Element {
             {format === "text" ? (
                 properties.children
             ) : (
-                <h1
-                    class="text title"
-                    style={text(`500 34px/1.12 ${MAIL_FONTS.serif}`, light.text)}
-                >
+                <h1 class="text title" style={text(MAIL_STYLES.title)}>
                     {properties.children}
                 </h1>
             )}
@@ -185,11 +182,7 @@ export function EmailText(
             ) : (
                 <p
                     class={isMuted() ? "muted" : "text"}
-                    style={
-                        isMuted()
-                            ? text(`400 15px/1.5 ${MAIL_FONTS.sans}`, light.muted)
-                            : text(`400 16px/1.5 ${MAIL_FONTS.sans}`, light.text)
-                    }
+                    style={text(isMuted() ? MAIL_STYLES.muted : MAIL_STYLES.text)}
                 >
                     {properties.children}
                 </p>
@@ -213,7 +206,7 @@ export function EmailCode(properties: {
                 <p
                     class="text code"
                     style={{
-                        ...text(`600 52px/1 ${MAIL_FONTS.mono}`, light.text),
+                        ...text({ font: `600 52px/1 ${MAIL_FONTS.mono}`, color: light.text }),
                         "letter-spacing": ".06em",
                     }}
                 >
@@ -246,6 +239,9 @@ export function EmailLink(
 }
 
 /** Style a text in a font and a color. */
-function text(font: string, color: string): Readonly<Record<string, string>> {
-    return { margin: "0", font, color };
+function text(style: {
+    readonly font: string;
+    readonly color: string;
+}): Readonly<Record<string, string>> {
+    return { margin: "0", ...style };
 }

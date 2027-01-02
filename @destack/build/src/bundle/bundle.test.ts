@@ -313,9 +313,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/6",
+        format: "destack.build.bundle/7",
         oldest: 5,
-        digest: "4a5d30b0968b853893974acc9d99ce55e8b936dcaa9996cfef1e51f1512b1f35",
+        digest: "337ad3aeae0d656336c066bfbf1ce15b98776fc2bbd69708090ef9d43c286d69",
     });
 });
 
@@ -603,7 +603,7 @@ test("read a stored bundle back whole", async () => {
     await using store = await TestBuildStore.create(simulation.environment("test"));
     const image = await platform(store, VIEW, crypto);
     const linked = await new BuildLinker(store, "release").link("browser", [image], "static");
-    await store.prune();
+    await store.prune(0);
     const read = await BuildBundle.read(linked.digest, store);
     const again = await new BuildLinker(store, "release").link("browser", [image], "static");
 
@@ -716,7 +716,7 @@ test("keep a cached bundle whole across a prune", async () => {
         [await platform(store, VIEW, crypto)],
         "static",
     );
-    await store.prune();
+    await store.prune(0);
     const server = { ...VIEW, "server/index.js": "export const port = 80;\n" };
     const reused = await new BuildLinker(store, "release").link(
         "browser",
@@ -1147,7 +1147,7 @@ test("refuse bundles of another link or format as unsupported", async () => {
         [
             "NOT_IMPLEMENTED",
             "BUNDLE_UNSUPPORTED",
-            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/6'`,
+            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/7'`,
         ],
     ]);
 });
@@ -1417,6 +1417,29 @@ test("link the files Vite preloads before a dynamic import", async () => {
     });
 });
 
+test("leave a missing file out of a chunk", async () => {
+    // link an app whose module loads a file its package does not have
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const platformImage = await platform(store, VIEW, crypto);
+    const code = 'export const load = () => new URL("./missing.js", import.meta.url).href;\n';
+    const image = await app(store, code, platformImage, crypto);
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+
+    // expect the chunk alone, at its address
+    const entry = found(linked.exports, "@example/app").chunk;
+    expect({
+        assets: found(linked.chunks, entry).assets,
+        loads: linked.loads("@example/app"),
+        addresses: linked.addresses("@example/app", ""),
+    }).toEqual({
+        assets: [],
+        loads: [`${entry}.js`],
+        addresses: [`/.destack/chunk/${entry}.js`],
+    });
+});
+
 test("leave a stylesheet off a page importing an empty module", async () => {
     // link a platform, then an app that imports only the view's empty types module
     await using simulation = testSimulation();
@@ -1563,16 +1586,67 @@ test("start a page before the code its views share", async () => {
     const entry = found(linked.exports, "@example/app/browser/page.js").chunk;
     const { imports, dynamicImports } = found(linked.chunks, entry);
     const started = dynamicImports.flatMap((each) => [each, ...found(linked.chunks, each).imports]);
-    const preloads = (each: "static" | "start") =>
+    const preloads = (each: "static" | "mount" | "start") =>
         linked.head("@example/app/browser/page.js", "", each).preloads.toSorted();
     expect({
         started: dynamicImports.length,
         static: preloads("static"),
+        mount: preloads("mount"),
         start: preloads("start"),
     }).toEqual({
         started: 1,
         static: chunkPaths(imports),
+        mount: chunkPaths([...imports, ...started]),
         start: chunkPaths([...imports, ...started]),
+    });
+});
+
+test("preload URL-loaded worker chunks only on start", async () => {
+    // build an app whose entry references a worker chunk
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const fixture = {
+        name: "@example/app",
+        version: "2026.12.0",
+        modules: {
+            "browser/page.js": [
+                'const worker = new URL("./worker.js", import.meta.url);',
+                'export const open = async () => [worker, await import("./main.js")];',
+            ].join("\n"),
+            "browser/main.js": 'export const mounted = "main";\n',
+            "browser/worker.js": 'export const device = "worker";\n',
+        },
+        exports: {
+            "./browser/page.js": "browser/page.js",
+            "./browser/main.js": "browser/main.js",
+            "./browser/worker.js": "browser/worker.js",
+        },
+        imports: [],
+        stylesheets: [],
+    };
+    const build = await stored(store, fixture, "app", crypto, "browser");
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+
+    // expect only start to include the worker chunk in preloads
+    const entry = found(linked.exports, "@example/app/browser/page.js").chunk;
+    const { imports, dynamicImports, urlImports = [] } = found(linked.chunks, entry);
+    const started = dynamicImports.flatMap((each) => [each, ...found(linked.chunks, each).imports]);
+    const worker = urlImports.flatMap((each) => [each, ...found(linked.chunks, each).imports]);
+    const preloads = (each: "static" | "mount" | "start") =>
+        linked.head("@example/app/browser/page.js", "", each).preloads.toSorted();
+    expect({
+        workers: urlImports.length,
+        static: preloads("static"),
+        mount: preloads("mount"),
+        start: preloads("start"),
+    }).toEqual({
+        workers: 1,
+        static: chunkPaths(imports),
+        mount: chunkPaths([...imports, ...started]),
+        start: chunkPaths([...imports, ...started, ...worker]),
     });
 });
 

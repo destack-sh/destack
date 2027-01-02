@@ -127,6 +127,24 @@ test("serve a site's paths as prerendered", async () => {
     expect([...prerendered.values()].map((answer) => answer.status)).toEqual([200, 200, 404, 200]);
 });
 
+test("load the pages again after a failure", async () => {
+    // fail the first load
+    const failure = new Error("connection closed");
+    const server = new ViewServer(site, TEST_DECLARED, testHost());
+    const loading = vi.spyOn(server.render, "pages").mockRejectedValueOnce(failure);
+    onTestFinished(() => loading.mockRestore());
+    await expect(server.routes([])).rejects.toBe(failure);
+
+    // plan the routes at the second
+    const routes = await server.routes([]);
+    expect(routes.map(({ path }) => path)).toEqual([
+        "index.html",
+        "about/index.html",
+        "404.html",
+        "sitemap.xml",
+    ]);
+});
+
 test("render a page in the locale below its tag", async () => {
     // translate the site and one of two messages into German
     const greeting = t`Hello`;

@@ -270,6 +270,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Impossibile rinominare {$objects}"
         },
+        "1xf2w9gnqp16y": {
+            "source": "members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "membri, spazi, app e fatturazione"
+        },
         "1zzq01v5rplqt": {
             "source": "email",
             "context": "label",
@@ -556,12 +562,6 @@
             ],
             "locations": ["src/object/security-event.ts"],
             "translation": ".input {$count :number} .match $count one {{evento di sicurezza}} * {{eventi di sicurezza}}"
-        },
-        "31e0nyvskrusq": {
-            "source": "Members, spaces, apps and billing",
-            "context": "option",
-            "locations": ["src/object/account.ts"],
-            "translation": "Membri, spazi, app e fatturazione"
         },
         "31q4bmuuddzy2": {
             "source": "Allow email",

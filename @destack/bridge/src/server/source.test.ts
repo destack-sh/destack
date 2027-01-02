@@ -59,7 +59,15 @@ import {
 } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
-import { Identifier, type JsonObject, JsonValue, nth, present, schema } from "@destack/schema";
+import {
+    Identifier,
+    type JsonObject,
+    JsonValue,
+    nth,
+    present,
+    schema,
+    Uuid,
+} from "@destack/schema";
 import { type Call, type ObjectReference, RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
@@ -73,9 +81,10 @@ import {
     SOURCE_KIND,
     SourceDescription,
     type Write,
+    type WatchInput,
 } from "../declare/index.ts";
 import { Creation, source, record } from "../object/index.ts";
-import { WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
+import { CLIENT_INTERVAL, WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
 import bridgePackage from "../package.ts";
 import { RecordFile, defineRecord, RecordKey } from "../record/index.ts";
 import { controlSource } from "./control.ts";
@@ -421,6 +430,8 @@ const ITEMS = schema.array(
         guests: schema.array(schema.string()),
         /** The position of the event among its guests. */
         event: schema.enum(["before", "after", "missing"]).exactOptional(),
+        /** Whether the file has all guests of the event. */
+        isWhole: schema.boolean().exactOptional(),
     }),
 );
 /** An item of a file. */
@@ -464,7 +475,7 @@ const handleEvents = events.handle({
         return {
             root: { name: "Holidays" },
             records: ITEMS.parse(JSON.parse(body)).flatMap(
-                ({ key, values, guests, event = "before" }) => {
+                ({ key, values, guests, event = "before", isWhole = false }) => {
                     const listed = guests.map((guestAddress) => ({
                         type: GuestRecord.reference,
                         key: `${key}/${guestAddress}`,
@@ -475,7 +486,7 @@ const handleEvents = events.handle({
                         fields: null,
                         isDeletable: true,
                     }));
-                    const own = EventRecord.record(key, values);
+                    const own = EventRecord.record(key, values, { isWhole });
 
                     return {
                         before: [own, ...listed],
@@ -542,6 +553,27 @@ const items = defineCollection(
     FILES,
 );
 
+/** The items of an account whose client reports the changes. */
+const sharedItems = defineCollection(
+    {
+        name: "shared",
+        records: [EventRecord],
+        account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+        interval: { minutes: 15 },
+        cursor: schema.string(),
+        paths: ["/items/*", "/watch"],
+    },
+    (method) => ({
+        list: method.list(),
+        watch: method.watch({ by: "client" }),
+        update: method.update({ fields: ["title"] }),
+    }),
+    FILES,
+);
+
+/** The target of the client's webhook. */
+const TOPIC = "projects/example/topics/items";
+
 /** An item of the API. */
 const ApiItem = schema.object({
     key: schema.string(),
@@ -577,6 +609,32 @@ const writeOf = ({ status, body }: ProviderResponse): Write => {
         throw new TypeError(`answer is invalid: status ${status}`);
     }
 };
+
+/** The code for shared items. */
+const handleShared = sharedItems.handle({
+    list: async (_input, { provider }) => {
+        const { body } = await provider.fetch("/items");
+
+        return {
+            records: schema.array(ApiItem).parse(JSON.parse(body)).map(entryOf),
+            deleted: "unlisted",
+            unreadable: [],
+            isCreatable: false,
+            next: { kind: "later", cursor: null },
+        };
+    },
+    watch: async ({ id, receiver }, { provider }) => {
+        const answer = await provider.fetch("/watch", {
+            method: "POST",
+            body: { id, url: receiver },
+        });
+        const { body } = provider.require("/watch", answer);
+
+        return { state: {}, endsAt: schema.number().parse(JSON.parse(body)) };
+    },
+    update: async ({ key, values, version }, { provider }) =>
+        writeOf(await provider.fetch(`/items/${key}`, { method: "PATCH", version, body: values })),
+});
 
 /** What a provider was asked to call. */
 const Watched = schema.object({ url: schema.string(), token: schema.string() });
@@ -622,8 +680,18 @@ const handleItems = items.handle({
                     : { kind: "page", cursor: next },
         };
     },
-    watch: async ({ id, url, token }, { provider }) => {
-        const answer = await provider.fetch("/watch", { method: "POST", body: { id, url, token } });
+    watch: async ({ id, receiver, token }, { provider }) => {
+        const answer = await provider.fetch("/watch", {
+            method: "POST",
+            body: { id, url: receiver, token },
+        });
+        if (answer.status === 400) {
+            const { status, body: reason } = answer;
+
+            return reason === "unsupported"
+                ? { kind: "unsupported" }
+                : { kind: "refused", status, reason };
+        }
         const { body } = provider.require("/watch", answer);
 
         return { state: { id }, endsAt: schema.number().parse(JSON.parse(body)) };
@@ -794,21 +862,30 @@ const ApiChat = schema.object({
     letters: schema.array(schema.string()),
     /** The identifiers of its letters in the trash. */
     trash: schema.array(schema.string()),
+    /** When the conversation and its letters were created, by their identifiers. */
+    times: schema.record(schema.string(), schema.number()).exactOptional(),
 });
 /** A conversation of the API. */
 type ApiChat = schema.Infer<typeof ApiChat>;
 
 /** Convert a conversation outside the trash to its records. */
-const chatOf = ({ id, topic, letters: listed }: ApiChat) =>
+const chatOf = ({ id, topic, letters: listed, times = {} }: ApiChat) =>
     listed.length === 0
         ? []
         : [
-              ConversationRecord.record(`conversation/${id}`, { topic }),
+              ConversationRecord.record(
+                  `conversation/${id}`,
+                  { topic },
+                  { createdAt: times[id] ?? null },
+              ),
               ...listed.map((each) =>
                   LetterRecord.record(
                       `letter/${each}`,
                       { text: each, state: "sent" },
-                      { parent: ConversationRecord.key(`conversation/${id}`) },
+                      {
+                          parent: ConversationRecord.key(`conversation/${id}`),
+                          createdAt: times[each] ?? null,
+                      },
                   ),
               ),
           ];
@@ -877,13 +954,15 @@ async function run(
 
     // find the export
     const { subpath } = reference;
-    const handle = subpath.includes("item")
-        ? handleItems
-        : subpath.includes("letter")
-          ? handleLetters
-          : subpath.includes("chat")
-            ? handleChats
-            : handleEvents;
+    const handle = subpath.includes("shared")
+        ? handleShared
+        : subpath.includes("item")
+          ? handleItems
+          : subpath.includes("letter")
+            ? handleLetters
+            : subpath.includes("chat")
+              ? handleChats
+              : handleEvents;
 
     return await handle(value, async (name, given) => {
         const answer = await present(imports[name], `the import ${name}`)(given, signal);
@@ -1154,7 +1233,7 @@ async function open() {
             ? all.filter((each) => found.trash.includes(each) || moved.includes(each))
             : found.trash.filter((each) => body.topic !== undefined || !moved.includes(each));
         const changed = {
-            id: found.id,
+            ...found,
             topic: isTrashed && isWhole ? "" : (body.topic ?? found.topic),
             letters: all.filter((each) => !trash.includes(each)),
             trash,
@@ -1204,10 +1283,20 @@ async function open() {
         missed: { readonly key: string; listings: number } | undefined;
         /** Whether the provider can call the space. */
         isReached: boolean;
+        /** The target of the client's webhook, null for a client without one. */
+        target: string | null;
+        /** What happens to a watch at the home of the account. */
+        fault: "away" | "broken" | undefined;
+        /** Where the home of the account reports changes. */
+        reported: Pick<WatchInput, "receiver" | "token"> | undefined;
         /** The number of watches made. */
         made: number;
         /** The number of watches to refuse. */
         refusals: number;
+        /** The code of each refusal. */
+        refusal: string;
+        /** The number of requests for a watch. */
+        asked: number;
         /** What each watch was asked with, by its identifier. */
         watches: Map<string, unknown>;
         /** A hook for each page, by its first key. */
@@ -1231,8 +1320,13 @@ async function open() {
         isExpired: false,
         missed: undefined,
         isReached: false,
+        target: TOPIC,
+        fault: undefined,
+        reported: undefined,
         made: 0,
         refusals: 0,
+        refusal: "forbidden",
+        asked: 0,
         watches: new Map(),
         onPage: undefined,
         onWrite: undefined,
@@ -1260,10 +1354,12 @@ async function open() {
                     lost.watches.delete(present(pathname.split("/").at(-1), "the watch"));
 
                     return new Response(null, { status: 204 });
-                } else if (lost.refusals > 0) {
+                }
+                lost.asked += 1;
+                if (lost.refusals > 0) {
                     lost.refusals -= 1;
 
-                    return new Response(null, { status: 403 });
+                    return new Response(lost.refusal, { status: 400 });
                 }
                 const { id, ...rest } = schema
                     .looseObject({ id: schema.string() })
@@ -1403,6 +1499,12 @@ async function open() {
         {
             owner: FILES.package,
             kind: COLLECTION_KIND,
+            name: "shared",
+            description: sharedItems.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND,
             name: "letter",
             description: letters.description,
         },
@@ -1462,6 +1564,17 @@ async function open() {
         webhook: {
             address: async (...given) =>
                 lost.isReached ? await webhook.address(...given) : undefined,
+            loanAddress: async (id) => await webhook.loanAddress(id),
+        },
+        report: async (_store, _loan, address) => {
+            if (lost.fault === "away") {
+                throw CallError.http("BAD_GATEWAY", { message: "the home is away" });
+            } else if (lost.fault === "broken") {
+                throw new TypeError("the home is broken");
+            }
+            lost.reported = lost.target === null ? undefined : address;
+
+            return await Promise.resolve(lost.target);
         },
         run: async (_packageId, reference, input, imports) => {
             if (!served.isInstalled) {
@@ -1488,7 +1601,9 @@ async function open() {
         tables: [...stored.tables],
         scopes: [space.reference(Scope.universe.id, HOME)],
         packages: [
-            connectionPackage,
+            Package.of(PackageVersion.of(connectionPackage), {
+                objects: Object.values(connectionPackage.objects),
+            }),
             Package.of(PackageVersion.of(objectPackage), {
                 objects: [...Object.values(objectPackage.objects), installation],
             }),
@@ -1549,8 +1664,13 @@ async function open() {
     await access.replicateRelationship(LOAN, "borrower", borrower);
 
     // run the controllers
-    const tasks = new TaskGroup();
+    let tasks = new TaskGroup();
     tasks.run((signal) => objects.store.run(signal));
+    const restart = async () => {
+        await tasks.close().catch(() => {});
+        tasks = new TaskGroup();
+        tasks.run((signal) => objects.store.run(signal));
+    };
     const running = new AsyncDisposableStack();
     running.use(objects);
     running.defer(async () => {
@@ -1575,6 +1695,32 @@ async function open() {
             await simulation.jump(simulation.clock.now() + 1);
             await objects.store.idle();
         }
+    };
+    // install a new release of the app or of the provider's bridge
+    const update = async (
+        owner: PackageVersion,
+        descriptions: Readonly<Record<string, JsonObject>> = {},
+    ) => {
+        // build the release with the changed declarations
+        const release = declared
+            .filter((each) => each.owner === owner)
+            .map(({ kind, name, description }) => ({
+                ...kind.identity,
+                name,
+                description: { ...description, ...descriptions[name] },
+            }));
+        builds.set(owner.id, await MemoryBuild.of(owner, release, environment.crypto));
+
+        // run its revision
+        const revision = installationPackage.objects.installationRevision;
+        const currentId = revision.identifier(`installation-revision-${Uuid.v7(environment)}`);
+        await objects.database.transaction(async (transaction) => {
+            await transaction
+                .update(stored.table)
+                .set({ currentId })
+                .where(eq(stored.table.packageId, owner.id));
+        });
+        await settle();
     };
     const follow = async (person = ADA) => {
         const followed = await objects
@@ -1635,7 +1781,9 @@ async function open() {
 
     return {
         running,
+        restart,
         settle,
+        update,
         simulation,
         objects,
         access,
@@ -1745,6 +1893,98 @@ test("write only changed events", async () => {
         third: { entries: [["Three again", NOTES]], guests: [], ...UP_TO_DATE },
         reads: 5,
     });
+});
+
+test("remove the missing guests of a whole event", async () => {
+    // read two events with guests
+    const { running, follow, read, serve, served } = await open();
+    await using _ = running;
+    const guests = ["ada@example.org", "bob@example.org"];
+    const other = item("b", "Two", { guests: ["eve@example.org"] });
+    served.items = [item("a", "One", { guests }), other];
+    await follow();
+
+    // list one event alone, first as a part and then whole
+    const fewer = item("a", "One", { guests: ["bob@example.org"] });
+    await serve({ ending: "unknown", items: [fewer] });
+    const partial = (await read()).guests;
+    await serve({ items: [{ ...fewer, isWhole: true }] });
+    const whole = (await read()).guests;
+    await serve({ items: [{ ...item("a", "One"), isWhole: true }] });
+    expect({ partial, whole, none: (await read()).guests }).toEqual({
+        partial: ["ada@example.org", "bob@example.org", "eve@example.org"],
+        whole: ["bob@example.org", "eve@example.org"],
+        none: ["eve@example.org"],
+    });
+});
+
+test("list everything once in a new format", async () => {
+    // change a file without a new version, which its cursor hides
+    const { running, follow, read, serve, served, update } = await open();
+    await using _ = running;
+    await follow();
+    const titles = async () => (await read()).entries.map(([title]) => title);
+    const hide = (...names: string[]) => {
+        served.items = names.map((name) => item(name.toLowerCase(), name));
+    };
+    hide("One", "Two");
+    await update(FILES.package);
+    const same = await titles();
+
+    // read the file again in a new format, then by its cursor
+    await update(FILES.package, { event: { format: 2 } });
+    const renewed = await titles();
+    hide("Three");
+    await update(FILES.package, { event: { format: 2 } });
+    const hidden = await titles();
+    await serve({});
+    expect({ same, renewed, hidden, changed: await titles() }).toEqual({
+        same: ["New Year"],
+        renewed: ["One", "Two"],
+        hidden: ["One", "Two"],
+        changed: ["Three"],
+    });
+});
+
+test("list everything for a new type of the app", async () => {
+    // follow a file with an app that maps no guests
+    const { running, follow, read, served, update } = await open();
+    await using _ = running;
+    served.items = [item("a", "One", { guests: ["ada@example.org"] })];
+    const { inside } = agendaSource.description;
+    await update(agenda.package, { agenda: { inside: [nth(inside, 0)] } });
+    await follow();
+    const before = (await read()).guests;
+
+    // map the guests
+    await update(agenda.package, { agenda: { inside } });
+    expect([before, (await read()).guests]).toEqual([[], ["ada@example.org"]]);
+});
+
+test("list a failed source after an update", async () => {
+    // fail for hours
+    const { running, follow, read, serve, served, objects, update } = await open();
+    await using _ = running;
+    await follow();
+    await serve({ items: "{" });
+    await serve({}, 5 * HOUR);
+    const failed = await read();
+
+    // correct the bridge
+    served.items = [item("new-year", "New Year")];
+    await update(FILES.package);
+    expect([failed.synced, failed.wait > 60, await read()]).toEqual([
+        ["false", "Invalid"],
+        true,
+        { entries: [["New Year", NOTES]], guests: [], ...UP_TO_DATE },
+    ]);
+
+    // expect a report of each failure
+    const captured = worldTelemetry(objects.store.environment).take();
+    expect(captured.map(({ message }) => message)).toEqual([
+        "source is unavailable: 'Invalid'",
+        "source is unavailable: 'Invalid'",
+    ]);
 });
 
 test("report each problem, and keep the objects", async () => {
@@ -2312,6 +2552,7 @@ test("list installed providers", async () => {
             [
                 ["event", true],
                 ["item", false],
+                ["shared", false],
                 ["letter", false],
                 ["chat", false],
             ],
@@ -2686,6 +2927,106 @@ test("synchronize changes in both directions", async () => {
     });
 });
 
+test("record the app and the person as authors", async () => {
+    // follow an item
+    const { running, connect, settle, simulation, objects, api, ada, scope, parent } = await open();
+    await using _ = running;
+    const given = { key: "a", isLocked: false };
+    api.set("a", { ...given, values: { title: "One", notes: "", topic: "Work" }, version: 1 });
+    await connect();
+    const { entry: entries, agenda: agendas } = ada.client(agendaPackage);
+    const readAuthors = async () => {
+        const { createdBy, updatedBy } = nth(await entries.findMany({ scope }), 0);
+
+        return [createdBy?.id, updatedBy?.id];
+    };
+    const imported = await readAuthors();
+
+    // change the item as the person, then at the provider
+    const one = nth(await entries.findMany({ scope }), 0);
+    const target = { spaceId: scope, id: one.id, revision: one.revision };
+    await entries.update({ ...target, topic: "Home" });
+    const changed = await readAuthors();
+    await settle();
+    const sent = present(api.get("a"), "the item");
+    const values = { ...sent.values, topic: "Travel" };
+    api.set("a", { ...sent, values, version: sent.version + 1 });
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+
+    // expect the app as the author of its changes only, and the person's agenda
+    const revisions = await objects.database
+        .snapshot()
+        .read(history.table)
+        .findMany({ where: { parent: { id: one.id } }, orderBy: { startedAt: "asc" } });
+    const followed = (await agendas.findMany({ scope })).find(({ id }) => id === parent.id);
+    expect({
+        imported,
+        changed,
+        updated: await readAuthors(),
+        revisions: revisions.map(({ fields, caller }) => [fields["topic"]?.after, caller.id]),
+        agenda: followed?.createdBy?.id,
+    }).toEqual({
+        imported: [APP, APP],
+        changed: [APP, ADA],
+        updated: [APP, APP],
+        revisions: [
+            ["Work", APP],
+            ["Home", ADA],
+            ["Travel", APP],
+        ],
+        agenda: ADA,
+    });
+});
+
+/** Read when an object was created and last changed, and by whom. */
+function timesOf(row: {
+    readonly createdAt: number;
+    readonly updatedAt: number;
+    readonly updatedBy: { readonly id: string } | null;
+}) {
+    return [row.createdAt, row.updatedAt, row.updatedBy?.id];
+}
+
+test("record the times of the provider", async () => {
+    // import a conversation with a letter of the last month
+    const { running, ada, chat, connect, scope, settle, simulation } = await open();
+    await using _ = running;
+    const start = simulation.clock.now();
+    const [first, second] = [start - 900 * HOUR, start - 800 * HOUR];
+    const trip = { id: "trip", topic: "Trip", trash: [] };
+    chat.chats = [{ ...trip, letters: ["two"], times: { trip: second, two: second } }];
+    await connect(ADA, "chat");
+    const { conversation: conversations, letter: all } = ada.client(agendaPackage);
+    const read = async () => ({
+        conversation: (await conversations.findMany({ scope })).map(timesOf),
+        letters: Object.fromEntries(
+            (await all.findMany({ scope })).map((row) => [row.text, timesOf(row)]),
+        ),
+    });
+    const imported = await read();
+
+    // rename it as the person, then import an earlier letter
+    const { id, revision } = nth(await conversations.findMany({ scope }), 0);
+    const at = simulation.clock.now();
+    await conversations.update({ spaceId: scope, id, revision, topic: "Journey" });
+    await settle();
+    const renamed = await read();
+    const times = { trip: second, one: first, two: second };
+    chat.chats = [{ ...trip, topic: "Journey", letters: ["one", "two"], times }];
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+
+    // expect the times of the provider, and that of the person's change
+    const two = [second, second, APP];
+    const changed = [[second, at, ADA]];
+    expect({ imported, renamed, later: await read() }).toEqual({
+        imported: { conversation: [two], letters: { two } },
+        renamed: { conversation: changed, letters: { two } },
+        later: { conversation: changed, letters: { one: [first, first, APP], two } },
+    });
+});
+
 test("delete no items with their agenda", async () => {
     // follow five items
     const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
@@ -2742,7 +3083,7 @@ test("delete no items with their agenda", async () => {
         trashed: { there: 5, writes: 0, synced: "Synced" },
         restored: { there: 5, writes: 0, synced: "Synced" },
         back: 5,
-        during: { there: 3, writes: 2, synced: "Synced" },
+        during: { there: 4, writes: 1, synced: "Synced" },
         after: { there: 3, writes: 2, synced: "Synced" },
         purged: { there: 3, writes: 2, synced: undefined },
     });
@@ -2803,7 +3144,7 @@ test("send nothing without access or a loan", async () => {
     };
     const denied = await change("Denied");
     const later = await change("Later");
-    expect({ taken, lent, denied, later }).toEqual({ taken: 2, lent: 4, denied: 6, later: 6 });
+    expect({ taken, lent, denied, later }).toEqual({ taken: 1, lent: 4, denied: 5, later: 5 });
 });
 
 test("send changes made during a request", async () => {
@@ -2921,7 +3262,7 @@ test("keep detached entries, and stop on unfollow", async () => {
         isEnded: ended?.endedAt !== null,
     }).toEqual({
         own: { there: ["Item a", "Item b", "Item c"], writes: 0 },
-        writes: 2,
+        writes: 1,
         dueAt: null,
         isEnded: true,
     });
@@ -3091,7 +3432,7 @@ test("keep entries created during a listing", async () => {
         counts.push([(await entries.findMany({ scope })).length, api.size]);
     }
     expect(counts).toEqual([
-        [4, 5],
+        [5, 5],
         [5, 5],
         [5, 5],
     ]);
@@ -4044,6 +4385,81 @@ test("poll an open source", async () => {
     expect([early, later]).toEqual([["One"], ["Two"]]);
 });
 
+test("list again after a sign-in", async () => {
+    // follow an account without a watch, then end its loan
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope, read } =
+        await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect();
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const watched = lost.reported;
+    const end = async () => {
+        lost.isTaken = true;
+        await sources.refresh({ spaceId: scope, id });
+        await settle();
+        lost.isTaken = false;
+
+        return (await read()).synced;
+    };
+    const ended = await end();
+
+    // report the sign-in, as the home of the account does
+    const { receiver, token } = present(lost.reported, "the receiver of the reports");
+    const { path } = present(PackageMount.parse(new URL(receiver).pathname), "the mount");
+    const report = async () => {
+        const headers = { "connection-report-id": "1", "connection-report-token": token };
+        const request = new Request(`https://bridge.test${path}`, { method: "POST", headers });
+        const response = await simulation.wait(objects.server(bridgePackage).fetch(request));
+        await response.body?.cancel();
+        await settle();
+
+        return response.status;
+    };
+    const pages = [lost.pages];
+    const status = await report();
+    const reported = (await read()).synced;
+    pages.push(lost.pages);
+
+    // leave a source that works
+    await report();
+    pages.push(lost.pages);
+
+    // open a view after another sign-in, and poll twice for one try
+    const again = await end();
+    await sources.poll({ spaceId: scope, id });
+    await settle();
+    const early = (await read()).synced;
+    await simulation.jump(simulation.clock.now() + 20_000);
+    await sources.poll({ spaceId: scope, id });
+    await simulation.jump(simulation.clock.now() + 10_000);
+    await settle();
+    const polled = (await read()).synced;
+    pages.push(lost.pages);
+    const waiting = ["false", "Unauthorized"];
+    const synced = ["true", "Synced"];
+    expect({
+        watched,
+        ended,
+        status,
+        reported,
+        again,
+        early,
+        polled,
+        listed: pages.map((count) => count - nth(pages, 0)),
+    }).toEqual({
+        watched: undefined,
+        ended: waiting,
+        status: 202,
+        reported: synced,
+        again: waiting,
+        early: waiting,
+        polled: synced,
+        listed: [0, 1, 1, 2],
+    });
+});
+
 test("list at once after a refresh during a poll", async () => {
     // follow an item, then change it at the provider
     const { running, connect, settle, simulation, api, objects, ada, scope, read } = await open();
@@ -4148,6 +4564,40 @@ test("wait for the calls of a watched provider", async () => {
     expect([...lost.watches]).toEqual([]);
 });
 
+test("list an address without reports", async () => {
+    // answer once, then list for days and after a restart
+    const { running, connect, settle, simulation, lost, read, restart, update } = await open();
+    await using _ = running;
+    Object.assign(lost, { isReached: true, refusals: 1, refusal: "unsupported" });
+    await connect();
+    const first = { ...(await read()), asked: lost.asked };
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    await restart();
+    const { pages } = lost;
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    const later = { ...(await read()), asked: lost.asked };
+    const isListed = lost.pages > pages;
+
+    // watch again after an update
+    await update(agenda.package);
+    await simulation.jump(simulation.clock.now() + MINUTE);
+    await settle();
+    const same = { entries: [], guests: [], ...UP_TO_DATE, asked: 1 };
+    const logged = simulation.telemetry.logs.filter(({ eventName }) =>
+        ["destack.source.unwatched", "destack.source.failed"].includes(eventName ?? ""),
+    );
+    expect({ first, later, isListed, logged, asked: lost.asked, made: lost.made }).toEqual({
+        first: same,
+        later: same,
+        isListed: true,
+        logged: [],
+        asked: 2,
+        made: 1,
+    });
+});
+
 test("list a source without a watch", async () => {
     // refuse the first watch, and accept the one a day later
     const { running, connect, settle, simulation, lost, read } = await open();
@@ -4156,12 +4606,43 @@ test("list a source without a watch", async () => {
     lost.refusals = 1;
     await connect();
     const refused = await read();
+    const logged = simulation.telemetry.logs
+        .filter(({ eventName }) => eventName === "destack.source.unwatched")
+        .map(({ attributes }) => [
+            attributes["destack.source.reason"],
+            attributes["http.response.status_code"],
+        ]);
     await simulation.jump(simulation.clock.now() + 24 * HOUR);
     await settle();
-    expect({ synced: refused.synced, wait: refused.wait, watches: lost.watches.size }).toEqual({
-        synced: ["true", "Synced"],
-        wait: 60,
+    expect({ ...refused, logged, watches: lost.watches.size }).toEqual({
+        entries: [],
+        guests: [],
+        ...UP_TO_DATE,
+        logged: [["forbidden", 400]],
         watches: 1,
+    });
+});
+
+test("watch again after an update", async () => {
+    // refuse a watch, then accept one after an update
+    const { running, connect, lost, read, update } = await open();
+    await using _ = running;
+    lost.isReached = true;
+    lost.refusals = 1;
+    await connect();
+    const refused = lost.watches.size;
+    await update(agenda.package);
+    const accepted = [...lost.watches.keys()];
+
+    // leave a watch that works
+    await update(agenda.package);
+    const { synced } = await read();
+    expect({ refused, accepted, left: [...lost.watches.keys()], made: lost.made, synced }).toEqual({
+        refused: 0,
+        accepted: [expect.any(String)],
+        left: accepted,
+        made: 1,
+        synced: ["true", "Synced"],
     });
 });
 
@@ -4279,6 +4760,187 @@ test("refuse a report without the token", async () => {
         free: WAKE_BURST + 1,
         quiet: WAKE_BURST + 1,
         ended: 404,
+    });
+});
+
+test("list after each report of a client", async () => {
+    // watch an account, whose client reports before the watch is stored
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope, read } =
+        await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect(ADA, "shared");
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const wait = (await read()).wait;
+    const watched = [...lost.watches.values()];
+    const { receiver, token } = present(lost.reported, "the receiver of the reports");
+
+    // send reports to the bridge's mount
+    const server = objects.server(bridgePackage);
+    const { path } = present(PackageMount.parse(new URL(receiver).pathname), "the mount");
+    const report = async (sent: string, to = path) => {
+        const request = new Request(`https://bridge.test${to}`, {
+            method: "POST",
+            headers: { "connection-report-id": "1", "connection-report-token": sent },
+        });
+        const response = await simulation.wait(server.fetch(request));
+        await response.body?.cancel();
+
+        return response.status;
+    };
+    const { pages } = lost;
+    const refused = [
+        await report("0".repeat(64)),
+        await report(token, path.replace(LOAN.id, OTHER_LOAN.id)),
+    ];
+
+    // list after each of many reports, beyond the burst of a webhook
+    const listed: number[] = [];
+    for (let sent = 0; sent < WAKE_BURST + 5; sent += 1) {
+        put(api, [`b${sent}`]);
+        await report(token);
+        await settle();
+        listed.push(lost.pages - pages);
+    }
+    const entries = (await read()).entries.length;
+
+    // list once more after reports during a listing
+    const before = lost.pages;
+    lost.onPage = async () => {
+        lost.onPage = undefined;
+        await simulation.wait(simulation.clock.sleep(1));
+        await report(token);
+        await report(token);
+    };
+    await report(token);
+    await settle();
+    const during = lost.pages - before;
+
+    // renew the watch each day, and refuse reports once the source ended
+    const made = lost.made;
+    await simulation.jump(simulation.clock.now() + 25 * HOUR);
+    await settle();
+    const renewed = lost.made - made;
+    await sources.unfollow({ spaceId: scope, id });
+    await settle();
+    expect({
+        path,
+        wait,
+        watched,
+        refused,
+        listed,
+        entries,
+        during,
+        renewed,
+        ended: await report(token),
+    }).toEqual({
+        path: `/webhooks/loan/${LOAN.id}`,
+        wait: CLIENT_INTERVAL / MINUTE,
+        watched: [{ url: TOPIC }],
+        refused: [401, 401],
+        listed: listed.map((_each, sent) => sent + 1),
+        entries: WAKE_BURST + 6,
+        during: 2,
+        renewed: 1,
+        ended: 404,
+    });
+});
+
+test("list once after an own change", async () => {
+    // watch an item
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope } = await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect(ADA, "shared");
+    const { entry: entries } = ada.client(agendaPackage);
+    const { id, revision } = nth(await entries.findMany({ scope }), 0);
+    const { receiver, token } = present(lost.reported, "the receiver of the reports");
+    const { path } = present(PackageMount.parse(new URL(receiver).pathname), "the mount");
+
+    // report each change of the item, as the provider does for every client
+    const report = async () => {
+        const request = new Request(`https://bridge.test${path}`, {
+            method: "POST",
+            headers: {
+                "connection-report-id": String(lost.writes),
+                "connection-report-token": token,
+            },
+        });
+        const response = await simulation.wait(objects.server(bridgePackage).fetch(request));
+        await response.body?.cancel();
+    };
+    const count = () => ({ pages: lost.pages, writes: lost.writes });
+    const before = count();
+
+    // send a change, which lists the account once
+    await entries.update({ spaceId: scope, id, revision, title: "Mine" });
+    await settle();
+    const written = count();
+
+    // list once more after the report
+    await report();
+    await settle();
+    const reported = count();
+
+    // wait until just before the next planned listing
+    await simulation.jump(simulation.clock.now() + CLIENT_INTERVAL - MINUTE);
+    await settle();
+    expect({
+        title: api.get("a")?.values.title,
+        written: [written.pages - before.pages, written.writes - before.writes],
+        reported: [reported.pages - written.pages, reported.writes - written.writes],
+        later: [lost.pages - reported.pages, lost.writes - reported.writes],
+    }).toEqual({ title: "Mine", written: [1, 1], reported: [1, 0], later: [0, 0] });
+});
+
+test("list after an internal error of a watch", async () => {
+    // connect while the home is broken
+    const { running, connect, settle, simulation, api, lost, objects, read } = await open();
+    await using _ = running;
+    put(api, ["a"]);
+    lost.fault = "broken";
+    await connect(ADA, "shared");
+    const first = await read();
+    const captured = worldTelemetry(objects.store.environment).take();
+
+    // watch an hour later
+    lost.fault = undefined;
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    expect({
+        captured: captured.map(({ message }) => message),
+        entries: first.entries.length,
+        synced: first.synced,
+        made: lost.made,
+    }).toEqual({
+        captured: ["the home is broken"],
+        entries: 1,
+        synced: ["true", "Synced"],
+        made: 1,
+    });
+});
+
+test("list as planned without reports of a client", async () => {
+    // connect through a client without a webhook
+    const { running, connect, settle, simulation, lost, read } = await open();
+    await using _ = running;
+    lost.target = null;
+    await connect(ADA, "shared");
+    const without = { made: lost.made, wait: (await read()).wait };
+
+    // ask again a day later, while the home is away and once the home is back
+    Object.assign(lost, { target: TOPIC, fault: "away" });
+    await simulation.jump(simulation.clock.now() + 24 * HOUR);
+    await settle();
+    const away = { made: lost.made, synced: (await read()).synced };
+    lost.fault = undefined;
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+    expect({ without, away, back: lost.made }).toEqual({
+        without: { made: 0, wait: 15 },
+        away: { made: 0, synced: ["true", "Synced"] },
+        back: 1,
     });
 });
 

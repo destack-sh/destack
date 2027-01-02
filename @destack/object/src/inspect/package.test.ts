@@ -22,8 +22,10 @@ import { ObjectTypeReference, RequestId } from "@destack/sync";
 import {
     authored,
     comment,
+    defineAction,
     defineObject,
     field,
+    Layout,
     ObjectHandlerClient,
     OBJECT_KIND,
     ObjectDescription,
@@ -32,6 +34,7 @@ import {
     Package,
     PACKAGE_KIND,
     presentable,
+    selected,
     shareable,
     tablesOf,
 } from "../index.ts";
@@ -502,6 +505,60 @@ test("refuse foreign type listings", () => {
         ),
     ).toThrow(
         `object 'card' is invalid: listed by '${PACKAGE.name}', served by '@destack/board' only`,
+    );
+});
+
+/** Describe a package with a type of notes, whose rows show some actions. */
+function describeActions(actions: readonly string[]) {
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`Note`,
+            scope: space,
+            fields: { title: field.string().labeled(t`title`) },
+            access: { permissions: { read: none(), write: none() } },
+            traits: [
+                presentable({
+                    title: "title",
+                    layouts: [
+                        Layout.of({
+                            name: "all",
+                            title: t`All`,
+                            display: { kind: "list" },
+                            actions,
+                        }),
+                    ],
+                }),
+            ],
+        },
+        (method) => ({
+            archive: method.mutation({ title: t`Archive`, permission: "write" }),
+        }),
+        MODULE,
+    );
+    const pin = defineAction(
+        {
+            name: "note.pin",
+            title: t`Pin`,
+            icon: "pin",
+            input: { notes: selected(note) },
+            call: ({ notes }) => notes.prepare("archive", {}),
+        },
+        MODULE,
+    );
+
+    return describePackage(
+        definePackage({ ...testIdentity, objects: [note], actions: [pin] }, MODULE),
+    );
+}
+
+test("refuse unknown layout actions", () => {
+    // show an action of the package, of the type and of another package
+    expect(() => describeActions(["note.pin", "note.archive", "task.complete"])).not.toThrow();
+
+    expect(() => describeActions(["note.pni"])).toThrow(
+        "action 'note.pni' of layout 'all' in object 'note' is invalid: the package declares 'note.archive, note.pin'",
     );
 });
 

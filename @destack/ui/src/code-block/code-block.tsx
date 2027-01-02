@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, font, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     createMemo,
@@ -58,16 +58,11 @@ const styles = style.create({
         borderColor: color.border,
         color: color.mutedForeground,
     },
-    title: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
-    },
     content: {
         overflowX: "auto",
         fontFamily: font.code,
         paddingBlock: space[3],
+        textAlign: "left",
     },
     code: {
         display: "grid",
@@ -138,7 +133,7 @@ export function CodeBlockHeader(
 export function CodeBlockTitle(
     properties: CodeBlockElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderElement("figcaption", "code-block-title", properties, styles.title);
+    return renderElement("figcaption", "code-block-title", properties, truncate);
 }
 
 /** The properties people change in a code block's controls and inspector. */

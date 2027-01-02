@@ -103,7 +103,10 @@ export const Choice = {
     },
 
     /** The choice of the objects without a listed value, titled as their field labels it. */
-    none(localization: Localization, field: Field | undefined): Choice {
+    none(
+        localization: Localization,
+        field: Pick<Field, "none" | "icon" | "valueType"> | undefined,
+    ): Choice {
         // show nobody for a missing person, else the field's own icon
         const title = localization.render(field?.none ?? t.context("option")`No value`);
         if (field === undefined) {

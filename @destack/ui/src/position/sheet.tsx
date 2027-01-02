@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { transition } from "@destack/theme/motion";
 import { fade } from "@destack/theme/motion.stylex";
 import * as typography from "@destack/theme/text";
@@ -147,11 +148,6 @@ const styles = style.create({
     },
     name: {
         fontWeight: weight.semibold,
-    },
-    title: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     back: {
         [icon.base]: icon.lg,
@@ -366,7 +362,7 @@ export function OverlaySheetHeader(properties: {
                             </span>
                         )}
                     </Show>
-                    <span aria-hidden="true" {...style.attrs(styles.title)}>
+                    <span aria-hidden="true" {...style.attrs(truncate)}>
                         {properties.title}
                     </span>
                     <Show when={properties.sheet.end()}>

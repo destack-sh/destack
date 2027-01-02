@@ -3,7 +3,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
@@ -125,7 +125,6 @@ const styles = style.create({
         fontSize: size[4],
     },
     title: {
-        overflow: "hidden",
         paddingBlock: space[2],
         paddingInline: space[3],
         borderBlockStartWidth: stroke.border,
@@ -133,8 +132,6 @@ const styles = style.create({
         borderBlockStartColor: color.border,
         backgroundColor: surfaces.ground,
         color: color.foreground,
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     open: {
         position: "absolute",
@@ -436,5 +433,9 @@ export function GalleryItemMedia(
 export function GalleryItemTitle(
     properties: JSX.HTMLAttributes<HTMLSpanElement> & ElementProperties,
 ): JSX.Element {
-    return renderElement("span", "gallery-item-title", properties, [text.sm, styles.title]);
+    return renderElement("span", "gallery-item-title", properties, [
+        text.sm,
+        truncate,
+        styles.title,
+    ]);
 }

@@ -270,6 +270,12 @@
             "locations": ["src/object/machine.ts"],
             "translation": "Não foi possível mudar o nome de {$objects}"
         },
+        "1xf2w9gnqp16y": {
+            "source": "members, spaces, apps and billing",
+            "context": "option",
+            "locations": ["src/object/account.ts"],
+            "translation": "membros, espaços, apps e faturação"
+        },
         "1zzq01v5rplqt": {
             "source": "email",
             "context": "label",
@@ -556,12 +562,6 @@
             ],
             "locations": ["src/object/security-event.ts"],
             "translation": ".input {$count :number} .match $count one {{evento de segurança}} * {{eventos de segurança}}"
-        },
-        "31e0nyvskrusq": {
-            "source": "Members, spaces, apps and billing",
-            "context": "option",
-            "locations": ["src/object/account.ts"],
-            "translation": "Membros, espaços, apps e cobrança"
         },
         "31q4bmuuddzy2": {
             "source": "Allow email",

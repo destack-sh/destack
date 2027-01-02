@@ -3,6 +3,11 @@ import { DeclarationReference } from "@destack/package/declare";
 import { JsonValue, schema } from "@destack/schema";
 import type { CollectionRecord } from "../declare/collection.ts";
 
+/** What a record type derives from the values of a provider. */
+export type RecordDerivation<Values extends schema.Schema> = (
+    values: schema.Infer<Values>,
+) => Partial<schema.Infer<Values>>;
+
 /** A record type, shared by providers and apps. */
 export class RecordType<Values extends schema.Schema = schema.Schema> {
     /** The version of the declaring package. */
@@ -11,12 +16,25 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
     readonly name: string;
     /** The schema of the values. */
     readonly values: Values;
+    /** Derive values from those of the provider. */
+    readonly #derive: RecordDerivation<Values>;
+    /** Read when a record was created from its values, null for unknown. */
+    readonly #createdAt: (values: schema.Infer<Values>) => number | null;
 
     /** Create a record type of a package. */
-    constructor(owner: PackageVersion, name: string, values: Values) {
+    constructor(
+        owner: PackageVersion,
+        name: string,
+        values: Values,
+        derive: RecordDerivation<Values>,
+        createdAt: (values: schema.Infer<Values>) => number | null,
+    ) {
+        // store what the declaration gives
         this.package = owner;
         this.name = name;
         this.values = values;
+        this.#derive = derive;
+        this.#createdAt = createdAt;
     }
 
     /** The reference to the record type. */
@@ -36,20 +54,30 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
         given: Partial<
             Pick<
                 CollectionRecord,
-                "parent" | "version" | "updatedAt" | "fields" | "isDeletable" | "creation"
+                | "parent"
+                | "version"
+                | "createdAt"
+                | "updatedAt"
+                | "fields"
+                | "isDeletable"
+                | "isWhole"
+                | "creation"
             >
         > = {},
     ): CollectionRecord {
-        const read = JsonValue.object(this.values.parse(values));
+        const parsed = this.values.parse(values);
+        const read = JsonValue.object(Object.assign({}, parsed, this.#derive(parsed)));
 
         return {
             type: this.reference,
             key,
             parent: null,
             version: null,
+            createdAt: this.#createdAt(parsed),
             updatedAt: null,
             fields: null,
             isDeletable: true,
+            isWhole: false,
             creation: null,
             ...given,
             values: read,
@@ -74,10 +102,20 @@ export function defineRecord<Values extends schema.Schema>(
         readonly name: string;
         /** The schema of the values. */
         readonly values: Values;
+        /** Derive values from those of the provider, none by default. */
+        readonly derive?: RecordDerivation<Values>;
+        /** Read when a record was created from its values, unknown by default. */
+        readonly createdAt?: (values: schema.Infer<Values>) => number;
     },
     module?: ModuleMetadata,
 ): RecordType<Values> {
     const owner = ModuleMetadata.require(module, "defineRecord").package;
 
-    return new RecordType(owner, definition.name, definition.values);
+    return new RecordType(
+        owner,
+        definition.name,
+        definition.values,
+        definition.derive ?? (() => ({})),
+        definition.createdAt ?? (() => null),
+    );
 }

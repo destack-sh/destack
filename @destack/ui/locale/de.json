@@ -1449,6 +1449,12 @@
             "locations": ["src/color-picker/state.ts", "src/inspector/panel.browser.scenario.tsx"],
             "translation": "Rot"
         },
+        "1i0h9687y20zv": {
+            "source": "Open",
+            "context": "label",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Öffnen"
+        },
         "1i8clesidxtyr": {
             "source": "Sketches",
             "context": "title",
@@ -2770,6 +2776,12 @@
             "locations": ["src/button-group/button-group.tsx"],
             "translation": "Ob die Schaltflächen in einer Zeile oder einer Spalte verbunden sind."
         },
+        "1y06wds5ca46m": {
+            "source": "Open beside the list",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Neben der Liste öffnen"
+        },
         "1y28ymvc0tb3o": {
             "source": "Position",
             "context": "label",
@@ -2934,6 +2946,12 @@
             "locations": ["src/event-calendar/state.ts", "src/object-layout-options/state.ts"],
             "translation": "Jahr"
         },
+        "2093g4te2bfe6": {
+            "source": "Open as page",
+            "context": "action",
+            "locations": ["src/frame/peek.tsx"],
+            "translation": "Als Seite öffnen"
+        },
         "20auvhsz2od71": {
             "source": "Restore defaults",
             "context": "action",
@@ -2987,6 +3005,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Größe"
         },
+        "20ts9iu8ktsca": {
+            "source": "Cookbook",
+            "context": "title",
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": "Kochbuch"
+        },
         "210bk4hmrhv7u": {
             "source": "Refuses changes where the timing cannot change now.",
             "locations": ["src/timing-field/timing-field.tsx"],
@@ -3030,6 +3054,21 @@
             "source": "Shows the number, which a person cannot change.",
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Zeigt die Zahl, die niemand ändern kann."
+        },
+        "21if2jr9j69gi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{recipe}}",
+                "* {{recipes}}"
+            ],
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Rezept}}",
+                "* {{Rezepte}}"
+            ]
         },
         "21uav5ijfppwu": {
             "source": "Shared",
@@ -4028,6 +4067,12 @@
             "locations": ["src/input/input.tsx"],
             "translation": "Ein umrandetes Feld, wie in einem Formular."
         },
+        "2cpbi2byaew27": {
+            "source": "As page",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Als Seite"
+        },
         "2cpjlcwf05zn7": {
             "source": "Pin to the left",
             "context": "action",
@@ -4554,6 +4599,7 @@
                 "src/backup/backup.browser.scenario.tsx",
                 "src/canvas/comment.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
+                "src/frame/peek.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/files.browser.scenario.tsx",
@@ -4989,6 +5035,7 @@
                 "src/canvas/search.tsx",
                 "src/command/command.tsx",
                 "src/dialog/dialog.tsx",
+                "src/frame/peek.tsx",
                 "src/history/history.tsx",
                 "src/overlay/action.ts",
                 "src/palette/palette.tsx",
@@ -7697,6 +7744,12 @@
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Tabs werden schmaler, um in ihre Liste zu passen, ihre Beschriftungen gekürzt."
         },
+        "3jjvof56swf75": {
+            "source": "All recipes",
+            "context": "title",
+            "locations": ["src/frame/peek.browser.scenario.tsx"],
+            "translation": "Alle Rezepte"
+        },
         "3jn1bkps0v1ry": {
             "source": "Move later",
             "context": "action",
@@ -8945,6 +8998,12 @@
             "context": "label",
             "locations": ["src/value-field/paint.tsx"],
             "translation": "Ebene {$p0}"
+        },
+        "635ho9ogpd0b": {
+            "source": "Beside the list",
+            "context": "option",
+            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "translation": "Neben der Liste"
         },
         "645uo7t08uuw": {
             "source": "Clear filter",

@@ -248,9 +248,14 @@ export class Field {
     default(
         value: DefaultOf<Configuration>,
     ): Field<Override<Configuration, { readonly default: true }>>;
-    /** Encrypt the value at rest, out of logs, audit details, sync and fingerprints. */
+    /**
+     * Encrypt the value at rest, out of logs, audit details, sync and fingerprints.
+     *
+     * A space's file lacks the value unless the field restores "all".
+     */
     sensitive(
         encryption: Encryption = "randomized",
+        { restore = "none" }: { readonly restore?: ColumnRestore } = {},
     ): Field<Override<Configuration, { readonly sensitive: true }>>;
     /** Mark the value as personal data, exported and erased with its subject. */
     personal(): Field<Configuration>;

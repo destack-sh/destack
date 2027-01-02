@@ -1,13 +1,13 @@
 import { none, principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, timed } from "@destack/object";
+import { defineObject, field, type ObjectRow, timed } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionHost, ActionRegistry, createSignal, flush } from "@destack/view";
+import { ActionHost, ActionRegistry, createSignal, flush, untrack } from "@destack/view";
 import { render, wait } from "@destack/view/test";
-import { ObjectProperty, ObjectPropertyLines } from "./index.ts";
+import { ObjectDetailLines, ObjectProperty, ObjectPropertyLines } from "./index.ts";
 import { PropertyLockContext } from "./object-properties.tsx";
 
 /** A shape set by its position, size, turn, lock and name. */
@@ -123,6 +123,33 @@ test("show the values of the rows at once", async () => {
     }
 
     expect(shown).toEqual(["red", "Set", "Mixed"]);
+});
+
+test("list a property once it has a value", () => {
+    // draw a shape without a depth
+    const [row, setRow] = createSignal<ObjectRow>({
+        id: "shape-1",
+        scope: Scope.universe.id,
+        fill: "red",
+    });
+    const { container } = render(() => <ObjectDetailLines object={shape} rows={[row()]} />, {
+        actions: attach(),
+    });
+    const isListed = () =>
+        [...container.querySelectorAll("[data-slot=object-properties-values] *")].some(
+            (element) => element.textContent === "Depth",
+        );
+
+    // set the depth, then clear it
+    const listed = [undefined, 3, null].map((depth) => {
+        setRow({ ...untrack(row), ...(depth === undefined ? {} : { depth }) });
+        flush();
+
+        return isListed();
+    });
+
+    // expect the line to stay once emptied
+    expect(listed).toEqual([false, true, true]);
 });
 
 test("leave out a field that nobody sets while no row has a value", () => {

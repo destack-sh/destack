@@ -1,4 +1,4 @@
-import { Expression } from "@destack/db";
+import { DatabaseError, Expression } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { expect, test, onTestFinished, refusal, vi } from "@destack/test";
@@ -56,6 +56,7 @@ import { TestAccess } from "@destack/access/test";
 import {
     ObjectReference,
     ReplicaSet,
+    type Mutation,
     mutation,
     RequestId,
     ObjectTypeReference,
@@ -73,6 +74,7 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { MemoryResponseCache } from "@destack/environment/browser";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
+    Digest,
     JsonValue,
     type DigestCrypto,
     Duration,
@@ -89,6 +91,7 @@ import type { ObjectReplica } from "../client/replica.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { BrowserDevice } from "./browser.ts";
 import { ObjectDescriptionCache } from "./description.ts";
+import { CACHE_NAMES } from "../replica/cache.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
 import { broadcastChannel } from "@destack/db/channel";
@@ -544,6 +547,98 @@ test("show a write in a follow opened alongside it", async () => {
     // show the created notebook in the follow's first value
     expect((await travel.read()).map((row) => row.name)).toEqual(["Travel"]);
     await written;
+});
+
+test("show a created object until its home's copy is here", async () => {
+    // open a device that follows some notes, and asks for more once released
+    const { connect, connection } = await serveNotes();
+    const environment = testSimulation().environment("device");
+    const objects = { notebook, note };
+    const remote = connection(users.alice).at(spaceId);
+    const { promise: released, resolve: release } = Promise.withResolvers<void>();
+    const storage = await TestDatabase.create([], { environment });
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: {
+            ...holdRemote(remote, released, new Set()),
+            request: async (subscription) => {
+                if (subscription.publication === DURABLE_PUBLICATION) {
+                    await released;
+                }
+                await remote.request(subscription);
+            },
+        },
+    });
+    const tasks = new TaskGroup();
+    onTestFinished(async () => {
+        release();
+        await client.$close();
+        await tasks.close().catch(() => undefined);
+        await storage.close();
+    });
+    const other = client.note.findMany({ where: { title: "Other" } }).subscribe();
+    tasks.run((signal) => client.$follow(signal));
+    await other.ready;
+
+    // record what a note's live read shows
+    const follow = (shown: string): string[] => {
+        const seen: string[] = [];
+        const live = client.note.get({ scope: spaceId, id: shown }).subscribe();
+        live.listen({
+            next: ({ value, isComplete }) =>
+                void seen.push(`${value.title} ${isComplete ? "complete" : "incomplete"}`),
+            error: (error: unknown) => void seen.push(String(error)),
+            complete: () => undefined,
+        });
+        onTestFinished(() => live.close());
+
+        return seen;
+    };
+
+    // create a note and open it before the home has it
+    const parent = await connect(users.alice).notebook.create({ spaceId, name: "Trips" });
+    const creating = client.note.create({ parent: { id: parent.id }, title: "Travel" });
+    const { id } = await creating.predicted;
+    const seen = follow(id);
+    await expect.poll(() => seen.at(-1)).toBe("Travel complete");
+
+    // open one beside it that the home refuses, as it lacks the notebook
+    const lost = client.note.create({
+        parent: { id: notebook.generateId(environment) },
+        title: "Lost",
+    });
+    lost.then(undefined, () => undefined);
+    const { id: lostId } = await lost.predicted;
+    const refused = follow(lostId);
+    await expect.poll(() => refused.at(-1)).toBe("Lost complete");
+
+    // let the home answer both, before its copy comes back
+    tasks.run((signal) => client.$push(signal));
+    await creating;
+    await expect(lost).rejects.toThrow();
+    await expect.poll(() => client.$prediction.creations(client.$database)).toEqual(new Map());
+    release();
+
+    // change the note, then delete it on another device
+    const elsewhere = connect(users.alice);
+    await elsewhere.note.update({ spaceId, id, title: "Journeys" });
+    await expect.poll(() => seen.at(-1)).toBe("Journeys complete");
+    await elsewhere.note.delete({ spaceId, id });
+    await elsewhere.note.purge({ spaceId, id });
+    const missing = String(CallError.missing("note", id));
+    await expect.poll(() => seen.at(-1)).toBe(missing);
+
+    // show neither as missing before its home says so
+    expect({ seen: [...new Set(seen)], refused: [...new Set(refused)] }).toEqual({
+        seen: ["Travel incomplete", "Travel complete", "Journeys complete", missing],
+        refused: ["Lost incomplete", "Lost complete", String(CallError.missing("note", lostId))],
+    });
+    await other.close();
 });
 
 test("deliver stored telemetry once its origin takes it", async () => {
@@ -1226,6 +1321,24 @@ test("recover queries of a failed follow", async () => {
     });
 });
 
+test("report an invalid query of a view", async () => {
+    // refuse the notes' query as the home does
+    const { client, environment, simulation, fail } = await openFailing();
+    worldTelemetry(environment).take();
+    fail(DatabaseError.of("QUERY_INVALID", "condition is invalid: missing field 'signer'"));
+    const watched = client.note.findMany().watch(new AbortController().signal);
+    const refused = await simulation.wait(refusal(Array.fromAsync(watched)));
+
+    // expect the refusal as an exception
+    const reported = worldTelemetry(environment)
+        .take()
+        .map((each) => each.message);
+    expect({ refused, reported }).toEqual({
+        refused: ["BAD_REQUEST", "QUERY_INVALID", "condition is invalid: missing field 'signer'"],
+        reported: ["condition is invalid: missing field 'signer'"],
+    });
+});
+
 test("recover queries on reconnect", async () => {
     // fail the notes for 40 s
     const { client, environment, simulation, connection, fail } = await openFailing();
@@ -1274,6 +1387,24 @@ test("resume queries after an outage", async () => {
         notes: [],
         names: ["Research"],
     });
+});
+
+test("wake sleeping outage follows when the connection returns online", async () => {
+    // fail the notes with an unavailable answer so the durable follow backs off deeply
+    const { client, environment, simulation, connection, fail } = await openFailing();
+    const down = Failure.error(Failure.http("SERVICE_UNAVAILABLE", "space is unavailable"));
+    connection.set(ObjectConnectionState.offline(down));
+    fail(down);
+    const found = client.note.findMany().subscribe();
+    onTestFinished(() => found.close());
+    await simulation.wait(environment.clock.sleep(10_000));
+
+    // end the outage and bring the connection back online without toggling OS network
+    fail(undefined);
+    const start = environment.clock.now();
+    connection.set(ObjectConnectionState.online);
+    await simulation.wait(found.ready);
+    expect(environment.clock.now() - start).toBeLessThan(1000);
 });
 
 test("follow again after a revoked session", async () => {
@@ -1487,6 +1618,139 @@ test("count a match the server lacks", async () => {
 
     // expect the list and the count to agree
     await expect.poll(() => found.at(-1)).toEqual([["Travel", "Research"], { notebook: 2 }]);
+});
+
+test("skip local facet fan-out while online and keep server facet counts", async () => {
+    // serve five notebooks so the space exceeds the search page limit
+    const { connect, connection, environment } = await serveNotes();
+    const server = connect(users.alice);
+    for (const name of ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]) {
+        await server.notebook.create({ spaceId, name });
+    }
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+
+    // search with limit 2 and facets enabled while online
+    const searched = client.$search("", { types: [notebook], limit: 2, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits).toHaveLength(2);
+    expect(result.facets?.["type"]).toEqual({ notebook: 5 });
+});
+
+test("keep local facets while offline", async () => {
+    // create five notebooks locally without connecting to a server
+    const { connection, environment } = await serveNotes();
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    for (const name of ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]) {
+        await client.notebook.create({ name }).predicted;
+    }
+
+    // search offline with limit 2 and facets enabled
+    const searched = client.$search("", { types: [notebook], limit: 2, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits).toHaveLength(2);
+    expect(result.facets?.["type"]).toEqual({ notebook: 5 });
+});
+
+test("keep local facets for a device-only type while online", async () => {
+    // declare a local-only searchable object type beside a synced replica
+    const { connection, environment } = await serveNotes();
+    const scratchpad = defineObject(
+        {
+            name: "scratchpad",
+            plural: "scratchpads",
+            title: t`${plural(argument("count"), { one: "scratchpad", other: "scratchpads" })}`,
+            scope: user,
+            storage: "local",
+            fields: {},
+            traits: [presentable()],
+        },
+        (method) => ({
+            create: method.create(),
+        }),
+    );
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, users.alice, { scratchpad });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { scratchpad },
+        scope: users.alice,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    for (let index = 0; index < 3; index++) {
+        await client.scratchpad.create({}).predicted;
+    }
+
+    // search the device-only type with limit 1 and facets enabled
+    const searched = client.$search("", { types: [scratchpad], limit: 1, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits).toHaveLength(1);
+    expect(result.facets?.["type"]).toEqual({ scratchpad: 3 });
+});
+
+test("still ask the server when the online device holds no rows of the matched type", async () => {
+    // serve a notebook on the server while the online device declares only notes and holds no rows
+    const { connect, connection, environment } = await serveNotes();
+    await connect(users.alice).notebook.create({ spaceId, name: "Remote" });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+
+    // search without an explicit type list and receive the server's undeclared row and facets
+    const searched = client.$search("Remote", { limit: 5, facets: true });
+    onTestFinished(() => searched.close());
+    const result = await searched.read();
+
+    expect(result.hits.map((hit) => hit.row["name"])).toEqual(["Remote"]);
+    expect(result.facets?.["type"]).toEqual({ notebook: 1 });
 });
 
 test("relate a type in two scopes", async () => {
@@ -2013,6 +2277,237 @@ test("forget a removed type offline", async () => {
     // expect the one type offline
     types.mockRejectedValue(ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable"));
     expect(await descriptions.types(spaceId)).toEqual([first]);
+});
+
+test("describe a store again over a description of another shape", async () => {
+    // store the descriptions of a store and its types
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const read = async () => {
+        const descriptions = new ObjectDescriptionCache(remote, person, environment);
+        const store = await descriptions.describe(spaceId);
+        const types = await descriptions.types(spaceId);
+        await descriptions.close();
+
+        return { store, types };
+    };
+    const described = await read();
+
+    // write each as an engine with another shape does
+    const cache = await environment.storage.cache(CACHE_NAMES.description);
+    const stored = await cache.keys();
+    for (const { url } of stored) {
+        await cache.put(url, Response.json({ shape: "other" }));
+    }
+
+    expect({ stored: stored.length, again: await read() }).toEqual({
+        stored: 2,
+        again: described,
+    });
+});
+
+test("join concurrent type reads on the full answer before filtering known types", async () => {
+    // set up two types and hold the single server fetch
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first, second] = await remote.types(spaceId);
+    const firstType = present(first, "first type");
+    const secondType = present(second, "second type");
+    const requested = [
+        ObjectDescription.reference(firstType),
+        ObjectDescription.reference(secondType),
+    ];
+    const pending = Promise.withResolvers<ObjectDescription[]>();
+    const types = vi.spyOn(remote, "types").mockReturnValue(pending.promise);
+    onTestFinished(() => types.mockRestore());
+
+    // start one caller knowing the first type and a concurrent caller knowing nothing
+    const descriptions = new ObjectDescriptionCache(remote, person, environment);
+    const knowingFirst = descriptions.types(spaceId, {
+        types: requested,
+        known: [ObjectDescription.key(firstType)],
+    });
+    const knowingNone = descriptions.types(spaceId, { types: requested });
+    pending.resolve([firstType, secondType]);
+
+    // expect one server call and each caller filtered by its own known set
+    expect(await knowingFirst).toEqual([secondType]);
+    expect(await knowingNone).toEqual([firstType, secondType]);
+    expect(types).toHaveBeenCalledTimes(1);
+    await descriptions.close();
+});
+
+test("deliver joined type reads when the first caller aborts", async () => {
+    // hold one shared server type read
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first] = await remote.types(spaceId);
+    const firstType = present(first, "first type");
+    const pending = Promise.withResolvers<ObjectDescription[]>();
+    const types = vi.spyOn(remote, "types").mockReturnValue(pending.promise);
+    onTestFinished(() => types.mockRestore());
+
+    // start two callers, abort the first, then resolve the shared fetch
+    const descriptions = new ObjectDescriptionCache(remote, person, environment);
+    const cancelled = new AbortController();
+    const firstRead = descriptions.types(spaceId, {}, cancelled.signal);
+    const secondRead = descriptions.types(spaceId, {});
+    cancelled.abort(new DOMException("aborted", "AbortError"));
+    await expect(firstRead).rejects.toThrow("aborted");
+    pending.resolve([firstType]);
+
+    // expect the second caller to receive the types from the single fetch
+    expect(await secondRead).toEqual([firstType]);
+    expect(types).toHaveBeenCalledTimes(1);
+    await descriptions.close();
+});
+
+test("merge concurrent partial and whole type reads in both completion orders", async () => {
+    // test both orders: part then whole, and whole then part
+    for (const order of ["part-first", "whole-first"] as const) {
+        const simulation = testSimulation();
+        const environment = new BrowserSimulation(simulation).environment("browser");
+        const { connection } = await serveNotes({ simulation, node: "browser" });
+        const id = Identifier.create("user", simulation.environment("test"));
+        const remote = connection(id).at(spaceId);
+        const person = principal.user.reference("universe", id);
+        const [first, second] = await remote.types(spaceId);
+        const firstType = present(first, "first type");
+        const secondType = present(second, "second type");
+        const descriptions = new ObjectDescriptionCache(remote, person, environment);
+        await descriptions.describe(spaceId);
+
+        // hold both the partial and whole server reads
+        const partPending = Promise.withResolvers<ObjectDescription[]>();
+        const wholePending = Promise.withResolvers<ObjectDescription[]>();
+        const typesSpy = vi
+            .spyOn(remote, "types")
+            .mockImplementation((_scope, asked) =>
+                asked?.types === undefined ? wholePending.promise : partPending.promise,
+            );
+        onTestFinished(() => typesSpy.mockRestore());
+
+        const partRead = descriptions.types(spaceId, {
+            types: [ObjectDescription.reference(firstType)],
+        });
+        const wholeRead = descriptions.types(spaceId);
+        if (order === "part-first") {
+            partPending.resolve([firstType]);
+            await partRead;
+            wholePending.resolve([firstType, secondType]);
+            await wholeRead;
+        } else {
+            wholePending.resolve([firstType, secondType]);
+            await wholeRead;
+            partPending.resolve([firstType]);
+            await partRead;
+        }
+
+        // next full read is served from the merged in-memory record with zero server calls
+        const after = await descriptions.types(spaceId);
+        expect(after.map((each) => ObjectDescription.key(each)).toSorted()).toEqual(
+            [ObjectDescription.key(firstType), ObjectDescription.key(secondType)].toSorted(),
+        );
+        expect(typesSpy).toHaveBeenCalledTimes(2);
+        await descriptions.close();
+    }
+});
+
+test("preserve starting types and do not overwrite a newer version when store digest changes mid-read", async () => {
+    // warm a partial read under digest D1 so a subsequent whole read sends known=[first]
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first, second] = await remote.types(spaceId);
+    const firstType = present(first, "first type");
+    const secondType = present(second, "second type");
+    const descriptions = new ObjectDescriptionCache(remote, person, environment);
+    const storeV1 = await descriptions.describe(spaceId);
+    const typesSpy = vi.spyOn(remote, "types");
+    const describeSpy = vi.spyOn(remote, "describe");
+    onTestFinished(() => {
+        typesSpy.mockRestore();
+        describeSpy.mockRestore();
+    });
+    typesSpy.mockResolvedValueOnce([firstType]);
+    await descriptions.types(spaceId, { types: [ObjectDescription.reference(firstType)] });
+
+    // start a whole read under D1 (sending known=[first]), then advance to D2 while it is in flight
+    const stalePending = Promise.withResolvers<ObjectDescription[]>();
+    typesSpy.mockReturnValueOnce(stalePending.promise);
+    const staleWhole = descriptions.types(spaceId);
+
+    const storeV2 = { ...storeV1, digest: Digest.parse("b".repeat(64)) };
+    describeSpy.mockResolvedValueOnce(storeV2);
+    await descriptions.describe(spaceId);
+    typesSpy.mockResolvedValueOnce([secondType]);
+    expect(await descriptions.types(spaceId)).toEqual([secondType]);
+
+    // resolve the older D1 whole read: caller still gets [first, second], and D2 stays intact
+    stalePending.resolve([secondType]);
+    const staleAnswer = await staleWhole;
+    expect(staleAnswer.map((each) => ObjectDescription.key(each)).toSorted()).toEqual(
+        [ObjectDescription.key(firstType), ObjectDescription.key(secondType)].toSorted(),
+    );
+    expect(await descriptions.types(spaceId)).toEqual([secondType]);
+    expect(typesSpy).toHaveBeenCalledTimes(3);
+    await descriptions.close();
+});
+
+test("reuse stored types while the store digest matches and refetch when it changes", async () => {
+    // warm the cache once from the live store
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const first = new ObjectDescriptionCache(remote, person, environment);
+    const storedStore = await first.describe(spaceId);
+    const storedTypes = await first.types(spaceId);
+    await first.close();
+
+    // reopen while the server holds the background store check
+    const pendingStore = Promise.withResolvers<Awaited<ReturnType<typeof remote.describe>>>();
+    const describeSpy = vi.spyOn(remote, "describe").mockReturnValue(pendingStore.promise);
+    const typesSpy = vi.spyOn(remote, "types");
+    onTestFinished(() => {
+        describeSpy.mockRestore();
+        typesSpy.mockRestore();
+    });
+    const reopened = new ObjectDescriptionCache(remote, person, environment);
+
+    // expect stored store and types at once with zero server type reads
+    expect(await reopened.describe(spaceId)).toEqual(storedStore);
+    expect(await reopened.types(spaceId)).toEqual(storedTypes);
+    expect(describeSpy).toHaveBeenCalledTimes(1);
+    expect(typesSpy).toHaveBeenCalledTimes(0);
+
+    // resolve the background check with a new store digest and expect fresh types on next read
+    const updatedStore = { ...storedStore, digest: Digest.parse("b".repeat(64)) };
+    const updatedTypes = storedTypes.slice(0, 1);
+    typesSpy.mockResolvedValueOnce(updatedTypes);
+    const refreshing = reopened.describe(spaceId);
+    pendingStore.resolve(updatedStore);
+    expect(await refreshing).toEqual(updatedStore);
+    expect(await reopened.types(spaceId)).toEqual(updatedTypes);
+    expect(typesSpy).toHaveBeenCalledTimes(1);
+    await reopened.close();
 });
 
 test("describe a store with a full disk", async () => {
@@ -4607,6 +5102,68 @@ test("upgrade a device offline", async () => {
     });
 });
 
+test("run a step before opening changes the tables", async () => {
+    // store a lane of the earlier release
+    const environment = testSimulation().environment("device");
+    const storage = await TestDatabase.create([], { environment });
+    const plans: boolean[] = [];
+    let stop: Error | undefined;
+    const openLanes = async (lane: ObjectType) => {
+        const opened = await DeviceReplica.open({
+            environment,
+            database: storage.database,
+            objects: { lane },
+            scope: spaceId,
+            caller: principal.user.reference("universe", users.alice),
+            remote: ObjectRemote.unanswered(),
+            beforeApply: async ({ isAdding }) => {
+                plans.push(isAdding);
+                if (stop !== undefined) {
+                    throw stop;
+                }
+            },
+        });
+        await opened.$close();
+    };
+    await openLanes(titledLane);
+
+    // fail before the later release's change, open the earlier release again, then change it
+    stop = new Error("stopped");
+    await expect(openLanes(labelledLane)).rejects.toBe(stop);
+    stop = undefined;
+    await openLanes(titledLane);
+    await openLanes(labelledLane);
+
+    // expect the new tables, no step for the same tables, and the change twice
+    expect(plans).toEqual([true, false, false]);
+});
+
+test("open an earlier page offline over later types", async () => {
+    // store a lane of the later release on a device without the type, then close it
+    const { openPage, disconnect, declared, telemetry } = await openLanePages(draft, labelledLane);
+    const first = openPage("first", labelledLane);
+    await first.lane.create({ spaceId, name: "Cached" });
+    await first.lane.findMany();
+    await first.$close();
+    disconnect();
+
+    // write from an earlier page, which starts the device again
+    const earlier = openPage("second", titledLane);
+    await earlier.lane.create({ spaceId, title: "Offline" }).predicted;
+
+    // expect both lanes in the later release, which the device still has, and one report of the lost home
+    const later = openPage("third", labelledLane);
+    const names = laneNames(await later.lane.findMany());
+    const reports = telemetry.take().map(({ message }) => message);
+    expect({ names, declared: await declared(), reports }).toEqual({
+        names: ["Cached", "Offline"],
+        declared: ["2026.9.1"],
+        reports: [
+            `connection is unavailable: the credential for '${TEST_CONNECTION_URL}' did not arrive: server is unavailable: it is off`,
+        ],
+    });
+});
+
 /** Define a later release of lanes with names, each converted from an expression. */
 function namedLane(version: string, name: Expression) {
     return defineObject(
@@ -6060,6 +6617,10 @@ const chore = defineObject(
         copy: method.mutation({ title: t`Copy`, permission: "write" }),
         /** Mark the chore on its home only. */
         stamp: method.mutation({ title: t`Stamp`, permission: "write", isPredicted: false }),
+        /** Count the chores by a field that no chore has, on the home. */
+        count: method.mutation({ title: t`Count`, permission: "write" }),
+        /** Check the chore, which fails on the home by the chore's name. */
+        inspect: method.mutation({ title: t`Inspect`, permission: "write" }),
         /** Stamp the chore through a nested call. */
         restamp: method.mutation({ title: t`Restamp`, permission: "write" }),
     }),
@@ -6080,6 +6641,31 @@ const chore = defineObject(
             },
         },
         stamp: { handle: async (call) => call.target },
+        inspect: {
+            handle: async (call) => {
+                // fail in the code, or as a lost connection does
+                if (!call.isPredicted && call.target.name === "Broken") {
+                    throw new TypeError("the chore has no room");
+                } else if (!call.isPredicted) {
+                    throw Object.assign(new TypeError("the connection closed"), {
+                        code: "ConnectionClosed",
+                    });
+                }
+
+                return call.target;
+            },
+        },
+        count: {
+            handle: async (call) => {
+                // break on the home alone
+                if (!call.isPredicted) {
+                    const where = { name: "Sweep", room: "Hall" };
+                    await call.read(call.object).findMany({ where });
+                }
+
+                return call.target;
+            },
+        },
         restamp: {
             handle: async (call) => {
                 // stamp the chore in the call's own transaction
@@ -6096,9 +6682,13 @@ const chore = defineObject(
     },
 });
 
-test("predict a nested create under its home's identifier", async () => {
+/** Open a device on a space with one chore, whose home may fail a push. */
+async function openChores(
+    answer: (mutations: readonly Mutation[]) => Promise<void> = async () => undefined,
+) {
     // serve the chores of a space
-    const world = testSimulation().environment("test");
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -6126,7 +6716,13 @@ test("predict a nested create under its home's identifier", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // follow them on a device of Alice's
+    // follow them on a device of Alice's, whose pushes may fail
+    const home = served.as(users.alice).connect(chores, { scope: spaceId });
+    const push: ObjectRemote["push"] = async (...given) => {
+        await answer(given[1].mutations);
+
+        return await home.push(...given);
+    };
     const local = await TestDatabase.create(DeviceReplica.tables({ chore }), {
         environment: world,
         dialect: "sqlite",
@@ -6140,14 +6736,22 @@ test("predict a nested create under its home's identifier", async () => {
         objects: { chore },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
-        remote: served.as(users.alice).connect(chores, { scope: spaceId }),
+        remote: { ...holdRemote(home, Promise.resolve(), new Set()), push },
     });
     onTestFinished(() => client.$close());
     client.$collection(chore).findMany().subscribe();
     const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
     tasks.run((signal) => client.$follow(signal));
     tasks.run((signal) => client.$push(signal));
     const original = await client.chore.create({ ...chore.in(spaceId), name: "Sweep" });
+
+    return { client, original, simulation, tasks, world };
+}
+
+test("predict a nested create under its home's identifier", async () => {
+    // open a device with a chore
+    const { client, original, tasks } = await openChores();
 
     // copy it and read the prediction's identifier first
     const copying = client.chore.copy({ ...chore.in(spaceId), id: original.id });
@@ -6173,8 +6777,102 @@ test("predict a nested create under its home's identifier", async () => {
     expect({ predicted, rows: await listed(), refused }).toEqual({
         predicted: stored,
         rows: [original.id, stored].toSorted(),
-        refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
+        refused:
+            "method 'chore.restamp' is broken: cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
     });
+});
+
+test("refuse a broken method and send the next change", async () => {
+    // call a method that breaks on the home, then create another chore
+    const { client, original, simulation, world } = await openChores();
+    const counted = client.chore.count({ ...chore.in(spaceId), id: original.id });
+    const predicted = (await counted.predicted).id;
+    const created = client.chore.create({ ...chore.in(spaceId), name: "Dust" });
+    const refused = await simulation.wait(refusal(counted.then(() => undefined)));
+    const { name } = await simulation.wait(created);
+
+    // expect one refusal, whose cause the home reports
+    const reported = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+    expect({ predicted, refused, name, reported }).toEqual({
+        predicted: original.id,
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
+        name: "Dust",
+        reported: ["method 'chore.count' is broken: condition is invalid: missing field 'room'"],
+    });
+});
+
+test("refuse a fault in a method and retry a lost connection", async () => {
+    // inspect a chore that breaks the method, then create another one
+    const { client, simulation, world } = await openChores();
+    const broken = await simulation.wait(
+        client.chore.create({ ...chore.in(spaceId), name: "Broken" }),
+    );
+    const inspected = client.chore.inspect({ ...chore.in(spaceId), id: broken.id });
+    const refused = await simulation.wait(refusal(inspected.then(() => undefined)));
+    const lost = await simulation.wait(client.chore.create({ ...chore.in(spaceId), name: "Lost" }));
+
+    // inspect the other one, whose home loses its connection
+    let outcome = "waiting";
+    client.chore.inspect({ ...chore.in(spaceId), id: lost.id }).then(
+        () => (outcome = "stored"),
+        () => (outcome = "refused"),
+    );
+    await simulation.wait(world.clock.sleep(10_000, new AbortController().signal));
+
+    // expect the first one refused, and the second one waiting
+    const reported = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+    expect({
+        refused,
+        outcome,
+        waiting: ObjectSync.waiting(client.$sync.value),
+        reported: [...new Set(reported)],
+    }).toEqual({
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
+        outcome: "waiting",
+        waiting: 1,
+        reported: [
+            "method 'chore.inspect' is broken: the chore has no room",
+            "the connection closed",
+        ],
+    });
+});
+
+test("refuse a call only its home runs once it keeps failing", async () => {
+    // open a device whose home fails on every stamp
+    let tries = 0;
+    const { client, original, simulation, world } = await openChores(async (mutations) => {
+        if (mutations.some(({ calls }) => calls.some(({ method }) => method === "stamp"))) {
+            tries += 1;
+            throw Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "the home is broken"));
+        }
+    });
+
+    // stamp the chore, then create another one
+    const stamped = refusal(
+        client.chore.stamp({ ...chore.in(spaceId), id: original.id }).then(() => undefined),
+    );
+    const refused = await simulation.wait(stamped);
+    const created = client.chore.create({ ...chore.in(spaceId), name: "Dust" });
+    await simulation.wait(created);
+
+    // answer the page, and let the next change pass
+    expect({ refused, tries, push: client.$sync.value.push.failing }).toEqual({
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
+        tries: 3,
+        push: null,
+    });
+
+    // log the first failed push, and no recovery
+    const telemetry = worldTelemetry(world);
+    const recovered = telemetry
+        .records()
+        .filter(({ event }) => event === "destack.outbox.recovered");
+    const messages = telemetry.take().map(({ message }) => message);
+    expect({ messages, recovered }).toEqual({ messages: ["the home is broken"], recovered: [] });
 });
 
 /** The namespace of the chimes' derived identifiers. */
@@ -8038,4 +8736,131 @@ test("leave access follower intact when one of two open clients closes", async (
             expiresAt,
         })),
     ).toEqual([{ follower: "access", expiresAt: null }]);
+});
+
+test("seed single-row get synchronously from an active sibling list query", async () => {
+    // create a notebook and wait for a list query in the same party to hold it
+    const { party, query } = await openParty();
+    await party.mutate(spaceId, notebook, "create", { name: "Instant title" }, undefined);
+    const listed = query.notebook.findMany().subscribe();
+    onTestFinished(() => listed.close());
+    await listed.ready;
+    const { id } = nth(await listed.read(), 0);
+
+    // open a single-row get and expect latest() synchronously before any channel round-trip
+    const single = query.notebook.get({ scope: spaceId, id }).subscribe();
+    onTestFinished(() => single.close());
+    const seeded = single.latest();
+    expect(seeded?.value.name).toBe("Instant title");
+    expect(seeded?.isComplete).toBe(false);
+
+    // expect the real worker subscription to settle complete behind it
+    await single.ready;
+    expect(single.latest()?.isComplete).toBe(true);
+    expect(single.latest()?.value.name).toBe("Instant title");
+
+    // expect a deleted-only read not to seed from a live row
+    const deletedOnly = query.notebook.findFirst({ where: { id }, deleted: "only" }).subscribe();
+    onTestFinished(() => deletedOnly.close());
+    expect(deletedOnly.latest()).toBeUndefined();
+});
+
+test("resolve stored types of another version identically in open, $at and $declare", async () => {
+    // serve a later release of files from a home
+    const earlier = ownedFile(LANES, relation("owner"));
+    const later = ownedFile(LANES_NEXT, relation("owner"));
+    const laterPackage = definePackage(
+        { ...testIdentity, objects: [later] },
+        { package: LANES_NEXT },
+    );
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    const otherScope = "space-01996ab0-0000-7000-8000-000000000099";
+    await using home = await TestObjectStore.open({
+        packages: [laterPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+    });
+
+    // store the later release in the device database under both scopes
+    const { environment } = home;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { file: later });
+    const first = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { file: later },
+        scope: spaceId,
+        caller,
+        remote: home.as(alice).connect(laterPackage, { scope: spaceId }),
+    });
+    const firstOther = await first.$at(otherScope);
+    await first.$declare([later.typeReference]);
+    await firstOther.$declare([later.typeReference]);
+    await firstOther.$close();
+    await first.$close();
+
+    // reopen with the earlier release as own and compare open, $at and $declare
+    const reopened = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { file: earlier },
+        scope: spaceId,
+        caller,
+        remote: home.as(alice).connect(laterPackage, { scope: spaceId }),
+    });
+    onTestFinished(() => reopened.$close());
+    const atOther = await reopened.$at(otherScope);
+    onTestFinished(() => atOther.$close());
+    const beforeDeclare = reopened.$objects.value.map(
+        (type) => `${type.package.id}:${type.name}@${type.package.version}`,
+    );
+    const fromAt = atOther.$objects.value.map(
+        (type) => `${type.package.id}:${type.name}@${type.package.version}`,
+    );
+    await reopened.$declare([later.typeReference]);
+    const afterDeclare = reopened.$objects.value.map(
+        (type) => `${type.package.id}:${type.name}@${type.package.version}`,
+    );
+
+    expect([beforeDeclare, fromAt]).toEqual([afterDeclare, afterDeclare]);
+});
+
+test("see a concurrent declaration when $at opens a scope", async () => {
+    // serve notes on a home and open a base replica on another scope
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const userScope = `user-${alice}`;
+    const base = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { draft },
+        scope: userScope,
+        caller,
+        remote: connection(alice).at(userScope),
+        publisher: (scope) => connection(alice).at(scope),
+    });
+    onTestFinished(() => base.$close());
+
+    // put note into the shared catalog pool so the space declaration enters #migrateNext at once
+    await base.$declare([note.typeReference]);
+
+    // start a declaration on spaceId and open a second $at(spaceId) while its migration runs
+    const first = await base.$at(spaceId);
+    onTestFinished(() => first.$close());
+    const declaring = first.$declare([note.typeReference]);
+    await Promise.resolve();
+    const second = await base.$at(spaceId);
+    onTestFinished(() => second.$close());
+    await declaring;
+
+    expect(second.$objects.value.some((type) => type.same(note))).toBe(true);
 });

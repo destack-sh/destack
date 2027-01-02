@@ -1,4 +1,4 @@
-import type { DatabaseConnection } from "@destack/db/database";
+import type { DatabaseConnection, MigrateOptions } from "@destack/db/database";
 import type { Channel } from "@destack/db";
 import { abortable, TaskGroup, type Environment } from "@destack/environment";
 import type { OtlpSend } from "@destack/telemetry/otlp";
@@ -77,6 +77,8 @@ export class BrowserDevice<
         readonly storage?: { readonly rows: number };
         /** How long the device's log retains changes, a minute by default. */
         readonly log?: { readonly retention: Duration };
+        /** Run before opening the device changes the database's tables. */
+        readonly beforeApply?: MigrateOptions["beforeApply"];
         /** Send a stored telemetry export to the device's origin. */
         readonly deliver: OtlpSend;
         /** The environment the device runs in, with the browser's locks. */
@@ -145,7 +147,15 @@ export class BrowserDevice<
             options.environment,
         );
 
-        return new BrowserDevice(client, scopes, () => server.close(), options.deliver);
+        return new BrowserDevice(
+            client,
+            scopes,
+            async () => {
+                await described.close();
+                await server.close();
+            },
+            options.deliver,
+        );
     }
 
     /** Open the device a starting tab asks for, tell the tab it serves or why not, and run it. */

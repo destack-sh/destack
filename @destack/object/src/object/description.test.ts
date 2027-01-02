@@ -148,6 +148,7 @@ const sample = defineObject(
             rank: field.integer().default(3),
             exact: field.bigint(),
             ratio: field.number().sensitive(),
+            code: field.string().sensitive("randomized", { restore: "all" }).optional(),
             bytes: field.binary(),
             done: field.boolean().guard({ read: "audit", write: "publish" }),
             due: field.time().personal(),
@@ -718,6 +719,42 @@ test("refuse a description this engine's types reject", async () => {
     ]);
 });
 
+test("refuse a description of a later engine", async () => {
+    // describe a type with an export, a tag, a modifier and a builder that no engine has
+    const described = ObjectDescription.of(sample);
+    const later = [
+        { $export: { package: "@destack/object", path: ["Later"] } },
+        { $later: {} },
+        {
+            $field: [
+                { builder: "string", arguments: [] },
+                { builder: "later", arguments: [] },
+            ],
+        },
+        { $field: [{ builder: "later", arguments: [] }] },
+    ].map((value) => ({
+        ...described,
+        definition: { ...described.definition, fields: { later: value } },
+    }));
+
+    // refuse each as unsupported
+    const refusals = await Promise.all(
+        later.map((each) => refusal(() => ObjectTypePool.of([space]).declare([each]))),
+    );
+    expect(refusals).toEqual(
+        [
+            "export '@destack/object#Later'",
+            "tag '$later'",
+            "modifier 'later'",
+            "builder 'later'",
+        ].map((subject) => [
+            "NOT_IMPLEMENTED",
+            "DECLARATION_UNSUPPORTED",
+            `${subject} is not supported`,
+        ]),
+    );
+});
+
 test("reference a type by the principal it represents", () => {
     // describe an own type and a principal type
     const own = ObjectDescription.reference(ObjectDescription.of(space));
@@ -819,7 +856,7 @@ test("refuse unexported handled methods", () => {
     );
     expect(() =>
         ExportIndex.root().resolve({ package: "@destack/object", path: ["nothing"] }),
-    ).toThrow("the export @destack/object#nothing");
+    ).toThrow("export '@destack/object#nothing' is not supported");
 });
 
 /** Read the names of a type's create and update inputs and of its setters. */

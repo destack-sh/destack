@@ -311,8 +311,22 @@ const ticket = defineObject(
     (method) => ({
         create: method.create(),
         update: method.update(),
+        retitle: method.mutation({
+            permission: "write",
+            input: schema.object({ title: schema.string() }),
+        }),
     }),
-);
+).implement({
+    methods: {
+        // write the title through the ticket's update
+        retitle: async (call) => {
+            const input = { id: call.id, title: call.input.title };
+            await call.mutate(call.caller, [ticket.record("update", input, call.scope)]);
+
+            return call.target;
+        },
+    },
+});
 
 /** Badges of a person, whose history outlives them, except the drafts. */
 const badge = defineObject(
@@ -707,6 +721,61 @@ test("revert a board's cards after compaction", async () => {
         after: versions,
         relations: ["cards", "goals"],
         now: versions[0],
+    });
+});
+
+test("record the times of older changes", async () => {
+    // change the objects of a board an hour after the start, with the times of each change
+    const { call, at, environment, store } = await servePages();
+    await at(60 * MINUTE);
+    const alice = userContext(users.alice, spaceId, { environment }).access();
+    const change = async (one: Call, [createdAt, updatedAt]: readonly [number, number]) => {
+        const times = { createdAt: createdAt * MINUTE, updatedAt: updatedAt * MINUTE };
+        await store.mutate(alice, { id: RequestId.create(environment), calls: [one] }, { times });
+    };
+    const timesOf = (row: { readonly createdAt: number; readonly updatedAt: number }) => [
+        row.createdAt / MINUTE,
+        row.updatedAt / MINUTE,
+    ];
+
+    // create a board, a later card and an earlier goal
+    const id = Identifier.create("board", environment);
+    const parent = { id };
+    const scope = { spaceId };
+    await change(board.call("create", { ...scope, id, title: "Sprint" }), [10, 20]);
+    const read = async () => await call(board, "get", parent);
+    const created = timesOf(await read());
+    await change(card.call("create", { ...scope, board: parent, label: "One" }), [15, 30]);
+    const later = timesOf(await read());
+    await change(goal.call("create", { ...scope, parent, label: "Ship" }), [5, 6]);
+    const earlier = timesOf(await read());
+    const [one] = (await call(card, "list", {})).items;
+    const [aim] = (await call(goal, "list", {})).items;
+
+    // change the title earlier than the card, then in the future
+    await change(board.call("update", { ...scope, id, title: "March" }), [25, 25]);
+    const renamed = await read();
+    await change(board.call("update", { ...scope, id, title: "April" }), [90, 90]);
+    const { items } = await call(revision, "list", { where: { parent } });
+    expect({
+        created,
+        later,
+        earlier,
+        children: [one, aim].map((row) => timesOf(present(row, "a child"))),
+        renamed: [renamed.title, ...timesOf(renamed)],
+        future: timesOf(await read()),
+        sessions: items.map(({ startedAt }) => startedAt / MINUTE),
+    }).toEqual({
+        created: [10, 20],
+        later: [10, 30],
+        earlier: [10, 30],
+        children: [
+            [15, 30],
+            [5, 6],
+        ],
+        renamed: ["March", 10, 30],
+        future: [10, 60],
+        sessions: [60, 60],
     });
 });
 
@@ -1189,6 +1258,21 @@ test("drop a session whose changes undo each other", async () => {
     expect(listed.items.map((each) => each.kind)).toEqual(["create"]);
 });
 
+test("record a nested update in one session", async () => {
+    // retitle a ticket, then retitle it through a method in the same minute
+    const { call } = await servePages();
+    const { id } = await call(ticket, "create", { title: "Plan" });
+    await call(ticket, "update", { id, title: "Trip" });
+    await call(ticket, "retitle", { id, title: "Route" });
+
+    // expect one revision of both edits
+    const { items } = await call(revision, "list", {});
+    const edits = items.filter(({ kind }) => kind === "update");
+    expect(edits.map(({ fields }) => fields)).toEqual([
+        { title: { before: "Plan", after: "Route" } },
+    ]);
+});
+
 test("start a revision after a restore", async () => {
     // retitle a ticket, write its former title as a restore does, then retitle it again
     const { call, storage } = await servePages();
@@ -1522,7 +1606,7 @@ test("refuse untracked history", async () => {
             }),
     ).toThrow(
         new TypeError(
-            "object 'sheet' records history but reads through 'folder', which has no history",
+            "object 'sheet' records history but reads through 'folder', which has no history: add tracked() to the traits of 'folder'",
         ),
     );
 
@@ -1554,7 +1638,7 @@ test("refuse untracked history", async () => {
                 installation: installation.installation,
                 packageId: revision.package.id,
                 error: new TypeError(
-                    "object 'sheet' records history but reads through 'folder', which has no history",
+                    "object 'sheet' records history but reads through 'folder', which has no history: add tracked() to the traits of 'folder'",
                 ),
             },
         ],

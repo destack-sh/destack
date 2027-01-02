@@ -246,7 +246,7 @@ export class Export {
         // count what it lacks by kind
         const { localization } = this.#context.terminal;
         const amounts = [...Map.groupBy(omitted, ({ kind }) => kind)].map(([kind, each]) => {
-            const isCounted = kind === "member" || kind === "file";
+            const isCounted = kind === "member" || kind === "file" || kind === "secret";
             const count = isCounted
                 ? each.reduce((total, one) => total + one.count, 0)
                 : each.length;

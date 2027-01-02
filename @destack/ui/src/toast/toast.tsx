@@ -37,7 +37,6 @@ import {
     useContext,
     useEnvironment,
     reload,
-    ActionRegistry,
     useActions,
     useLocale,
     type ReloadRelease,
@@ -143,9 +142,7 @@ export function useUndoButton(): ToastButton {
     return {
         label: undo.title,
         onClick: async () => {
-            await actions.run(undo, null).catch((error: unknown) => {
-                actions.fail(ActionRegistry.change(undo, {}, null), error);
-            });
+            await actions.attempt(undo, null);
         },
     };
 }

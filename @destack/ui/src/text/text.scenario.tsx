@@ -50,6 +50,29 @@ export function margin(width: number): number {
 ![A harbour at dusk](https://example.com/harbour.png)
 `;
 
+/** A plan in Arabic, whose blocks run from right to left on every page. */
+const ARABIC = `## خطة المعرض
+
+يبدأ المعرض يوم **السبت**. الصور جاهزة، والقائمة ما زالت مفتوحة.
+
+- أحضر الصور.
+  - رتب الصور حسب الحجم.
+- اكتب القائمة.
+
+1. اسأل المطبعة.
+2. أرسل النسخة.
+
+- [x] اختر التاريخ.
+- [ ] احجز القاعة.
+
+> لا تغير المقاس بعد النسخة.
+
+> [!NOTE]
+> القاعة مغلقة يوم الأحد.
+
+The hall is closed on Sunday.
+`;
+
 /** The chunk sizes and delays, as a network streams a model's answer. */
 const PIECES = [
     { length: 24, milliseconds: 120 },
@@ -76,6 +99,13 @@ export const textAnswer = defineScenario({
     of: Text,
     name: "answer",
     render: () => <Text blocks={Markdown.parse(ANSWER)} />,
+});
+
+/** A text in Arabic with a line in English. */
+export const textArabic = defineScenario({
+    of: Text,
+    name: "arabic",
+    render: () => <Text blocks={Markdown.parse(ARABIC)} />,
 });
 
 /** An answer as an agent streams it, restarted by a button. */

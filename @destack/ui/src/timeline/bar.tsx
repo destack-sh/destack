@@ -5,7 +5,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, shadow, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
@@ -113,10 +113,6 @@ const styles = style.create({
         inset: 0,
         paddingInline: space[2],
         display: "block",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
         alignContent: "center",
         pointerEvents: "none",
     },
@@ -251,10 +247,6 @@ const styles = style.create({
     },
     outsideLabel: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -460,7 +452,7 @@ export function TimelineBarLabel(properties: TimelineElementProperties): JSX.Ele
                 "span",
                 "timeline-bar-words",
                 properties,
-                () => [styles.label, isBeside() && styles.clipped],
+                () => [truncate, styles.label, isBeside() && styles.clipped],
                 {
                     ref: (created: HTMLElement) => void setElement(created),
                     get children() {
@@ -704,7 +696,7 @@ function OutsideLabel(properties: {
                 <Icon icon={isRightToLeft() ? "chevron-right" : "chevron-left"} />
             </Show>
             <Show when={properties.label}>
-                {(label) => <span {...style.attrs(styles.outsideLabel)}>{label()}</span>}
+                {(label) => <span {...style.attrs(truncate, styles.outsideLabel)}>{label()}</span>}
             </Show>
             <Show when={properties.side === "end"}>
                 <Icon icon={isRightToLeft() ? "chevron-left" : "chevron-right"} />

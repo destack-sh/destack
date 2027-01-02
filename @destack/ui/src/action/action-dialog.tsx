@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
@@ -56,6 +57,7 @@ import {
     type ObjectLookup,
     ObjectLookupContext,
 } from "@destack/view";
+import { Loader } from "../loader/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import {
     AlertDialog,
@@ -95,6 +97,7 @@ import {
     CommandList,
     CommandShortcut,
     CommandItemIcon,
+    useCommand,
 } from "../command/index.ts";
 import { itemMarker } from "../command/command.stylex.ts";
 import {
@@ -210,10 +213,6 @@ const styles = style.create({
     },
     targetText: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     form: {
         display: "flex",
@@ -299,9 +298,6 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     rest: {
         color: color.mutedForeground,
@@ -678,7 +674,7 @@ function ActionTarget(properties: {
         <Show when={target()}>
             {(title) => (
                 <div data-slot="action-target" {...style.attrs([styles.target, properties.xstyle])}>
-                    <Badge variant="soft" color="gray" xstyle={styles.targetText}>
+                    <Badge variant="soft" color="gray" xstyle={[truncate, styles.targetText]}>
                         {title()}
                     </Badge>
                 </div>
@@ -775,6 +771,13 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     const context = useActionContext();
     const { action, element, values } = properties.prompt.question;
     const creating = () => actions.creation(action, properties.input, element, values);
+
+    // offer no value until the person types
+    const command = useCommand();
+    const none = () =>
+        command.search.value().trim() === ""
+            ? actions.none(action, properties.input, element, locale())
+            : undefined;
     const create = async (creation: Action, title: string) => {
         // run the creation with any text as its title, and leave it once canceled
         const made = await actions.create(creation, element, creation.titleValues(title));
@@ -794,6 +797,21 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
                 placeholder={searchTitle(properties.prompt, properties.input, locale())}
             />
             <ObjectPickerList>
+                <Show when={none()}>
+                    {(choice) => (
+                        <CommandItem
+                            value={JSON.stringify(choice().value)}
+                            aria-checked={isChosen(choice(), properties.chosen) ? "true" : "false"}
+                            onSelect={() => properties.onPick(choice())}
+                        >
+                            <CommandItemIcon>
+                                <ChoiceIcon choice={choice()} />
+                            </CommandItemIcon>
+                            <CommandItemTitle>{choice().title}</CommandItemTitle>
+                            <ActionChoiceCheck choice={choice()} chosen={properties.chosen} />
+                        </CommandItem>
+                    )}
+                </Show>
                 <ObjectPickerItems>
                     {(choice, index) => (
                         <ObjectPickerItem
@@ -840,6 +858,13 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
     );
     const isNumbered = () => isShort(choices());
 
+    // number the values, and leave no value without a digit
+    const digit = (choice: Choice, index: number) => {
+        const hasNone = choices()[0]?.value === null;
+
+        return isNumbered() && choice.value !== null ? index + (hasNone ? 0 : 1) : undefined;
+    };
+
     return (
         <>
             <CommandInput placeholder={searchTitle(properties.prompt, input, locale())} />
@@ -867,7 +892,7 @@ function ActionValues(properties: ActionChoicesProperties): JSX.Element {
                                     </CommandItemTitle>
                                     <CommandItemMeta>
                                         <ActionChoiceDigit
-                                            digit={isNumbered() ? index() + 1 : undefined}
+                                            digit={digit(choice, index())}
                                             onPick={() => properties.onPick(choice)}
                                         />
                                     </CommandItemMeta>
@@ -1026,7 +1051,7 @@ function ActionConfirm(properties: {
                     <ul {...style.attrs(typography.text.sm, styles.removed)}>
                         <For each={objects.slice(0, LISTED_REMOVALS)}>
                             {(object) => (
-                                <Loading fallback={<SkeletonText lines={1} />}>
+                                <Loading fallback={<SkeletonText />}>
                                     <ActionConfirmObject object={object} />
                                 </Loading>
                             )}
@@ -1110,7 +1135,7 @@ function ActionConfirmObject(properties: {
     const appearance = useObjectAppearance(() => properties.object);
 
     return (
-        <li {...style.attrs(styles.removal)}>
+        <li {...style.attrs(truncate, styles.removal)}>
             <ObjectIcon reference={properties.object} appearance={appearance()} />
             {appearance()?.title}
         </li>
@@ -1597,7 +1622,7 @@ function ActionCreation(
                         fallback={<ActionMore inputs={rest()} render={chip} onPick={pick} />}
                     >
                         {(created) => (
-                            <Loading fallback={<SkeletonText lines={2} />}>
+                            <Loading fallback={<Loader />}>
                                 <ActionCustomProperties
                                     prompt={properties.prompt}
                                     object={created()}

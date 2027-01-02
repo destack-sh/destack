@@ -3,6 +3,7 @@ import { assertNever } from "../error/error.ts";
 import { Digest, schema, type Identifier, JsonValue } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { BlobDescription } from "../blob/description.ts";
+import type { ColumnRestore } from "./table.ts";
 
 /** How a sensitive value is encrypted: randomly, or alike for a column looked up by value. */
 export type Encryption = "randomized" | "deterministic";
@@ -277,6 +278,7 @@ export class ColumnBuilder<Definition extends ColumnDefinition = ColumnDefinitio
     /** Encrypt the value at rest and leave it out of logs, audits, sync and fingerprints. */
     sensitive(
         encryption: Encryption = "randomized",
+        { restore = "none" }: { readonly restore?: ColumnRestore } = {},
     ): ColumnBuilder<Definition & { readonly classification: "sensitive" }> {
         return new ColumnBuilder({
             ...this.definition,
@@ -284,6 +286,7 @@ export class ColumnBuilder<Definition extends ColumnDefinition = ColumnDefinitio
             types: ENCRYPTED_TYPES,
             classification: "sensitive" as const,
             encryption,
+            ...(restore === "none" ? {} : { restore }),
             schema: schema.sensitive(this.definition.schema.clone()),
             json: schema.sensitive(this.definition.json.clone()),
         });
@@ -398,6 +401,8 @@ export interface ColumnDefinition<
     readonly classification?: "sensitive";
     /** How a sensitive value is encrypted, absent for an opaque copy of encrypted text. */
     readonly encryption?: Encryption;
+    /** Which of its sensitive values a space's file has, none when absent. */
+    readonly restore?: ColumnRestore;
     /** Convert a valid application value to a driver parameter, which its write validated. */
     readonly encode: (value: unknown, dialect: Dialect) => DriverValue;
     /** Convert a stored driver value to an application value, which its write validated. */

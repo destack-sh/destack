@@ -3,7 +3,7 @@ import { type Environment, type Scheduler, SpanPath } from "@destack/environment
 import { TelemetryScope } from "@destack/telemetry";
 import postgres from "postgres";
 import { present } from "@destack/schema";
-import { DatabaseError, errorCode } from "../error/error.ts";
+import { DatabaseError, errorCode, isDisconnected } from "../error/error.ts";
 
 /** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
 const WAIT = "db.client.connection.wait_time";
@@ -41,6 +41,16 @@ const UNIQUE_VIOLATION = "23505";
 /** The PostgreSQL type identifiers of json and jsonb. */
 const JSON_TYPES = [114, 3802] as const;
 
+/** A party listening on a pool's channel. */
+export interface PoolParty {
+    /** Receive a notification's text. */
+    readonly receive: (payload: string) => void;
+    /** Leave the channel, as the listening connection closed. */
+    readonly lose: () => void;
+    /** The waits for tokens the party has yet to receive, by token. */
+    readonly tokens: Map<string, () => void>;
+}
+
 /**
  * A PostgreSQL pool of single connections, whose statements name their schema.
  *
@@ -48,9 +58,9 @@ const JSON_TYPES = [114, 3802] as const;
  */
 export class PostgresPool {
     /** The connection listening for every database on the pool. */
-    readonly listener: postgres.Sql;
-    /** The parties listening by channel name, with the tokens each waits to receive. */
-    readonly parties = new Map<string, Set<Map<string, () => void>>>();
+    readonly #listener: postgres.Sql;
+    /** The parties listening by channel name, until the listening connection closes. */
+    readonly #parties = new Map<string, Set<PoolParty>>();
     /** How long a reservation waits for an idle connection before failing, in milliseconds. */
     readonly #wait: number;
     /** The pool's connections that have not closed. */
@@ -69,8 +79,6 @@ export class PostgresPool {
     readonly #waiters: ((sql: postgres.Sql) => void)[] = [];
     /** The world each reserved connection serves, by its scheduler, until released. */
     readonly #holders = new Map<postgres.Sql, Scheduler>();
-    /** The callbacks of each listening party, called whenever the listening connection closes. */
-    readonly #closings = new Set<() => void>();
     /** The pool's spans and durations. */
     readonly #scope: TelemetryScope;
     /** The telemetry whose active spans add the waits for a connection. */
@@ -100,7 +108,7 @@ export class PostgresPool {
         } = {},
     ) {
         // open the connections lazily, each starting with its database's defaults
-        const open = (closed: () => void) => {
+        const open = (closed: () => void, settings: object = {}) => {
             const sql: postgres.Sql = postgres(address, {
                 max: 1,
                 // prepare named statements on each pooled connection
@@ -110,6 +118,7 @@ export class PostgresPool {
                 connection: { ...options.settings },
                 onnotice: reportNotices(environment.telemetry),
                 onclose: closed,
+                ...settings,
             });
 
             // pass JSON columns' text to the server as it is, since columns encode JSON themselves
@@ -155,10 +164,15 @@ export class PostgresPool {
             attributes: named,
         });
         this.#idle = Array.from({ length: connections }, this.#open);
-        this.listener = open(() => {
-            for (const closing of this.#closings) {
-                closing();
-            }
+
+        // listen on one connection without an age limit, delivering to each channel's parties
+        this.#listener = open(() => this.#loseParties(), {
+            max_lifetime: null,
+            onnotify: (channel: string, payload: string) => {
+                for (const party of this.parties(channel)) {
+                    party.receive(payload);
+                }
+            },
         });
         this.#wait = options.wait ?? RESERVE_WAIT_MILLISECONDS;
     }
@@ -411,20 +425,19 @@ export class PostgresPool {
         return this.#required;
     }
 
-    /** Call back whenever the listening connection closes, until stopped. */
-    onListenerClose(closing: () => void): () => void {
-        this.#closings.add(closing);
-
-        return () => this.#closings.delete(closing);
+    /** Whether the pool ended, after which it opens no connection. */
+    get isEnded(): boolean {
+        return this.#isEnded;
     }
 
-    /** Listen on a channel until unlistened, refusing once the pool ended. */
-    async listen(
-        name: string,
-        receive: (payload: string) => void,
-        listening: () => void,
-    ): Promise<postgres.ListenMeta> {
-        // refuse an ended pool, as the driver would open a connection
+    /** List the parties listening on a channel now. */
+    parties(channel: string): readonly PoolParty[] {
+        return [...(this.#parties.get(channel) ?? [])];
+    }
+
+    /** Listen on a channel until the party leaves or is lost, refusing once the pool ended. */
+    async listen(name: string, party: PoolParty): Promise<void> {
+        // refuse an ended pool
         if (this.#isEnded) {
             throw DatabaseError.of(
                 "CONNECTION_UNAVAILABLE",
@@ -432,7 +445,43 @@ export class PostgresPool {
             );
         }
 
-        return await this.listener.listen(name, receive, listening);
+        // join first, to receive from the moment the server listens
+        const parties = this.#parties.get(name) ?? new Set();
+        this.#parties.set(name, parties.add(party));
+        try {
+            await this.#listener.unsafe(`LISTEN ${quoteDatabaseIdentifier(name)}`);
+        } catch (error) {
+            parties.delete(party);
+            throw error;
+        }
+    }
+
+    /** Leave a channel, telling the server once its last party left. */
+    async unlisten(name: string, party: PoolParty): Promise<void> {
+        // stay for the other parties, and leave a closed connection alone
+        const parties = this.#parties.get(name);
+        if (parties?.delete(party) !== true || parties.size > 0) {
+            return;
+        }
+
+        // tell the server, which forgets the channel of a closed connection itself
+        this.#parties.delete(name);
+        try {
+            await this.#listener.unsafe(`UNLISTEN ${quoteDatabaseIdentifier(name)}`);
+        } catch (error) {
+            if (!isDisconnected(error)) {
+                throw error;
+            }
+        }
+    }
+
+    /** Take every party off its channel, as the listening connection closed. */
+    #loseParties(): void {
+        const lost = [...this.#parties.values()].flatMap((parties) => [...parties]);
+        this.#parties.clear();
+        for (const party of lost) {
+            party.lose();
+        }
     }
 
     /** Close the pool's connections after their queries, opening none from now on. */
@@ -441,11 +490,11 @@ export class PostgresPool {
         await this.#scope.span(
             "destack.pool.end",
             { "db.client.connection.pool.name": this.#pool },
-            () => Promise.all([...this.#connections, this.listener].map((sql) => sql.end())),
+            () => Promise.all([...this.#connections, this.#listener].map((sql) => sql.end())),
         );
     }
 
-    /** Reserve an idle connection, failing once none frees within the wait. */
+    /** Reserve an idle connection, failing once none frees within the pool's wait. */
     async reserve(
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<postgres.Sql> {
@@ -471,7 +520,7 @@ export class PostgresPool {
         return sql === undefined || this.#connections.has(sql) ? sql : this.#replace(sql);
     }
 
-    /** Wait for a released connection, failing once none comes within the wait. */
+    /** Wait for a released connection, failing once none comes within the pool's wait. */
     async #waitReleased(
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<postgres.Sql> {

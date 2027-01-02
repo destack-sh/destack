@@ -73,7 +73,7 @@ export function serveAccount(options: AccountOptions): PackageServer {
             spaceHandler,
         ],
         objects: {
-            user: userServer,
+            user: userServer(options.universe),
             account: accountServer,
             organization: organizationServer,
             agent: agentServer,

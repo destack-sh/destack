@@ -3,10 +3,11 @@ import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@
 import { useConnectivity } from "@destack/view/primitives/connectivity";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
+import { Loader } from "../loader/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** The width from which a failure shows its title, about three words. */
@@ -14,9 +15,10 @@ const WIDE_QUERY = "@container (min-width: 10rem)";
 
 /** The styles of a boundary's failure. */
 const styles = style.create({
-    // fill the width, and shrink to the mark
+    // fill the width, shrink to the mark, and stand over the link of a whole row
     place: {
         display: "block",
+        position: "relative",
         containerType: "inline-size",
         minInlineSize: size[1],
     },
@@ -24,22 +26,20 @@ const styles = style.create({
         maxInlineSize: "100%",
         width: { default: size[1], [WIDE_QUERY]: "fit-content" },
         gap: { default: 0, [WIDE_QUERY]: space[2] },
+        paddingInlineEnd: { default: 0, [WIDE_QUERY]: space[1] },
         color: color.mutedForeground,
         // draw a mark without a retry as text
         opacity: 1,
     },
     title: {
         display: { default: "none", [WIDE_QUERY]: "block" },
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: "normal",
     },
 });
 
 /** The properties of a part that loads and fails by itself. */
 export interface AsyncBoundaryProperties {
-    /** What shows while the children load, two lines by default, null for nothing. */
+    /** What shows while the children load, the loading indicator by default, null for nothing. */
     readonly fallback?: JSX.Element;
     /** What draws a failure of the children, a mark that retries by default. */
     readonly failure?: Component<ViewErroredProperties>;
@@ -51,13 +51,13 @@ export interface AsyncBoundaryProperties {
 
 /** Load children and show their failure in place, so what is around them stays as it is. */
 export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element {
-    // show two lines and a mark unless its caller gives others
+    // show the loading indicator and a mark unless its caller gives others
     const shown = merge(
         {
             ungranted: "ask" as const,
             failure: BoundaryFailure,
             get fallback(): JSX.Element {
-                return <SkeletonText lines={2} />;
+                return <Loader />;
             },
         },
         properties,
@@ -104,7 +104,7 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
                             onClick={() => properties.retry?.()}
                         >
                             <Icon icon="triangle-exclamation-point" />
-                            <span {...style.attrs(styles.title)}>{title()}</span>
+                            <span {...style.attrs(truncate, styles.title)}>{title()}</span>
                         </Button>
                     )}
                 />

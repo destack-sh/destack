@@ -163,6 +163,11 @@ export type Grouping = schema.Infer<typeof Grouping>;
 /** The keys of some groups of a layout's objects. */
 export const ObjectGroupKeys = schema.array(schema.string()).readonly();
 
+/** Where an object of a list opens: on a page of its own, or beside the list. */
+export const LayoutOpening = schema.enum(["page", "peek"]);
+/** Where an object of a list opens. */
+export type LayoutOpening = schema.Infer<typeof LayoutOpening>;
+
 /** What the badge of a layout counts, such as the unread threads of an inbox. */
 const LayoutBadge = schema.object({
     /** The condition the objects counted meet, every object of the layout when absent. */
@@ -197,6 +202,12 @@ const layoutShape = schema.object({
     display: ObjectDisplay,
     /** The fields shown beside the title, the display's default when absent. */
     fields: schema.array(schema.string().min(1)).readonly().exactOptional(),
+    /**
+     * The names of the actions a row shows while a person points at it, none when absent.
+     *
+     * An action of another package shows only where the package is installed.
+     */
+    actions: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** The groups folded to their headings, by their keys. */
     collapsed: ObjectGroupKeys.exactOptional(),
     /** The totals of each group and of the layout, by name, such as the sum of the estimates. */
@@ -205,6 +216,8 @@ const layoutShape = schema.object({
     facets: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** Which objects in a final state show, all of them when absent. */
     completed: ObjectCompleted.exactOptional(),
+    /** Where its objects open, a page of their own when absent. */
+    opening: LayoutOpening.exactOptional(),
     /** Whether a person's start page lists the objects. */
     isStart: schema.literal(true).exactOptional(),
 });
@@ -236,6 +249,7 @@ const arrangementShape = layoutShape.pick({
     totals: true,
     facets: true,
     completed: true,
+    opening: true,
 });
 /** How a person arranges a layout. */
 export type LayoutArrangement = schema.Infer<typeof arrangementShape>;
@@ -255,6 +269,7 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
             totals,
             facets,
             completed,
+            opening,
         } = layout;
 
         return arrangementShape.parse(
@@ -269,13 +284,14 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
                 totals,
                 facets,
                 completed,
+                opening,
             }),
         );
     },
 
     /** Arrange a layout as a person did, with groups its display may not draw. */
     apply(layout: Layout, arrangement: LayoutArrangement): Layout {
-        const { name, title, icon, description, where, badge, isStart } = layout;
+        const { name, title, icon, description, where, badge, actions, isStart } = layout;
 
         return layoutShape.parse(
             schema.defined({
@@ -285,6 +301,7 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
                 description,
                 where,
                 badge,
+                actions,
                 isStart,
                 ...arrangement,
             }),

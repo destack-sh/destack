@@ -14,7 +14,16 @@ import {
 } from "@destack/sync";
 import { expect, refusal, test, onTestFinished } from "@destack/test";
 import installationPackage from "@destack/installation/package";
-import { causeOf, ids, readHome, TestSpace, board, memo, TestPartition } from "../test/index.ts";
+import {
+    causeOf,
+    ids,
+    readHome,
+    TestSpace,
+    board,
+    card,
+    memo,
+    TestPartition,
+} from "../test/index.ts";
 import { installation } from "@destack/installation/object";
 import type { DatabaseConnection } from "@destack/db/database";
 import { OWNER_EMAIL, TestDistribution } from "@destack/machine/computer/test";
@@ -180,7 +189,7 @@ test("refuse untracked reads", async () => {
         "the binders' installation",
     );
     const message =
-        "object 'sheet' records history but reads through 'binder', which has no history";
+        "object 'sheet' records history but reads through 'binder', which has no history: add tracked() to the traits of 'binder'";
 
     // refuse it alone, naming why, and keep the space up
     expect({
@@ -326,6 +335,31 @@ test("write account objects at home only", async () => {
             `cannot change memo rows of '${ids.account}': replicas here, so send changes to their home`,
         ],
     });
+});
+
+test("write a card in another space", async () => {
+    // let the other space write in the home
+    const { home, other } = await TestPartition.open();
+    const { principal: writer } = await other.space;
+    await home.owner.client(objectPackage).relationship.create({
+        object: accountObject.space.reference(ids.account, home.id),
+        role: Role.EDITOR,
+        subject: writer,
+    });
+    await home.simulation.idle();
+
+    // write a card of the home at the store of the other space
+    const store = await other.store();
+    const caller = AccessContext.of(Caller.of(writer), store.clock.now());
+    const [created] = await store.mutate(caller, {
+        id: RequestId.create(store.environment),
+        calls: [card.call("create", { ...card.in(home.id), title: "Plan" })],
+    });
+    expect({
+        created: present(created, "the card").scope,
+        home: await cardsOf(home),
+        other: await cardsOf(other),
+    }).toEqual({ created: home.id, home: [[home.id, "Plan"]], other: [] });
 });
 
 test("refuse a token bound to no space", async () => {
@@ -542,6 +576,13 @@ test("act as an agent as its editor", async () => {
         after: [writer, [notes]],
     });
 });
+
+/** Read the scope and the title of each card that a space stores. */
+async function cardsOf(fixture: TestSpace) {
+    const rows = await fixture.database.snapshot().read(card.table).findMany({});
+
+    return rows.map(({ scope, title }) => [scope, title]);
+}
 
 /** Serve a space with one installation below its account, next to another space of the account. */
 async function serveInstallation() {

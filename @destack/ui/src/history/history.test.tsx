@@ -9,6 +9,7 @@ import {
     defineObject,
     field,
     ObjectConnectionState,
+    ObjectError,
     presentable,
     revision,
     tracked,
@@ -206,7 +207,7 @@ async function openHistory() {
         expect(read()).toEqual({ shown: "Draft", isBusy: null, selected: "Draft" }),
     );
 
-    return { read, press, arrive, answer, refuse, restored, element, connection };
+    return { actions, read, press, arrive, answer, refuse, restored, element, connection };
 }
 
 test("show a version until the next one answers", async () => {
@@ -258,6 +259,28 @@ test("restore the version the banner names", async () => {
     await vi.waitFor(() => expect(restored).toEqual([2]));
 
     expect(title).toBe("Thursday, January 1, 1970, Review");
+});
+
+test("stay at a version that fails to restore", async () => {
+    // refuse to restore, and listen for what the page tells
+    const { actions, element, read } = await openHistory();
+    const refused = ObjectError.of("CALL_BLOCKED", "cannot restore: locked");
+    onTestFinished(
+        actions.handle(note.reverter(), {
+            run: () => {
+                throw refused;
+            },
+        }),
+    );
+    const told: string[] = [];
+    onTestFinished(actions.report(({ kind }) => void told.push(kind)));
+
+    // restore the version the banner names
+    const banner = present(element.querySelector("[data-slot=banner]"), "the banner");
+    banner.querySelector("button")?.click();
+    await vi.waitFor(() => expect(told).toEqual(["failed"]));
+
+    expect(read()).toEqual({ shown: "Draft", isBusy: null, selected: "Draft" });
 });
 
 test("say that a version failed", async () => {

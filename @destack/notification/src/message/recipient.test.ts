@@ -68,6 +68,11 @@ test("route by the first rule", () => {
         email: "dana@example.com",
         timeZone: "UTC",
         locale: "en",
+        links: {
+            origin: "https://universe.example.test",
+            settings: "https://example.test/notifications",
+            icon: "https://site.example.test/icon.png",
+        },
     };
     const settings = {
         mutes: mutes.definition.default,

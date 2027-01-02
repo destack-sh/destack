@@ -1,7 +1,7 @@
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { Condition, type JsonCondition } from "../query/condition.ts";
 import type { Row } from "./row.ts";
-import { Composite, type StoredRow } from "./composite.ts";
+import { Composite, type StoredRow, type ValueSource } from "./composite.ts";
 
 /** The operators a variant takes beside a value, each on its kind. */
 const PRESENCE = ["isNull", "isNotNull"] as const;
@@ -70,7 +70,7 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
         }
 
         // read the kind's parts after the kind
-        const [, member] = this.#member("stored value", kind);
+        const [, member] = this.#member("value", "stored value", kind);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- stored parts met the schema when written
         return { [this.tag]: kind, ...member.read(row) } as Value;
@@ -85,7 +85,7 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
         }
 
         // refuse each required column of the kind the row leaves empty
-        const [, member] = this.#member(name, kind);
+        const [, member] = this.#member("value", name, kind);
         member.requireStored(name, row);
     }
 
@@ -127,8 +127,8 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
         }
 
         // write a valid value's kind and its kind's parts over the cleared columns
-        const { [this.tag]: tag, ...parts } = Composite.object(name, value);
-        const [kind, member] = this.#member(name, tag);
+        const { [this.tag]: tag, ...parts } = Composite.object("value", name, value);
+        const [kind, member] = this.#member("value", name, tag);
         this.input.parse(value);
 
         return {
@@ -156,12 +156,12 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
     /** Write a condition on the value as conditions on its columns. */
     condition(name: string, entry: JsonValue): JsonCondition {
         // read the presence operator, if any
-        const operators = Composite.object(name, entry);
+        const operators = Composite.object("condition", name, entry);
         const presence = PRESENCE.find((operator) => operators[operator] !== undefined);
 
         // refuse a presence operator other than true, which conditions do not take
         if (presence !== undefined && operators[presence] !== true) {
-            throw new TypeError(`condition of '${name}' is invalid: '${presence}' must be true`);
+            throw Composite.refusal("condition", name, `'${presence}' must be true`);
         }
         // match an absent or present value by its kind
         else if (presence !== undefined) {
@@ -230,25 +230,27 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
     /** Write equality on a value's kind and its given parts, or a condition on the kind alone. */
     #equal(name: string, value: JsonValue): JsonCondition {
         // compare the kind alone, as a value or with operators
-        const { [this.tag]: tag, ...parts } = Composite.object(name, value);
+        const { [this.tag]: tag, ...parts } = Composite.object("condition", name, value);
         if (Object.keys(parts).length === 0 && tag !== undefined) {
             return Condition.schema.parse({ [this.keyColumn]: tag });
         }
 
         // compare the parts of one named kind
-        const [kind, member] = this.#member(name, tag);
+        const [kind, member] = this.#member("condition", name, tag);
 
         return { AND: [{ [this.keyColumn]: kind }, member.condition(name, JsonValue.of(parts))] };
     }
 
     /** Read a kind and its member, refusing an unknown kind. */
-    #member(name: string, kind: unknown): readonly [string, Composite<JsonObject, Columns>] {
+    #member(
+        source: ValueSource,
+        name: string,
+        kind: unknown,
+    ): readonly [string, Composite<JsonObject, Columns>] {
         const member = typeof kind === "string" ? this.members[kind] : undefined;
         if (typeof kind !== "string" || member === undefined) {
             const kinds = Object.keys(this.members).join("', '");
-            throw new TypeError(
-                `value of '${name}' is invalid: its '${this.tag}' must be one of '${kinds}'`,
-            );
+            throw Composite.refusal(source, name, `its '${this.tag}' must be one of '${kinds}'`);
         }
 
         return [kind, member];

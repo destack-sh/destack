@@ -32,6 +32,12 @@
             "locations": ["src/quote/quote.ts"],
             "translation": "De : {$person}"
         },
+        "ds0xxma47cjl": {
+            "source": "Notification settings",
+            "context": "title",
+            "locations": ["src/letterhead/letterhead.ts"],
+            "translation": "Réglages des notifications"
+        },
         "jgo6hrfeo72q": {
             "source": "On {$day} at {$time}, {$person} wrote:",
             "locations": ["src/quote/quote.ts"],

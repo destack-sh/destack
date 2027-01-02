@@ -15,12 +15,13 @@ import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import {
     type Accessor,
     createMemo,
+    createStream,
     createRoot,
     getOwner,
     onCleanup,
     type Owner,
     runWithOwner,
-} from "solid-js";
+} from "../solid/reactive.ts";
 import { openTypes } from "./replica.ts";
 
 /** A package of the space's apps, whose reads are null while it is unavailable. */
@@ -120,7 +121,7 @@ export class PackageState {
         const seed = this.implementation.build;
 
         return runWithOwner(this.#owner, () =>
-            createMemo(() => {
+            createStream(() => {
                 const stopping = new AbortController();
                 onCleanup(() => stopping.abort());
 
@@ -135,20 +136,19 @@ export function useObjectStoreDescription(): Accessor<ObjectStoreDescription> {
     // describe the machine on the first read
     const mount = useMount();
 
-    return createMemo(() => describeStore(mount()), { lazy: true });
+    return createStream(() => describeStore(mount()), { lazy: true });
 }
 
 /** Describe what the machine serves: as last read, then the current packages where they differ. */
 async function* describeStore(
     mount: Pick<ViewMount, "describe">,
 ): AsyncGenerator<ObjectStoreDescription> {
-    // read the current packages beside the last ones
-    const reading = Promise.allSettled([mount.describe(undefined, { isCurrent: true })]);
+    // yield the stored description first before checking current against the server
     const last = await mount.describe();
     yield last;
 
     // follow a changed app, and stay with the last packages in an outage
-    const [current] = await reading;
+    const [current] = await Promise.allSettled([mount.describe(undefined, { isCurrent: true })]);
     if (current.status === "fulfilled") {
         if (current.value.digest !== last.digest) {
             yield current.value;

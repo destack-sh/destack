@@ -1,5 +1,5 @@
 import { schema } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { real, text } from "./column.ts";
 import { Composite } from "./composite.ts";
 import { Variant } from "./variant.ts";
@@ -223,11 +223,22 @@ test("write variant conditions", () => {
         { AND: [{ formKind: { isNotNull: true } }] },
         { AND: [{ positionX: { gt: 0 } }] },
     ]);
+});
 
-    // refuse parts without their kind
-    expect(refused(() => shapes.condition({ form: { geo: "ellipse" } }))).toEqual(
-        "TypeError: value of 'form' is invalid: its 'kind' must be one of 'box', 'path', 'embed', 'group'",
-    );
+test("refuse a condition without its kind", async () => {
+    expect([
+        await refusal(() => shapes.condition({ form: { geo: "ellipse" } })),
+        await refusal(() => shapes.condition({ form: { in: ["box"] } })),
+        await refusal(() => shapes.condition({ form: { isNull: false } })),
+    ]).toEqual([
+        [
+            "BAD_REQUEST",
+            "QUERY_INVALID",
+            "condition of 'form' is invalid: its 'kind' must be one of 'box', 'path', 'embed', 'group'",
+        ],
+        ["BAD_REQUEST", "QUERY_INVALID", "condition of 'form' is invalid: must be an object"],
+        ["BAD_REQUEST", "QUERY_INVALID", "condition of 'form' is invalid: 'isNull' must be true"],
+    ]);
 });
 
 test("locate variant parts", () => {

@@ -1,7 +1,7 @@
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     color,
     motion,
@@ -302,12 +302,6 @@ const styles = style.create({
         flexBasis: space[9],
         gap: space[1],
         minWidth: `min(100%, calc(4 * ${size[4]}))`,
-    },
-    line: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     title: {
         fontWeight: weight.medium,
@@ -1193,7 +1187,7 @@ export function PlayerTitle(properties: PlayerElementProperties): JSX.Element {
     return (
         <Show when={options.title}>
             {(title) =>
-                renderElement("div", "player-title", properties, [text.sm, styles.line], {
+                renderElement("div", "player-title", properties, [text.sm, truncate], {
                     get children() {
                         return (
                             <>

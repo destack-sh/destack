@@ -11,6 +11,7 @@ import {
 } from "@destack/object";
 import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -71,9 +72,6 @@ const styles = style.create({
     label: {
         display: "block",
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     included: { fontWeight: weight.semibold },
     excluded: { color: color.mutedForeground, textDecorationLine: "line-through" },
@@ -410,7 +408,9 @@ export function FacetQuickLabel(properties: {
             <ItemMedia xstyle={styles.icon}>
                 <Icon icon={properties.filter.icon} />
             </ItemMedia>
-            <ItemContent xstyle={[styles.label, state.choice === "included" && styles.included]}>
+            <ItemContent
+                xstyle={[truncate, styles.label, state.choice === "included" && styles.included]}
+            >
                 {locale().render(properties.filter.title)}
             </ItemContent>
         </>
@@ -423,7 +423,7 @@ export function FacetTag(properties: {
     readonly tag: ObjectTagRow;
 }): JSX.Element {
     return (
-        <ItemContent xstyle={styles.label}>
+        <ItemContent xstyle={[truncate, styles.label]}>
             <ObjectTag tag={properties.tag} />
         </ItemContent>
     );
@@ -587,6 +587,7 @@ export function FacetLabel(): JSX.Element {
     return (
         <ItemContent
             xstyle={[
+                truncate,
                 styles.label,
                 state.choice === "included" && styles.included,
                 state.choice === "excluded" && styles.excluded,

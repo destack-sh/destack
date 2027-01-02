@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, motion, radius, size, space } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { type Accessor, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
@@ -103,8 +103,6 @@ const styles = style.create({
         color: color.foreground,
         minWidth: 0,
         maxWidth: PAGE_WIDTH,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
     },
 });
 
@@ -189,7 +187,7 @@ export function BreadcrumbLink(properties: BreadcrumbLinkProperties): JSX.Elemen
 export function BreadcrumbPage(
     properties: BreadcrumbElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    return renderElement("span", "breadcrumb-page", properties, styles.page, {
+    return renderElement("span", "breadcrumb-page", properties, [truncate, styles.page], {
         "aria-current": "page",
     });
 }

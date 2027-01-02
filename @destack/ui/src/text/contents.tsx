@@ -1,5 +1,7 @@
+import { TextBlock } from "@destack/object";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import { direction } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
 import { createMemo, For, type JSX, useContext, useEnvironment, useLocale } from "@destack/view";
@@ -76,7 +78,10 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
         <TextVoid block={properties.block}>
             {/* Headings, else a hint to add some */}
             <nav aria-label={locale().render(t.context("label")`Table of contents`)}>
-                <ul {...style.attrs(styles.contents)}>
+                <ul
+                    dir={TextBlock.direction(headings().map(({ block }) => block))}
+                    {...style.attrs(styles.contents)}
+                >
                     <For
                         each={headings()}
                         keyed={({ block }) => block.key}
@@ -91,6 +96,7 @@ export function TextContentsBlock(properties: TextBlockProperties): JSX.Element 
                                 <button
                                     type="button"
                                     {...style.attrs(
+                                        direction.row,
                                         state.hover,
                                         state.hoverText,
                                         styles.contentsLink,

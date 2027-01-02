@@ -176,7 +176,7 @@ test("refuse a failed installation in a follow", async () => {
     );
     const installed = await stacks.installation.get({ scope: spaceId, id: created.id });
     const message =
-        "object 'sheet' records history but reads through 'binder', which has no history";
+        "object 'sheet' records history but reads through 'binder', which has no history: add tracked() to the traits of 'binder'";
     expect({
         followed,
         captured: world.telemetry.take().map((captured) => captured.message),

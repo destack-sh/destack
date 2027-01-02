@@ -1,8 +1,10 @@
 import { Contact } from "@destack/access";
+import { Markdown, Mention } from "@destack/object/markdown";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { note, WIKI_CALLS, wiki } from "../test/wiki.ts";
+import { Text } from "../text/index.ts";
 import {
     ObjectChip,
     ObjectChipAvatar,
@@ -18,6 +20,41 @@ const MANY_CHIPS = 200;
 /** A note identifier that no note has. */
 const MISSING_NOTE = "note-01996ab0-0000-7000-8000-0000000000ff";
 
+/** A text in two languages, with a mention at the start of a line in each. */
+const LANGUAGES = `## Bring the plan today.
+
+Could you send me the photos from Saturday? I want to put them on the page for the team today.
+
+هل يمكنك أن ترسل لي الصور من يوم السبت؟ أريد أن أضعها على صفحة الفريق اليوم.
+
+NOTE has the plan.
+
+NOTE فيها الخطة.
+
+- Bring the plan.
+
+  The plan is on the table.
+
+- أحضر الخطة.
+
+  الخطة على الطاولة.
+
+- [x] Ask the printer.
+- [ ] اسأل المطبعة.
+
+> Do not change the size.
+
+> لا تغير المقاس.
+
+| Paper | ورق |
+|:------|----:|
+| Plain. | عادي. |
+
+\`\`\`
+margin(5);
+\`\`\`
+`;
+
 /** Two notes mentioned in a sentence, one tinted by its color, one plain. */
 export const objectChipNotes = defineScenario({
     of: wiki,
@@ -30,6 +67,17 @@ export const objectChipNotes = defineScenario({
         { count: { text: "Incidents" }, is: 1 },
         { count: { text: "Deploys" }, is: 1 },
     ],
+});
+
+/** A mention at the start of a line, in a text of two languages. */
+export const objectChipLanguages = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "languages",
+    parameters: {},
+    render: () => <Languages />,
+    when: WIKI_CALLS,
+    then: [{ count: { text: "Incidents" }, is: 2 }],
 });
 
 /** Show a note's preview while a person points at its chip. */
@@ -180,6 +228,23 @@ function Missing(): JSX.Element {
             </For>{" "}
             first.
         </p>
+    );
+}
+
+/** Render the text in two languages, with a note at the start of two lines. */
+function Languages(): JSX.Element {
+    // mention the first note
+    const client = useClient({ note });
+    const notes = useQuery(() => client.note.findMany({ orderBy: { title: "desc" }, limit: 1 }));
+
+    return (
+        <For each={notes()}>
+            {(each) => {
+                const mention = Mention.markdown(note.reference(each.scope, each.id), each.title);
+
+                return <Text blocks={Markdown.parse(LANGUAGES.replaceAll("NOTE", mention))} />;
+            }}
+        </For>
     );
 }
 

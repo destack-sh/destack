@@ -8,18 +8,20 @@ import {
     type Condition,
     ObjectFile,
     type ObjectReconciliation,
+    type RecordTimes,
     Report,
     SYNCED,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, nth, present, Uuid } from "@destack/schema";
+import { type JsonObject, nth, present, schema, Uuid } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import {
     type CollectionRecord,
     type Listing,
     RecordWrite,
     type RefusalReason,
+    type WatchInput,
 } from "../declare/collection.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
@@ -28,6 +30,7 @@ import {
     BUSY,
     LOADING,
     SHORTEST_INTERVAL,
+    CLIENT_INTERVAL,
     WAKE_INTERVAL,
     wakeAt,
     WATCHED_INTERVAL,
@@ -72,6 +75,9 @@ const INTERVAL = 60 * 60_000;
 /** The time before the end of a watch at which it is renewed, the longest between two listings. */
 const RENEWAL_MILLISECONDS = 24 * 60 * 60_000;
 
+/** The pause after a home did not answer a watch, an hour. */
+const REQUEST_MILLISECONDS = 60 * 60_000;
+
 /** The longest time between two listings. */
 const LONGEST_INTERVAL = 24 * 60 * 60_000;
 
@@ -98,6 +104,7 @@ type SourceFields = Partial<
         Source,
         | "prunedAt"
         | "cursor"
+        | "format"
         | "listing"
         | "count"
         | "isCreatable"
@@ -206,15 +213,29 @@ export class SourceReconciliation {
         }
     }
 
-    /** Write objects for the person, managed by the source. */
-    async write(step: RecordStep, calls: readonly Call[], manager: Manager): Promise<void> {
+    /** Write objects as the person may, recorded as the app's changes and managed by the source. */
+    async write(
+        step: RecordStep,
+        calls: readonly Call[],
+        manager: Manager,
+        times: RecordTimes | undefined,
+    ): Promise<void> {
         const { scope } = this.row;
         const mutation = { id: step.requestId, calls };
         await this.store.mutate(await step.authorize(), mutation, {
             transaction: step.transaction,
             scope,
             manager,
+            author: this.author,
+            ...(times === undefined ? {} : { times }),
         });
+    }
+
+    /** The app, as whose changes the source's are recorded. */
+    get author(): Subject {
+        const type = this.store.requireType(this.row.parent);
+
+        return Subject.parse(this.store.as(type, this.now).subject);
     }
 
     /** Read the parent, absent while in the trash. */
@@ -258,6 +279,7 @@ export class SourceReconciliation {
         const isRead = page.fields.listing === null && sent.wait === undefined;
         const watch = isRead ? await this.#watch(declaration, provider) : this.row.watch;
         const isNew = watch !== this.row.watch && SourceWatch.isLive(watch, this.now);
+        const isClient = declaration.methods.watch?.by === "client";
 
         // store the progress
         const lateAt = await this.#lateAt();
@@ -283,12 +305,17 @@ export class SourceReconciliation {
                 : fields.listing !== null || isLeft || isNew
                   ? next
                   : this.#isWoken(current)
-                    ? wakeAt({ refilledAt }, next)
+                    ? isClient
+                        ? next
+                        : wakeAt({ refilledAt }, next)
                     : Math.min(
                           plannedAt,
                           this.now +
                               (page.isWaiting && SourceWatch.isLive(watch, this.now)
-                                  ? Math.max(page.interval, WATCHED_INTERVAL)
+                                  ? Math.max(
+                                        page.interval,
+                                        isClient ? CLIENT_INTERVAL : WATCHED_INTERVAL,
+                                    )
                                   : page.interval),
                       );
             const isKnown = this.row.readAt !== null || fields.readAt !== undefined;
@@ -318,24 +345,56 @@ export class SourceReconciliation {
         const { watch } = row;
         const loanId = this.#loanId;
         const isOwn = watch !== null && watch.loanId === loanId;
-        const left = isOwn ? watch.endsAt - now : 0;
+
+        // leave an address without reports
+        if (isOwn && watch.endsAt === null) {
+            return watch;
+        }
+
+        // keep a watch or a refusal until its end
+        const left = isOwn ? (watch.endsAt ?? 0) - now : 0;
         if (watch !== null && left > (watch.state === null ? 0 : RENEWAL_MILLISECONDS)) {
             return watch;
         }
 
-        // read the address the provider reports to
-        const { webhook } = declaration.methods.watch ?? {};
+        // read where the provider reports to
+        const { watch: watched } = declaration.methods;
+        const isClient = watched?.by === "client";
         const address =
-            webhook && (await this.#environment.webhook.address(this.store, row.id, webhook));
+            watched?.by === "webhook"
+                ? await this.#environment.webhook.address(this.store, row.id, watched.webhook)
+                : isClient
+                  ? await this.#receiver()
+                  : undefined;
         if (address === undefined) {
             return null;
+        }
+        // ask again after a pause, with the earlier watch until its end
+        else if ("pause" in address) {
+            return left > 0 ? watch : { state: null, endsAt: now + address.pause, loanId };
         }
 
         // watch the address in place of the account
         const id = Uuid.v4(this.store.environment.random);
-        const made = await provider.watch({ ...address, id });
+        const answer = await provider.watch({ ...address, id });
+        const made = answer === undefined || "kind" in answer ? undefined : answer;
+
+        // log a refusal
+        if (answer !== undefined && "kind" in answer && answer.kind === "refused") {
+            this.store.instruments.log.warn("destack.source.unwatched", {
+                "destack.source.id": row.id,
+                "destack.source.reason": answer.reason,
+                "http.response.status_code": answer.status,
+            });
+        }
+        // leave an address without reports until an update
+        else if (answer !== undefined && "kind" in answer) {
+            return { state: null, endsAt: null, loanId };
+        }
+
+        // replace the earlier watch
         const earlier = isOwn ? watch.state : null;
-        if (made !== undefined && earlier !== null) {
+        if (made !== undefined && earlier !== null && !isClient) {
             await provider.unwatch(earlier);
         }
 
@@ -346,7 +405,52 @@ export class SourceReconciliation {
 
         return made === undefined
             ? { state: null, endsAt: now + RENEWAL_MILLISECONDS, loanId }
-            : { ...made, loanId };
+            : {
+                  ...made,
+                  // renew the watch of a client each day
+                  endsAt: isClient
+                      ? Math.min(made.endsAt, now + 2 * RENEWAL_MILLISECONDS)
+                      : made.endsAt,
+                  loanId,
+              };
+    }
+
+    /** Read what receives the reports about the account, or how long to pause without one. */
+    async #receiver(): Promise<
+        Pick<WatchInput, "receiver" | "token"> | { readonly pause: number }
+    > {
+        // read the address of the loan
+        const { row } = this;
+        const id = this.#loanId;
+        const { webhook, report } = this.#environment;
+        const address = id === null ? undefined : await webhook.loanAddress(id);
+        if (row.loan === null || id === null || address === undefined) {
+            return { pause: RENEWAL_MILLISECONDS };
+        }
+
+        // request the reports
+        try {
+            const { scope } = row.loan;
+            const target = await report(this.store, { scope, id: loan.identifier(id) }, address);
+
+            return target === null
+                ? { pause: RENEWAL_MILLISECONDS }
+                : { receiver: target, token: address.token };
+        } catch (error) {
+            // go on without reports, and capture an internal error
+            const { code, reason } = Failure.of(error);
+            const { instruments } = this.store;
+            if (code === "INTERNAL_SERVER_ERROR") {
+                instruments.captureException(error);
+            } else {
+                instruments.log.warn("destack.source.unwatched", {
+                    "destack.source.id": row.id,
+                    "error.type": reason ?? code,
+                });
+            }
+
+            return { pause: REQUEST_MILLISECONDS };
+        }
     }
 
     /** End the watch of an ended source. */
@@ -360,8 +464,10 @@ export class SourceReconciliation {
         // end it with the account
         try {
             const declaration = await SourceDeclaration.open(this.store, this.row);
-            const provider = await this.#provider(declaration);
-            await provider.unwatch(state);
+            if (declaration.methods.watch?.by === "webhook") {
+                const provider = await this.#provider(declaration);
+                await provider.unwatch(state);
+            }
         } catch (error) {
             // throw internal errors
             if (SourceReconciliation.#problemOf(error) === undefined) {
@@ -402,8 +508,11 @@ export class SourceReconciliation {
         provider: Provider,
         values: JsonObject,
     ): Promise<PageResult> {
-        // continue the current listing
-        const { row, now } = this;
+        // continue the current listing, or list everything in a new format
+        const { now } = this;
+        const row = declaration.isOutdated(this.row)
+            ? { ...this.row, cursor: null, listing: null, count: null }
+            : this.row;
         const isWhole = row.cursor === null;
         const listing = row.listing ?? this.#listing(row.cursor);
         const page = await provider.list({ cursor: listing.cursor, values });
@@ -452,7 +561,10 @@ export class SourceReconciliation {
         const isGone = ({ key, listedAt }: RecordState) =>
             isMarked ? (listedAt ?? 0) < listing.startedAt : !keys.has(key);
         if (!isMarked) {
-            await this.#remove(declaration, await this.#gone(page, isGone));
+            await this.#remove(declaration, [
+                ...(await this.#gone(page, isGone)),
+                ...(await this.#goneInside(declaration, page, keys)),
+            ]);
         }
         // mark unreadable records as listed
         else {
@@ -478,6 +590,7 @@ export class SourceReconciliation {
         const next = { ...listing, waiting: listing.waiting ?? first?.key ?? null };
         const fields = {
             cursor: row.cursor,
+            format: declaration.format,
             isCreatable: page.isCreatable && declaration.methods.create !== undefined,
             unreadable: unreadable.slice(-MAX_UNREADABLE),
             count: (row.count ?? 0) + page.records.length,
@@ -596,7 +709,7 @@ export class SourceReconciliation {
 
     /** Mark records as listed. */
     async #mark(declaration: SourceDeclaration, keys: readonly string[]): Promise<void> {
-        const states = keys.length === 0 ? [] : await this.#states(keys);
+        const states = keys.length === 0 ? [] : await this.#states({ keys });
         const { now: listedAt } = this;
         for (const batch of steps(states)) {
             await this.#step(declaration, async ({ transaction, calls }) => {
@@ -840,7 +953,7 @@ export class SourceReconciliation {
         // find the deleted records
         const { deleted } = page;
         if (typeof deleted !== "string") {
-            const states = deleted.length === 0 ? [] : await this.#states(deleted);
+            const states = deleted.length === 0 ? [] : await this.#states({ keys: deleted });
 
             return states.filter(({ goneAt }) => goneAt === null);
         } else if (deleted === "unknown" || page.next.kind === "page") {
@@ -859,6 +972,45 @@ export class SourceReconciliation {
         }
 
         return absent;
+    }
+
+    /** Find the records that a page lacks inside its whole records. */
+    async #goneInside(
+        declaration: SourceDeclaration,
+        { records, deleted }: Listing,
+        keys: ReadonlySet<string>,
+    ): Promise<readonly RecordState[]> {
+        // skip a full listing, which lacks the same records
+        const whole = records.filter(({ isWhole }) => isWhole);
+        if (deleted === "unlisted" || whole.length === 0) {
+            return [];
+        }
+
+        // find the objects of the whole records
+        const above = await this.#states({ keys: whole.map(({ key }) => key) });
+        const view = this.store.database.snapshot();
+        const found: RecordState[] = [];
+        for (const batch of steps(above)) {
+            // find the objects directly inside
+            const parent = { id: { in: batch.map(({ parentId }) => parentId) } };
+            const scope = this.row.scope;
+            const inside = await Promise.all(
+                declaration.objects
+                    .filter(({ parent: nesting }) => nesting !== undefined)
+                    .map(
+                        async ({ table }) =>
+                            await view.read(table).findMany({ where: { scope, parent } }),
+                    ),
+            );
+            const objects = inside.flat().map((row) => schema.string().parse(row["id"]));
+
+            // find their records
+            for (const some of steps(objects)) {
+                found.push(...(await this.#states({ objects: some })));
+            }
+        }
+
+        return found.filter(({ key, goneAt }) => goneAt === null && !keys.has(key));
     }
 
     /** Count the records with a live object. */
@@ -1036,8 +1188,14 @@ export class SourceReconciliation {
         return (next?.changedAt ?? Infinity) + LATE + 1;
     }
 
-    /** Read the records of the source, all or by key. */
-    async #states(keys?: readonly string[]): Promise<readonly RecordState[]> {
+    /** Read the records of the source, all, by key or by object. */
+    async #states({
+        keys,
+        objects,
+    }: {
+        readonly keys?: readonly string[];
+        readonly objects?: readonly string[];
+    } = {}): Promise<readonly RecordState[]> {
         const { id, key, goneAt, listedAt, parentId, sourceId, values } = record.table;
 
         return await this.store.database
@@ -1048,6 +1206,7 @@ export class SourceReconciliation {
                     eq(sourceId, this.row.id),
                     isNotNull(values),
                     ...(keys === undefined ? [] : [inArray(key, [...keys])]),
+                    ...(objects === undefined ? [] : [inArray(parentId, [...objects])]),
                 ),
             );
     }
@@ -1139,6 +1298,11 @@ export class SourceReconciliation {
         const { now: at } = this;
         const last = this.#failure();
         const since = last?.reason === problem ? last.changedAt : at;
+
+        // take a report of the next sign-in
+        if (problem === "Unauthorized") {
+            await this.#receiver();
+        }
 
         // forget the watch of an account without access
         const isLost = problem === "Unauthorized" || problem === "Forbidden";
