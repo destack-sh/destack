@@ -288,6 +288,8 @@ export class DeviceReplica<
     readonly #clients = new Set<DeviceReplica>();
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
+    /** The running decisions of what the caller may do, by object and log position. */
+    readonly #decisions = new Map<string, Promise<PermissionDecision>>();
     /** The node's queued mutations, predicted here and pushed to the remote. */
     readonly #outbox: Outbox;
     /** The scope's branch types, absent for a client without branches. */
@@ -1777,7 +1779,7 @@ export class DeviceReplica<
 
             return id === null
                 ? await this.#decideNew(this.$type({ packageId, type }))
-                : await this.#decideObject({ packageId, type, scope, id });
+                : await this.#decideOnce({ packageId, type, scope, id });
         };
 
         // decide again as access, the caller's groups or the object's parents change
@@ -1843,6 +1845,26 @@ export class DeviceReplica<
             watch: (signal) => this.#current({ isRefused: () => false }, signal, changes),
             close: async () => {},
         });
+    }
+
+    /** Decide what the caller may do on an object, once for all who ask at a log position. */
+    async #decideOnce(reference: ObjectReference): Promise<PermissionDecision> {
+        // join a decision that runs since the same position
+        const position = await this.$database.log.position();
+        const key = canonicalize([ObjectReference.parse(reference), position]);
+        const running = this.#decisions.get(key);
+        if (running !== undefined) {
+            return await running;
+        }
+
+        // else decide it, and forget the decision once made
+        const deciding = this.#decideObject(reference);
+        this.#decisions.set(key, deciding);
+        try {
+            return await deciding;
+        } finally {
+            this.#decisions.delete(key);
+        }
     }
 
     /** Decide what the caller may do on an object. */
