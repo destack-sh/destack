@@ -790,6 +790,8 @@ export const ALIASES = {
     "flip-horizontal-2": "carets-to-axis-dashed-horizontal",
     "flip-normals": "normals-flip",
     "flip-vertical-2": "carets-to-axis-dashed-vertical",
+    "float-left": "text-wrap-left",
+    "float-right": "text-wrap-right",
     "floating-action-button": "floating-button",
     "flow-map": "chart-flow-map",
     "flowchart-data": "parallelogram",

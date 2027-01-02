@@ -5669,8 +5669,6 @@ export const CATEGORIES = [
             "flex-row",
             "flex-row-reverse",
             "flex-wrap",
-            "float-left",
-            "float-right",
             "frame",
             "frame-center",
             "frame-fill",

@@ -7677,8 +7677,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "layout-hero": ["banner", "landing", "page"],
     "floating-button": ["action", "mobile", "plus"],
     "mega-menu": ["columns", "navigation"],
-    "float-left": ["css", "image", "text", "wrap"],
-    "float-right": ["css", "image", "text", "wrap"],
     subgrid: ["css", "grid", "nested"],
     "grid-snap": ["align", "dots", "magnet"],
     "mesh-gradient": ["color", "warp"],
