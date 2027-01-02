@@ -224,7 +224,7 @@ export function SyncStatus(): JSX.Element {
         if (refusals.length > 0) {
             const groups = [...Map.groupBy(refusals, changeKey).values()];
             const rows = groups.map((each) => refusedRow(nth(each, 0), each.length));
-            const count = locale().render(
+            const title = locale().render(
                 t`${plural(refusals.length, { one: "# change not saved", other: "# changes not saved" })}`,
             );
 
@@ -233,7 +233,7 @@ export function SyncStatus(): JSX.Element {
             const isAlike = rows.length === 1 && detail !== undefined;
 
             return {
-                text: isAlike ? text : count,
+                text: isAlike ? text : title,
                 icon: "triangle-exclamation-point",
                 tone: "danger",
                 rows: isAlike ? [{ ...only, text: detail }] : rows,
