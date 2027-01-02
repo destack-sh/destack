@@ -67,6 +67,22 @@ test("drop a short cut piece and keep a short uncut line", () => {
     ).toBe("M2 12L10 12M2 4L3 4");
 });
 
+test("drop the short end a cut leaves past a corner", () => {
+    // end the line at its corner instead of the 1 unit left above the disc
+    expect(
+        Path.parse("M2 9H12V20")
+            .cut(Region.around([12, 12], 2), 0)
+            .toString(),
+    ).toBe("M2 9L12 9M12 14L12 20");
+
+    // keep an open path's own short end
+    expect(
+        Path.parse("M2 4H12V5M20 4V20")
+            .cut(Region.around([20, 12], 2), 0)
+            .toString(),
+    ).toBe("M2 4L12 4L12 5M20 4L20 10M20 14L20 20");
+});
+
 test("read a path under its group's transform", () => {
     // turn a horizontal line upright
     expect(Figure.read('<g transform="rotate(90 12 12)"><path d="M4 12h16"/></g>').toString()).toBe(

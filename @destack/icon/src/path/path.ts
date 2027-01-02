@@ -7,6 +7,9 @@ const REFINEMENTS = 40;
 /** The shortest piece a cut leaves, in grid units: shorter pieces read as specks at 16px. */
 const MINIMUM = 1.5;
 
+/** The shortest end a cut leaves past a corner, in grid units: shorter ends read as hooks. */
+const TAIL = 2;
+
 /** The widest solid a cut removes whole, in grid units: a point, never a body. */
 const POINT = 4;
 
@@ -339,7 +342,8 @@ export class Path {
                 runs[0] = [...last, ...(runs[0] ?? [])];
             }
             // drop specks, and cut pieces shorter than the island length
-            for (const segments of runs) {
+            for (const whole of runs) {
+                const segments = trimmed(whole, subpath);
                 const length = lengthOf(segments);
                 if (length >= MINIMUM && length >= island) {
                     subpaths.push({ segments, closed: false });
@@ -933,6 +937,53 @@ function kept(segment: Segment, region: Region): readonly (readonly [low: number
     }
 
     return intervals;
+}
+
+/** Drop the short ends a cut leaves past a corner, but never an open subpath's own ends. */
+function trimmed(run: readonly Segment[], subpath: Subpath): Segment[] {
+    // copy the run to shorten
+    const segments = [...run];
+    const { closed } = subpath;
+
+    // drop a hook at the start
+    const [first, second] = segments;
+    const start = subpath.segments[0];
+    if (first !== undefined && second !== undefined && start !== undefined) {
+        const isCut = closed || distanceOf(first.from, start.from) > 1e-6;
+        if (isCut && lengthOf([first]) < TAIL && isCorner(first, second)) {
+            segments.shift();
+        }
+    }
+
+    // drop a hook at the end
+    const [before, last] = [segments.at(-2), segments.at(-1)];
+    const end = subpath.segments.at(-1);
+    if (before !== undefined && last !== undefined && end !== undefined) {
+        const isCut = closed || distanceOf(last.to, end.to) > 1e-6;
+        if (isCut && lengthOf([last]) < TAIL && isCorner(before, last)) {
+            segments.pop();
+        }
+    }
+
+    return segments;
+}
+
+/** Whether two connected segments turn by more than 30 degrees where they meet. */
+function isCorner(before: Segment, after: Segment): boolean {
+    const [ahead, corner, behind] = [pointAt(before, 0.98), before.to, pointAt(after, 0.02)];
+    const turn = angleBetween(
+        corner[0] - ahead[0],
+        corner[1] - ahead[1],
+        behind[0] - corner[0],
+        behind[1] - corner[1],
+    );
+
+    return Math.abs(turn) > Math.PI / 6;
+}
+
+/** Measure the distance between two points. */
+function distanceOf(from: Point, to: Point): number {
+    return Math.hypot(to[0] - from[0], to[1] - from[1]);
 }
 
 /** Measure a run's length along 16 steps of each segment. */
