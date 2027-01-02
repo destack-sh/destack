@@ -5,6 +5,7 @@ import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
     approval,
     archivable,
+    controlled,
     defineAction,
     defineObject,
     definePackage,
@@ -211,6 +212,46 @@ export const draft = defineObject(
     { package: NOTES },
 );
 
+/** Jobs that fail from their check until they end. */
+export const job = defineObject(
+    {
+        name: "job",
+        plural: "jobs",
+        title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
+        scope: space,
+        fields: {
+            /** The principal who created the job. */
+            owner: field.subject().caller(),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+            /** When the controller checks the job next, absent once it ended. */
+            checkAt: field.time().optional(),
+            /** When the job ends. */
+            endsAt: field.time(),
+            /** Since when the job fails, absent while it does not. */
+            failedAt: field.time().optional(),
+        },
+        access: {
+            permissions: { create: through("scope", "manage"), read: relation("owner") },
+            reserved: ["read", "list"],
+        },
+        traits: [
+            controlled({
+                conditions: {
+                    running: {
+                        controller: "run",
+                        title: t`Running`,
+                        reasons: { Failed: t`The job failed.` },
+                        times: { Failed: "failedAt" },
+                    },
+                },
+            }),
+        ],
+    },
+    (method) => ({ create: method.create({ fields: ["title", "checkAt", "endsAt"] }) }),
+    { package: NOTES },
+);
+
 /** Outlines, each a top outline or nested in another, untitled until named. */
 export const outline = defineObject(
     {
@@ -355,6 +396,27 @@ const documentServer: ObjectServer<typeof document> = {
         approve: async (call) => call.update({ approvedBy: Subject.object(call.caller.subject) }),
         answer: async (call) => call.update({ reply: call.input.text }),
     },
+};
+
+/** The jobs' controller. */
+const jobServer: ObjectServer<typeof job> = {
+    controllers: [
+        {
+            name: "run",
+            when: { checkAt: { lte: now } },
+            reconcile: async ({ rows, now: at, observe }) => {
+                for (const row of rows) {
+                    const isEnded = row.endsAt <= at;
+                    await observe(job, row, {
+                        decision: isEnded
+                            ? { status: "true", reason: "Ended", message: "" }
+                            : { status: "false", reason: "Failed", message: "" },
+                        fields: { checkAt: isEnded ? null : row.endsAt },
+                    });
+                }
+            },
+        },
+    ],
 };
 
 /** Write a message of the documents' package, which its catalogs translate. */
@@ -650,6 +712,25 @@ export const folderChanged = defineNotification(
     { package: NOTES },
 );
 
+/** Tells a job's owner that it failed, until it ends. */
+export const jobFailed = defineNotification(
+    {
+        name: "jobFailed",
+        title: t`Failed jobs`,
+        description: t`A job of yours failed.`,
+        icon: "circle-alert",
+        interruption: "active",
+        content: { title: write`Failed` },
+        summary: write`${plural(argument("count"), { one: "# failed job", other: "# failed jobs" })}`,
+        while: {
+            object: job,
+            where: { failedAt: { isNotNull: true } },
+            audience: { kind: "field", field: "owner", reason: "author" },
+        },
+    },
+    { package: NOTES },
+);
+
 /** Every notification the documents application declares. */
 export const notifications = [
     review,
@@ -665,6 +746,7 @@ export const notifications = [
     draftWaiting,
     folderOpen,
     folderChanged,
+    jobFailed,
 ];
 
 /** The documents' package's German catalog, which its build ships. */
@@ -684,13 +766,15 @@ const NOTES_CATALOG: Catalog = {
 export const notesPackage = definePackage(
     {
         ...testIdentity,
-        objects: [document, folder, draft, journal, shelf, outline, meeting, agenda, talk],
+        objects: [document, folder, draft, job, journal, shelf, outline, meeting, agenda, talk],
     },
     { package: NOTES },
 );
 
 /** The documents package's server. */
-export const notesServer = defineServer(notesPackage, { objects: { document: documentServer } });
+export const notesServer = defineServer(notesPackage, {
+    objects: { document: documentServer, job: jobServer },
+});
 
 /** Write the documents' build: its package, notifications and German catalog, on notification. */
 export function openNotesBuild(crypto: Crypto, notification: BuildReader): Promise<BuildReader> {

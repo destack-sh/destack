@@ -41,6 +41,7 @@ import {
     document,
     draft,
     folder,
+    job,
     journal,
     meeting,
     notesPackage,
@@ -351,9 +352,17 @@ export class TestNotification implements AsyncDisposable {
         const subjects = PEOPLE.map(
             (name) => space.universe.person(TestNotification.#email(name)).subject,
         );
-        const created = [document, folder, draft, journal, shelf, outline, meeting, agenda].map(
-            (object) => object.permission("create"),
-        );
+        const created = [
+            document,
+            folder,
+            draft,
+            job,
+            journal,
+            shelf,
+            outline,
+            meeting,
+            agenda,
+        ].map((object) => object.permission("create"));
         await space.role("author", [account.space.permission("list"), ...created], subjects);
 
         // wait for the people's profiles

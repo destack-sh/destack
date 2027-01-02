@@ -2,7 +2,7 @@ import { relationship } from "@destack/object";
 import { Role } from "@destack/access";
 import { expect, test } from "@destack/test";
 import { NotificationContent } from "../notification/content.ts";
-import { draft, folder } from "../test/notes.ts";
+import { draft, folder, job } from "../test/notes.ts";
 import { TestNotification } from "../test/notification.ts";
 
 test("tell an assignee while a draft is due and overdue", async () => {
@@ -229,4 +229,68 @@ test("tell whoever may write a waiting draft, until one of them did", async () =
         [["bob", "Plan: Waiting for you", "requested"]],
         [],
     ]);
+});
+
+test("tell only who may read the object", async () => {
+    // assign an overdue draft to bob
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    const current = await fixture.call("alice", draft.call("get", { ...scope, id: plan.id }));
+    await fixture.call(
+        "alice",
+        draft.call("update", {
+            ...draft.target(current),
+            assignee: fixture.subject("bob"),
+            dueAt: fixture.clock.now() - 1000,
+        }),
+    );
+    const told = async () => {
+        await fixture.simulation.idle();
+
+        return (await fixture.noticesOf("bob"))
+            .filter((row) => row.name === "draftOverdue")
+            .map((row) => NotificationContent.of(row).line());
+    };
+    const unshared = await told();
+
+    // share it with bob, then unshare it
+    const shared = await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
+            role: Role.VIEWER,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    await fixture.call("alice", draft.call("update", { ...draft.target(current), title: "Trip" }));
+    const readable = await told();
+    await fixture.call(
+        "alice",
+        relationship.call("delete", { scope: scope.spaceId, id: shared.id }),
+    );
+    await fixture.call("alice", draft.call("update", { ...draft.target(current), title: "Plan" }));
+    expect([unshared, readable, await told()]).toEqual([[], ["Trip: Overdue"], []]);
+});
+
+test("tell an owner while a job fails", async () => {
+    // create a job that fails before its end
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const start = fixture.clock.now();
+    const [checkAt, endsAt] = [start + 60 * 60_000, start + 120 * 60_000];
+    const input = { ...scope, title: "Backup", checkAt, endsAt };
+    await fixture.call("alice", job.call("create", input));
+    const told = async () =>
+        (await fixture.noticesOf("alice"))
+            .filter((row) => row.name === "jobFailed")
+            .map((row) => NotificationContent.of(row).line());
+
+    // read before the failure, during it and after the end
+    await fixture.reach(checkAt - 60_000);
+    const before = await told();
+    await fixture.reach(checkAt + 60_000);
+    const failed = await told();
+    await fixture.reach(endsAt + 60_000);
+    expect([before, failed, await told()]).toEqual([[], ["Backup: Failed"], []]);
 });
