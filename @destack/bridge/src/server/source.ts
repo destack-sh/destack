@@ -371,7 +371,7 @@ async function leaseOf(
             known: null,
         },
         {
-            query: (request) => call.query(call.self, request),
+            query: (request) => call.queryRemote(request, { scope: lent.scope, object: loan }),
             read: (table) => call.read(table),
         },
     );
