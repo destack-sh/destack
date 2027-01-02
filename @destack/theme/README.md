@@ -10,7 +10,7 @@ You give `defineTheme` a few seeds, which it solves into colors for contrast in 
 1. **Themes**: declare a theme from a few seeds with `defineTheme`, or take a built-in one such as `destackTheme`.
 2. **Display**: compute a theme's custom properties for a person's `Display` with `Theme.variables`.
 3. **Tokens**: style views by role and meaning with `color`, `swatch`, `space` and the other constants of `tokens.stylex`.
-4. **Styles**: share text styles, control states and overlay transitions with `text`, `state` and `transition`.
+4. **Styles**: share text styles, control states and overlay transitions with `text`, `truncate`, `state` and `transition`.
 5. **Motion**: move every part the same way with the `motion` tokens and the shared styles.
 6. **Contrast**: check that every role reads on its ground with `Theme.requireContrast`.
 
