@@ -35,7 +35,12 @@ const EarlierSpec = schema.object({
 });
 
 /** The fields both releases have, apart from what the traits add. */
-const { access: _access, spec: _spec, ...FIELDS } = connection.declared.fields;
+const {
+    access: _access,
+    spec: _spec,
+    expiredAt: _expiredAt,
+    ...FIELDS
+} = connection.declared.fields;
 
 /** A connection of the earlier release, with its protocol beside the specification. */
 const earlierConnection = defineObject(
@@ -65,7 +70,7 @@ const earlierConnection = defineObject(
 /** The tables beside the connections. */
 const NEIGHBORS = Object.values(objectPackage.objects).map((each) => each.table);
 
-test("move the protocol into the specification and delete disconnected connections", async () => {
+test("convert connections of an earlier release", async () => {
     // store a connected and a disconnected account in the earlier release
     await using simulation = testSimulation({ seed: 1, start: START });
     const store = await TestDatabase.create([earlierConnection.table, ...NEIGHBORS], {
@@ -103,20 +108,31 @@ test("move the protocol into the specification and delete disconnected connectio
     });
     const connected = "connection-01996ab0-0000-7000-8000-000000000003";
     const disconnected = "connection-01996ab0-0000-7000-8000-000000000004";
+    const expired = "connection-01996ab0-0000-7000-8000-000000000005";
     await database.transaction(async (transaction) => {
         await transaction
             .insert(earlierConnection.table)
-            .values([row(connected, "Synced"), row(disconnected, "Disconnected")]);
+            .values([
+                row(connected, "Synced"),
+                row(disconnected, "Disconnected"),
+                row(expired, "Expired"),
+            ]);
     });
 
     // migrate to this release
     await database.migrate([connection.table, ...NEIGHBORS], { scope: SPACE });
     const rows = await database.select().from(connection.table).orderBy(connection.table.id);
     expect(
-        rows.map((each) => ({ id: each.id, spec: each.spec, deletedAt: each.deletedAt })),
+        rows.map(({ id, spec: converted, deletedAt, expiredAt }) => ({
+            id,
+            spec: converted,
+            deletedAt,
+            expiredAt,
+        })),
     ).toEqual([
-        { id: connected, spec: { ...spec, protocol }, deletedAt: null },
-        { id: disconnected, spec: { ...spec, protocol }, deletedAt: START },
+        { id: connected, spec: { ...spec, protocol }, deletedAt: null, expiredAt: null },
+        { id: disconnected, spec: { ...spec, protocol }, deletedAt: START, expiredAt: null },
+        { id: expired, spec: { ...spec, protocol }, deletedAt: null, expiredAt: START },
     ]);
 });
 

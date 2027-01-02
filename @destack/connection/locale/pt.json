@@ -33,6 +33,22 @@
             "locations": ["src/package.ts"],
             "translation": "Usar os serviços que você conecta para seus apps"
         },
+        "1bw4pi18s376": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} account}}",
+                "* {{{$count} accounts}}"
+            ],
+            "locations": ["src/object/notification.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$count} conta}} * {{{$count} contas}}"
+        },
+        "1f7c92fadf6f": {
+            "source": "Accounts",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Contas"
+        },
         "1fe2jvfmtagu8": {
             "source": "secret access key",
             "context": "label",
@@ -150,6 +166,11 @@
             "context": "label",
             "locations": ["src/object/connection.ts"],
             "translation": "nome"
+        },
+        "2ta380sezqrm": {
+            "source": "An account you connected needs a new sign-in.",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Uma conta que você conectou precisa de um novo login."
         },
         "2y15qtpwem37s": {
             "source": "Issue",
@@ -314,6 +335,12 @@
             "source": "{$objects} rotated",
             "locations": ["src/object/connection.ts"],
             "translation": "Renovado: {$objects}"
+        },
+        "xd3o3ckwzqo5": {
+            "source": "Sign in again",
+            "context": "title",
+            "locations": ["src/object/notification.ts"],
+            "translation": "Entre novamente"
         }
     }
 }
