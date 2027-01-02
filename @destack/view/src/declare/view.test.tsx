@@ -26,6 +26,9 @@ import { Failure } from "@destack/error";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { Identifier, schema } from "@destack/schema";
 
+/** Load an empty page. */
+const component = async () => ({ default: () => <p /> });
+
 /** The declaring package. */
 const notes = PackageVersion.parse({
     id: PackageId.parse("package-019f7480-0000-7000-8000-000000000001"),
@@ -277,6 +280,51 @@ test("refuse a route with no object, list or title", async () => {
         "ROUTE_INVALID",
         "route '/archive' is invalid: shows no object and lists no type, so it needs a title",
     ]);
+});
+
+test("match fixed paths before objects at the root", () => {
+    // declare notes at the root, before the pages and the phases
+    const noteRoutes = defineRoutes(note, { path: "/", list: component, object: component });
+    const pageRoutes = defineRoutes(page, { list: component, object: component });
+    const view = defineView(
+        {
+            name: "notes",
+            title: t`Notes`,
+            objects: [note, page],
+            routes: [
+                ...Object.values(noteRoutes),
+                ...Object.values(pageRoutes),
+                definePhaseRoute(component),
+            ],
+            component,
+        },
+        { package: notes },
+    );
+
+    // match a note only where no fixed path does
+    const shown = (path: string) => view.routes.find((route) => route.match(path) !== null)?.path;
+    expect({
+        start: view.start()?.path,
+        paths: ["/", "/budget-1", "/pages", "/pages/groceries", "/phases"].map(shown),
+    }).toEqual({
+        start: "/",
+        paths: ["/", "/:note", "/pages", "/pages/:page", "/phases"],
+    });
+});
+
+test("refuse a path that reads as an object at the root", () => {
+    // declare pages at the root, whose keys take any word
+    const routes = Object.values(defineRoutes(page, { path: "/", object: component }));
+    const definition = { name: "pages", title: t`Pages`, objects: [page], component };
+    const declare = () =>
+        defineView(
+            { ...definition, routes: [...routes, definePhaseRoute(component)] },
+            { package: notes },
+        );
+
+    expect(declare).toThrow(
+        "view 'pages' is invalid: path '/phases' also reads as an object of type 'page'",
+    );
 });
 
 test("write route arguments as path texts and references", () => {

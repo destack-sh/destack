@@ -574,6 +574,8 @@ type ObjectParameters<Type extends ObjectType> = Readonly<Record<CamelCase<Type[
 /** The components of a type's routes: the list of its objects, an object's page, or both. */
 export type RoutesDefinition<Type extends ObjectType> =
     | {
+          /** The path of the list, `/` for the type the app is about, by default its plural. */
+          readonly path?: `/${string}`;
           /** The list's title in place of its layout's, by default that or the type's plural. */
           readonly title?: Message;
           /** Load the list of the type's objects. */
@@ -582,6 +584,8 @@ export type RoutesDefinition<Type extends ObjectType> =
           readonly object?: RouteComponent<ObjectParameters<Type>>;
       }
     | {
+          /** The path the objects are below, by default the type's plural. */
+          readonly path?: `/${string}`;
           /** No title without a list. */
           readonly title?: never;
           /** No list of the type's objects. */
@@ -592,7 +596,7 @@ export type RoutesDefinition<Type extends ObjectType> =
 
 /** A type's routes: the list at its plural, an object's page below it by its key. */
 export type Routes<Type extends ObjectType, Definition extends RoutesDefinition<Type>> = {
-    readonly [Key in keyof Definition as Exclude<Key, "title">]: Key extends "list"
+    readonly [Key in keyof Definition as Exclude<Key, "title" | "path">]: Key extends "list"
         ? Route<{}>
         : Route<ObjectParameters<Type>>;
 };
@@ -620,13 +624,13 @@ export function defineScreenRoute(
     return defineRoutes(screen, { object: component }).object;
 }
 
-/** Declare a type's routes: its list at its plural, such as `/tasks`, and `/tasks/:task` below. */
+/** Declare a type's routes: its list, such as `/projects`, and `/projects/:project` below. */
 export function defineRoutes<
     Type extends ObjectType,
     const Definition extends RoutesDefinition<Type>,
 >(type: Type, definition: Definition): Routes<Type, Definition> {
-    // list the type's objects at its plural
-    const path: `/${string}` = `/${Casing.kebab(type.plural)}`;
+    // list the type's objects at the path, its plural by default
+    const path = definition.path ?? (`/${Casing.kebab(type.plural)}` as const);
     const list =
         definition.list === undefined
             ? {}
@@ -640,7 +644,7 @@ export function defineRoutes<
 
     // show one object below the list, under the type's name
     const name = Casing.camel(type.name);
-    const below: `/${string}` = `${path}/:${name}`;
+    const below: `/${string}` = `${path === "/" ? "" : path}/:${name}`;
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the record has the one key the type's name types
     const parameters = { [name]: type } as ObjectParameters<Type>;
     const object =
@@ -724,7 +728,7 @@ export class View<State extends schema.Object = schema.Object> {
     readonly title: Message;
     /** The object types the view reads and changes, wherever its context opens them. */
     readonly objects: readonly ObjectType[];
-    /** The view's routes, the first matching a path showing it. */
+    /** The view's routes, fixed paths first. */
     readonly routes: readonly Route[];
     /** The view's panels, which a shell draws beside its tabs. */
     readonly panels: readonly Panel[];
@@ -770,7 +774,9 @@ export class View<State extends schema.Object = schema.Object> {
         this.name = definition.name;
         this.title = definition.title;
         this.objects = definition.objects ?? [];
-        this.routes = definition.routes ?? [];
+        this.routes = (definition.routes ?? []).toSorted((one, other) =>
+            ViewRoute.compare(one, other),
+        );
         this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
         this.covers = definition.covers ?? [];
         this.widgets = definition.widgets ?? [];
@@ -820,8 +826,11 @@ export class View<State extends schema.Object = schema.Object> {
         return Promise.all([this.component.preload(), ...routes, ...panels]);
     }
 
-    /** Find the first route showing objects of the reference's type, set to show it. */
-    destination(object: ObjectReference): ViewObjectDestination | undefined {
+    /** Find the first route of an object's type, with the object or its row as the parameter. */
+    destination(
+        object: ObjectReference,
+        row: RouteObject = { scope: object.scope, id: object.id },
+    ): ViewObjectDestination | undefined {
         // find the routes with a parameter taking an object of the type
         const found = this.routes.flatMap((route) =>
             Object.entries(route.parameters).flatMap(([name, parameter]) =>
@@ -836,7 +845,7 @@ export class View<State extends schema.Object = schema.Object> {
         if (first === undefined) {
             return undefined;
         }
-        const parameters = { [first.name]: { scope: object.scope, id: object.id } };
+        const parameters = { [first.name]: row };
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the parameter named here takes an object of its type
         return { route: first.route as Route<Readonly<Record<string, ObjectType>>>, parameters };
@@ -987,6 +996,22 @@ export function defineView<State extends schema.Object = schema.Object<{}>>(
         throw ViewError.of(
             "TYPE_INVALID",
             `view '${definition.name}' is invalid: has a route of '${unopened.name}' but does not open '${unopened.name}' objects`,
+        );
+    }
+
+    // refuse a fixed path that reads as an object at the root
+    const routes = definition.routes ?? [];
+    const words = routes
+        .flatMap(({ path }) => path.split("/").slice(1, 2))
+        .filter((word) => /^\w/u.test(word));
+    const [root] = routes
+        .filter(({ path }) => /^\/:\w+$/u.test(path))
+        .flatMap(({ types }) => types);
+    const clash = words.find((word) => root?.address.parse(word) !== undefined);
+    if (root !== undefined && clash !== undefined) {
+        throw ViewError.of(
+            "VIEW_INVALID",
+            `view '${definition.name}' is invalid: path '/${clash}' also reads as an object of type '${root.name}'`,
         );
     }
 
