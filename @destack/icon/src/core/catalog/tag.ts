@@ -7295,4 +7295,13 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "slide-clock": ["clock"],
     "slide-lock": ["lock"],
     "slide-search": ["search"],
+    "slide-next": ["next", "presentation"],
+    "slide-previous": ["presentation", "previous"],
+    "slide-first": ["first", "presentation"],
+    "slide-last": ["last", "presentation"],
+    "slide-link": ["link", "presentation"],
+    "paste-values": ["clipboard", "spreadsheet"],
+    "paste-formula": ["clipboard", "spreadsheet"],
+    "paste-format": ["clipboard", "spreadsheet"],
+    "paste-link": ["clipboard", "spreadsheet"],
 };

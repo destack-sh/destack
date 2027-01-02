@@ -928,6 +928,10 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
 
 /** The icons with a mark inside their container. */
 const INSIDE_MARKS: readonly (readonly [name: string, readonly [base: string, mark: string]])[] = [
+    ["paste-values", ["clipboard", "hash"]],
+    ["paste-formula", ["clipboard", "sigma"]],
+    ["paste-format", ["clipboard", "paintbrush"]],
+    ["paste-link", ["clipboard", "link"]],
     ["keycap-a", ["keycap", "letter-a"]],
     ["keycap-b", ["keycap", "letter-b"]],
     ["keycap-c", ["keycap", "letter-c"]],
@@ -1294,6 +1298,11 @@ const INSIDE_MARKS: readonly (readonly [name: string, readonly [base: string, ma
 
 /** The icons with a mark inside a frame: a circle, square, diamond, octagon or badge. */
 const FRAMED_MARKS: readonly (readonly [name: string, readonly [frame: string, mark: string]])[] = [
+    ["slide-next", ["rectangle-horizontal", "arrow-right"]],
+    ["slide-previous", ["rectangle-horizontal", "arrow-left"]],
+    ["slide-first", ["rectangle-horizontal", "arrow-left-to-line"]],
+    ["slide-last", ["rectangle-horizontal", "arrow-right-to-line"]],
+    ["slide-link", ["rectangle-horizontal", "link"]],
     ["circle-person-arms-spread", ["circle", "person-arms-spread"]],
     ["rectangle-horizontal-plus", ["rectangle-horizontal", "plus"]],
     ["rectangle-horizontal-play", ["rectangle-horizontal", "play"]],
