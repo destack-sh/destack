@@ -1139,10 +1139,10 @@ export interface StampOptions extends Omit<MigrateOptions, "scope"> {
 /** Whether a connection writes its database, or only reads one others write unseen. */
 export type DatabaseConnectionRole = "writer" | "reader";
 
-/** What a connection runs on: its clock, randomness, crypto, compression, telemetry and build. */
+/** What a connection runs on. */
 export type DatabaseEnvironment = Pick<
     Environment,
-    "clock" | "scheduler" | "crypto" | "random" | "compression" | "telemetry" | "build"
+    "clock" | "network" | "scheduler" | "crypto" | "random" | "compression" | "telemetry" | "build"
 >;
 
 /** How a physical connection runs: where, over which channels, and who announces commits. */

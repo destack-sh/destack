@@ -44,11 +44,11 @@ onPostgresql("open no connection once ended", async () => {
         (error: unknown) => errorCode(error),
     );
     const listened = await refusal(
-        pool.listen(
-            "ended",
-            () => undefined,
-            () => undefined,
-        ),
+        pool.listen("ended", {
+            receive: () => undefined,
+            pause: () => undefined,
+            tokens: new Map(),
+        }),
     );
     using[Symbol.dispose]();
 

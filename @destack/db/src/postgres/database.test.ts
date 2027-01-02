@@ -1,5 +1,5 @@
 import postgres from "postgres";
-import { expect, onTestFinished, refusal, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, testOn, vi } from "@destack/test";
 import { present, schema, Uuid } from "@destack/schema";
 import { Commit, typedChannel } from "../channel/channel.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
@@ -15,6 +15,8 @@ import { TestDatabase } from "../test/database.ts";
 import { first, note, revision } from "../log/test/fixture.ts";
 import { LOG_TOPIC } from "../log/schema.ts";
 import { testSimulation } from "@destack/test/world";
+import { SimulatedClock } from "@destack/environment/simulation";
+import { environmentOn } from "../test/environment.ts";
 import { openTables } from "../test/open.ts";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
@@ -42,11 +44,8 @@ onPostgresql(
         const received: Note[] = [];
         const joined = Promise.withResolvers<void>();
         const isReceived = Promise.withResolvers<void>();
-        const listening = typedChannel(
-            postgresChannel(listener, Promise.resolve(name), world),
-            Note,
-        );
-        const sending = typedChannel(postgresChannel(sender, Promise.resolve(name), world), Note);
+        const listening = typedChannel(postgresChannel(listener, name, world), Note);
+        const sending = typedChannel(postgresChannel(sender, name, world), Note);
         const stop = listening.listen({
             receive: (message) => {
                 received.push(message);
@@ -84,8 +83,8 @@ onPostgresql("count a party's message in flight until the other parties receive 
     const world = simulation.environment("test");
     const pool = new PostgresPool(TestDatabase.address(), world, { connections: 2 });
     const name = `destack_test_${Uuid.v4(world.random).replaceAll("-", "")}`;
-    const listening = typedChannel(postgresChannel(pool, Promise.resolve(name), world), Note);
-    const sending = typedChannel(postgresChannel(pool, Promise.resolve(name), world), Note);
+    const listening = typedChannel(postgresChannel(pool, name, world), Note);
+    const sending = typedChannel(postgresChannel(pool, name, world), Note);
     const received: Note[] = [];
     const joined = Promise.withResolvers<void>();
     const stop = listening.listen({
@@ -108,18 +107,85 @@ onPostgresql("count a party's message in flight until the other parties receive 
     await simulation.until(() => received.length > 0);
     await simulation.idle();
 
-    // count the message in flight from its send, leaving the clock where it started
+    // count the send and the delivery in flight, leaving the clock where it started
     expect({
         sent,
         received,
         now: simulation.clock.now(),
         settled: simulation.scheduler.inFlight,
     }).toEqual({
-        sent: 1,
+        sent: 2,
         received: [{ from: "sender", body: "hello" }],
         now: Date.UTC(2026, 9, 1),
         settled: 0,
     });
+});
+
+onPostgresql("listen again after the connection closes", async () => {
+    // listen on a pool whose connections the server lists by name
+    const world = testSimulation().environment("test");
+    const name = `outage-${Uuid.v4(world.random)}`;
+    const pool = new PostgresPool(TestDatabase.address(), world, {
+        connections: 1,
+        settings: { application_name: name },
+    });
+    const sender = new PostgresPool(TestDatabase.address(), world, { connections: 1 });
+    const listening = typedChannel(postgresChannel(pool, name, world), Note);
+    const sending = typedChannel(postgresChannel(sender, name, world), Note);
+    const heard: string[] = [];
+    listening.listen({
+        receive: ({ body }) => heard.push(body),
+        pause: () => heard.push("pause"),
+        resume: () => heard.push("resume"),
+    });
+    onTestFinished(async () => {
+        await Promise.all([listening.close(), sending.close()]);
+        await Promise.all([pool.end(), sender.end()]);
+    });
+    await expect.poll(() => heard).toEqual(["resume"]);
+
+    // close the connection at the server, then send a message
+    await sender.run(
+        world,
+        (client) =>
+            client`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ${name}`,
+    );
+    await expect.poll(() => heard).toEqual(["resume", "pause", "resume"]);
+    sending.notify({ from: "sender", body: "hello" });
+    await expect.poll(() => heard).toEqual(["resume", "pause", "resume", "hello"]);
+});
+
+onPostgresql("listen and send again after failures", async () => {
+    // fail the first listen
+    const world = environmentOn(new SimulatedClock(Date.UTC(2026, 0, 1)));
+    const name = `outage-${Uuid.v4(world.random)}`;
+    const pool = new PostgresPool(TestDatabase.address(), world, { connections: 1, wait: 50 });
+    vi.spyOn(pool, "listen").mockRejectedValueOnce(new Error("connection closed"));
+    const channel = typedChannel(postgresChannel(pool, name, world), Note);
+    const sending = typedChannel(postgresChannel(pool, name, world), Note);
+    onTestFinished(async () => {
+        await Promise.all([channel.close(), sending.close()]);
+        await pool.end();
+    });
+    const received: Note[] = [];
+    const joined = vi.fn();
+    channel.listen({
+        receive: (message) => received.push(message),
+        resume: joined,
+    });
+    const pass = () => world.clock.advance(1_000);
+    await expect.poll(() => (pass(), joined.mock.calls.length)).toBe(1);
+
+    // reserve the one connection past the wait of the first send
+    const reserved = await pool.reserve(world);
+    const reserving = vi.spyOn(pool, "reserve");
+    sending.notify({ from: "sender", body: "hello" });
+    pass();
+    await expect.poll(() => (pass(), reserving.mock.calls.length)).toBeGreaterThan(1);
+
+    // receive the message once the connection is free
+    pool.release(reserved);
+    await expect.poll(() => (pass(), received)).toEqual([{ from: "sender", body: "hello" }]);
 });
 
 /** The test database collating text by ICU's English order, where `_` < `a` < `B`. */

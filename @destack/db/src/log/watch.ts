@@ -38,22 +38,18 @@ export class CommitWatch {
     readonly #versions: Map<string, number>;
     /** The latest version given, counting every commit received and every expiry. */
     #version = 0;
-    /** Whether the watch receives other writers' commits: delivery started and has not failed. */
+    /** Whether the watch receives other writers' commits now. */
     #isListening = false;
     /** The readers waiting for the next commit. */
-    readonly #waiting = new Set<(failure?: unknown) => void>();
+    readonly #waiting = new Set<() => void>();
     /** The tables committed since each waiting reader's last check. */
     readonly #committed = new Set<Set<string>>();
     /** Stop listening for other writers' commits. */
     #stop?: () => Promise<void>;
-    /** The failure that ended listening. */
-    #failure?: { readonly error: unknown };
-    /** Settle once the watch receives others' commits or stops, failing as listening fails. */
+    /** Settle once the watch first receives others' commits, or stops. */
     readonly listening: Promise<void>;
     /** Settle the listening wait. */
     readonly #settleListening: () => void;
-    /** Fail the listening wait. */
-    readonly #failListening: (error: unknown) => void;
     /** The latest committed sequence an announced commit or a head read saw, else zero. */
     #sequence = 0;
     /** The log and epoch a committed head read last saw, absent before one or after a restart. */
@@ -105,11 +101,9 @@ export class CommitWatch {
         this.#versions = new Map(LOG_TABLES.map((table) => [table, 0]));
 
         // receive a sole writer's commits at once, and other writers' once listening
-        const { promise, resolve, reject } = Promise.withResolvers<void>();
-        promise.catch(() => undefined);
+        const { promise, resolve } = Promise.withResolvers<void>();
         this.listening = promise;
         this.#settleListening = resolve;
-        this.#failListening = reject;
         if (channel === undefined) {
             resolve();
         }
@@ -205,10 +199,7 @@ export class CommitWatch {
 
     /** Whether the watch receives every commit: a sole writer's, a channel's, never a reader's. */
     get isComplete(): boolean {
-        return (
-            this.#role === "writer" &&
-            (this.#channel === undefined || (this.#isListening && this.#failure === undefined))
-        );
+        return this.#role === "writer" && (this.#channel === undefined || this.#isListening);
     }
 
     /** Watch declared tables from now on, some of whose commits the database announces itself. */
@@ -326,19 +317,6 @@ export class CommitWatch {
         }
     }
 
-    /** Fail every waiting and later reader. */
-    fail(error: unknown): void {
-        // record the failure, end the listening wait and wake the readers
-        this.#failure = { error };
-        this.#isListening = false;
-        this.#failListening(error);
-        const waiting = [...this.#waiting];
-        this.#waiting.clear();
-        for (const wake of waiting) {
-            wake(error);
-        }
-    }
-
     /** Wait until a check of the newly committed tables passes. */
     async waitUntil(
         check: (tables: ReadonlySet<string>) => Promise<boolean>,
@@ -357,11 +335,6 @@ export class CommitWatch {
             // listen for other writers' commits
             await this.#listened(signal);
             while (!signal.aborted) {
-                // fail on a failed channel
-                if (this.#failure) {
-                    throw this.#failure.error;
-                }
-
                 // register before the check
                 const next = this.#next(signal);
                 const tables: ReadonlySet<string> = new Set(committed);
@@ -613,7 +586,7 @@ export class CommitWatch {
                 return;
             }
 
-            // end at the abort, or once listening settles or fails, with no listener left
+            // end at the abort, or once listening settles, with no listener left
             const abort = () => resolve();
             const settle = () => {
                 signal.removeEventListener("abort", abort);
@@ -621,7 +594,7 @@ export class CommitWatch {
             };
             signal.addEventListener("abort", abort, { once: true });
             this.listen();
-            this.listening.then(settle, settle);
+            this.listening.then(settle).catch(reportError);
         });
     }
 
@@ -632,8 +605,8 @@ export class CommitWatch {
             return { settled: Promise.resolve(), cancel: () => {} };
         }
 
-        // end at the next commit or failure, or at the abort or cancel
-        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        // end at the next commit, or at the abort or cancel
+        const { promise, resolve } = Promise.withResolvers<void>();
         const close = abortTrace.open(abortTrace.begin());
         const end = () => {
             // take the wait out with its listeners
@@ -642,14 +615,10 @@ export class CommitWatch {
             signal.removeEventListener("abort", end);
             resolve();
         };
-        const wake = (failure?: unknown) => {
+        const wake = () => {
             close();
             signal.removeEventListener("abort", end);
-            if (failure === undefined) {
-                resolve();
-            } else {
-                reject(failure);
-            }
+            resolve();
         };
         this.#waiting.add(wake);
         signal.addEventListener("abort", end, { once: true });
@@ -697,7 +666,6 @@ export class CommitWatch {
                 this.#settleListening();
                 this.#wake("every");
             },
-            fail: (error) => this.fail(error),
             pause: () => {
                 // stop trusting what readers stored until delivery resumes, starting the next round
                 this.#isListening = false;

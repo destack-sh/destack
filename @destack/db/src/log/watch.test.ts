@@ -1,5 +1,11 @@
-import { expect, test } from "@destack/test";
-import { type Channel, type ChannelListener, type Commit, DELIVERED } from "../channel/channel.ts";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import {
+    type Channel,
+    type ChannelListener,
+    Commit,
+    DELIVERED,
+    typedChannel,
+} from "../channel/channel.ts";
 import { present } from "@destack/schema";
 import { CommitWatch } from "./watch.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -170,4 +176,48 @@ test("trim cached tail entries past the byte bound", () => {
         fromStart: undefined,
         newest: [16, 17, 18, 19, 20],
     });
+});
+
+test("wake every reader after an unreadable message", async () => {
+    // wait for a commit on a channel whose delivery the test drives
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
+    onTestFinished(() => report.mockRestore());
+    let listening: ChannelListener<unknown> | undefined;
+    const channel: Channel<unknown> = {
+        notify: () => undefined,
+        listen: (given) => {
+            listening = given;
+
+            return () => undefined;
+        },
+        delivery: () => DELIVERED,
+        close: async () => {},
+    };
+    const scope = TelemetryScope.of(import.meta.destack.package, Telemetry.none(testHost().clock));
+    const watch = new CommitWatch(
+        typedChannel(channel, Commit),
+        new Set(),
+        "writer",
+        scope,
+        "test",
+    );
+    watch.declare(["log_note"], ["log_note"]);
+    const checked: string[][] = [];
+    const waiting = watch.waitUntil(async (tables) => {
+        checked.push([...tables]);
+
+        return checked.length === 2;
+    }, new AbortController().signal);
+    const listener = present(listening, "the watch's listener");
+    listener.resume?.();
+    await expect.poll(() => checked.length).toBe(1);
+
+    // check every table again, and trust delivery from there
+    listener.receive({ kind: "unknown" });
+    await waiting;
+    expect({ woken: checked[1], isComplete: watch.isComplete }).toEqual({
+        woken: ["log_note"],
+        isComplete: true,
+    });
+    expect(report).toHaveBeenCalledTimes(1);
 });

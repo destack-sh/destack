@@ -12,14 +12,12 @@ export interface Channel<Message> {
     readonly close: () => Promise<void>;
 }
 
-/** A party listening on a channel: what it receives, and how delivery starts, ends and fails. */
+/** A party listening on a channel: what it receives, and how delivery starts and stops. */
 export interface ChannelListener<Message> {
     /** Receive another party's message. */
     readonly receive: (message: Message) => void;
-    /** Recheck once delivery starts or starts again. */
+    /** Read again once delivery starts or starts again. */
     readonly resume?: () => void;
-    /** Fail once delivery fails. */
-    readonly fail?: (error: unknown) => void;
     /** Stop trusting delivery once it is lost, until it resumes. */
     readonly pause?: () => void;
 }
@@ -49,7 +47,7 @@ export const Commit = schema.object({
 /** A commit announced on a database's channel. */
 export type Commit = schema.Infer<typeof Commit>;
 
-/** Type a channel's messages by a schema, failing delivery on a message it refuses. */
+/** Type a channel's messages by a schema, reporting a message the schema refuses. */
 export function typedChannel<Message>(
     channel: Channel<unknown>,
     message: schema.Schema<Message>,
@@ -62,14 +60,14 @@ export function typedChannel<Message>(
             channel.listen({
                 ...listener,
                 receive: (value) => {
-                    // deliver a parsed message, and fail on one the schema refuses
+                    // deliver a message, and start the listener again after one the schema refuses
                     const parsed = message.safeParse(value);
                     if (parsed.success) {
                         listener.receive(parsed.data);
-                    } else if (listener.fail !== undefined) {
-                        listener.fail(parsed.error);
                     } else {
-                        throw parsed.error;
+                        reportError(parsed.error);
+                        listener.pause?.();
+                        listener.resume?.();
                     }
                 },
             }),
