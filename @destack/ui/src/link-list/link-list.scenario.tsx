@@ -1,12 +1,12 @@
+import { ObjectPermalink } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import type { JSX, LinkAttributes } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
 import { LinkItem, LinkList } from "./link-list.tsx";
 
 /** A link to nowhere. */
 const LINK: LinkAttributes = {
     href: "#",
-    [ObjectPath.attribute]: undefined,
+    [ObjectPermalink.attribute]: undefined,
     onClick: (event) => event.preventDefault(),
 };
 

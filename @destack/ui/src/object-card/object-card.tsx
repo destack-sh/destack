@@ -400,7 +400,7 @@ export function ObjectCardLink(properties: ObjectCardLinkProperties): JSX.Elemen
                 styles.link,
                 properties.variant === "plain" ? styles.plain : styles.framed,
             )}
-            {...navigation.link(properties.reference)}
+            {...navigation.link(properties.reference, appearance.object())}
             aria-label={appearance()?.title}
         >
             <AsyncBoundary fallback={<div {...style.attrs(styles.waiting)} />}>

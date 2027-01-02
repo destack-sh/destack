@@ -1,3 +1,5 @@
+import { useShell } from "@destack/view/frame";
+import { HOME_INSTALLATION } from "@destack/account/object";
 import { principal, anyone, type RoleName, Role } from "@destack/access";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { argument, type Message, t } from "@destack/locale";
@@ -5,6 +7,7 @@ import * as style from "@destack/style";
 import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
+    ObjectPermalink,
     Action,
     type Choice,
     ChoiceValue,
@@ -38,7 +41,7 @@ import {
     useQuery,
     useSubjects,
 } from "@destack/view";
-import { LINK_PARAMETER, ObjectPath } from "@destack/view/declare";
+import { ViewAddress, LINK_PARAMETER } from "@destack/view/declare";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Avatar, AvatarFallback, SubjectAvatar, useSubjectTitle } from "../avatar/index.ts";
 import { Button } from "../button/index.ts";
@@ -478,12 +481,15 @@ export function ObjectAccess(properties: {
     const isEnded = (share: Share) =>
         share.isMemberOnly && readers()?.has(Subject.key(share.subject)) === false;
 
-    // address the object at the shell's origin, else the page's
-    const mount = useMount();
+    // address the object at the shell, else at the page's origin
+    const shell = useShell();
     const address = () => {
-        const origin = mount().host?.origin ?? document.location.origin;
+        const permalink = ViewAddress.path({
+            installation: HOME_INSTALLATION,
+            path: ObjectPermalink.of(reference()),
+        });
 
-        return new URL(ObjectPath.of(reference()), origin);
+        return new URL(shell?.address(reference()) ?? permalink, document.location.origin);
     };
 
     // offer the principals without access

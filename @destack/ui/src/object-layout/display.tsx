@@ -37,6 +37,7 @@ import { type ObjectLayoutDrop, useObjectLayoutDrop, useObjectLayoutTransfer } f
 import { bar } from "../shell/bands.stylex.ts";
 import { createContainer, createNarrow } from "../position/index.ts";
 import {
+    LookupObject,
     type Accessor,
     ActionRegistry,
     createContext,
@@ -407,8 +408,8 @@ function useLayoutNavigation(query: ObjectLayoutDisplayProperties<ObjectRow>["qu
 
     return {
         ...navigation,
-        link: (reference) => {
-            const link = navigation.link(reference);
+        link: (reference, found) => {
+            const link = navigation.link(reference, found);
 
             // show an object beside the list where a plain press would open it here
             return link === undefined || !isPeek(reference)
@@ -1109,7 +1110,10 @@ export function ObjectLayoutGalleryItem(
     const navigation = useObjectNavigation();
     const reference = () => display.object.reference(properties.row.scope, properties.row.id);
     const open = () => {
-        const link = navigation.link(display.object.page(properties.row));
+        const link = navigation.link(
+            display.object.page(properties.row),
+            LookupObject.page(display.object, properties.row),
+        );
 
         return link === undefined
             ? {}

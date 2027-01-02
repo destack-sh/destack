@@ -9,12 +9,12 @@ export function useFrameNavigation(view: View): ObjectNavigation {
     const link = useLink(view);
 
     return {
-        link: (reference) =>
+        link: (reference, found) =>
             host === null && view.destination(reference) === undefined
                 ? undefined
-                : link.object(reference),
+                : link.object(reference, found),
         open: (reference, placement) => link.open(reference, placement),
         enter: (reference) => link.enter(reference),
-        show: (location, placement) => link.show(location, placement),
+        show: (path, placement) => link.show(path, placement),
     };
 }

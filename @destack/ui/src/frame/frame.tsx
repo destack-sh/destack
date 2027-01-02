@@ -471,7 +471,8 @@ function FramePanels(properties: {
                         document.activeElement.blur();
                     }
                 },
-                show: (location, placement) => link.show(location, placement),
+                path: () => undefined,
+                show: (path, placement) => link.show(path, placement),
                 run,
                 blur: (direction) => {
                     // step the focus from the panel, round the page's ends

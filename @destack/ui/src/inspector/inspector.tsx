@@ -640,7 +640,9 @@ export function InspectorItem(properties: { readonly reference: ObjectReference 
                     xstyle={text.sm}
                     choice={Choice.object(properties.reference, shown())}
                 >
-                    <LinkListItemTitle link={navigation?.link(properties.reference)}>
+                    <LinkListItemTitle
+                        link={navigation?.link(properties.reference, appearance.object())}
+                    >
                         <LineText text={shown().title} />
                     </LinkListItemTitle>
                 </LinkListItem>

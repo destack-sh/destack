@@ -1,4 +1,4 @@
-import { ObjectAppearance, Place, Transfer } from "@destack/object";
+import { ObjectPermalink, ObjectAppearance, Place, Transfer } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import {
     createSignal,
@@ -9,7 +9,6 @@ import {
     useLocale,
     useObjects,
 } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
 import { useShell } from "@destack/view/frame";
 import { makeEventListener } from "@destack/view/primitives/event-listener";
 import { createMediaQuery } from "@destack/view/primitives/media";
@@ -116,7 +115,7 @@ export function useObjectDrag(): void {
 /** List the objects at an element: the one shown there, with those selected beside that one. */
 function objectsAt(places: readonly Place[], element: Element): readonly ObjectReference[] {
     // read the object shown there
-    const shown = ObjectPath.from(element.getAttribute(ObjectPath.attribute) ?? "");
+    const shown = ObjectPermalink.from(element.getAttribute(ObjectPermalink.attribute) ?? "");
     const own = shown ?? Place.one(places);
 
     // take the selection where the object is a part of the selection

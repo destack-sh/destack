@@ -75,6 +75,7 @@ const QUIET: FrameShell = {
     traverse: () => {},
     leave: () => {},
     open: () => {},
+    path: () => undefined,
     show: () => {},
     run: () => {},
     blur: () => {},

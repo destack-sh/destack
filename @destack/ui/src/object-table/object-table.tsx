@@ -9,6 +9,7 @@ import * as style from "@destack/style";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { JsonValue, nth, present } from "@destack/schema";
 import {
+    LookupObject,
     type Accessor,
     createContext,
     createEffect,
@@ -497,7 +498,11 @@ export function ObjectTableTitle(properties: ObjectTableTitleProperties): JSX.El
     const appearance = useAppearance(properties.object);
     const face = () => appearance(properties.row);
     const navigation = useContext(ObjectNavigationContext);
-    const link = () => navigation?.link(properties.object.page(properties.row));
+    const link = () =>
+        navigation?.link(
+            properties.object.page(properties.row),
+            LookupObject.page(properties.object, properties.row),
+        );
     const content = () => (
         <>
             <ChoiceIcon choice={{ value: properties.row.id, ...face() }} />

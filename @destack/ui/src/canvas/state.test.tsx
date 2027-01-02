@@ -1,10 +1,9 @@
 import { t } from "@destack/locale";
-import { ImageAdjustment, ImageCrop, Preset } from "@destack/object";
+import { ObjectPermalink, ImageAdjustment, ImageCrop, Preset } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
-import { ObjectPath } from "@destack/view/declare";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { Outline } from "./outline.ts";
 import {
@@ -16,6 +15,11 @@ import {
     CanvasState,
 } from "./state.ts";
 import { type CanvasBox, type CanvasEnd, CanvasForm, type CanvasShape } from "./shape.ts";
+
+/** A shell that reads the objects of permalinks. */
+const SHELL = {
+    object: (address: string) => ObjectPermalink.from(URL.parse(address)?.pathname ?? ""),
+};
 
 /** The look every shape of these tests takes. */
 const LOOK = {
@@ -1220,10 +1224,11 @@ test("embed dropped objects side by side where they land", () => {
             id,
         }),
     );
-    const addresses = pages.map((page) => `https://ada.space.test${ObjectPath.of(page)}`);
+    const addresses = pages.map((page) => `https://ada.space.test${ObjectPermalink.of(page)}`);
     const { canvas, drafts } = canvasOf([]);
     canvas.paste(
         { getData: (type) => (type === "text/plain" ? addresses.join("\n") : "") },
+        SHELL,
         { x: 400, y: 100 },
     );
 
@@ -1259,9 +1264,12 @@ test("copy shapes to a clipboard and paste them a step on, or text in the middle
 
     // paste them into another canvas, then paste plain text
     const pasted = canvasOf([]);
-    pasted.canvas.paste(transfer);
+    pasted.canvas.paste(transfer, SHELL);
     const written = canvasOf([]);
-    written.canvas.paste({ getData: (type) => (type === "text/plain" ? " Ship it \n" : "") });
+    written.canvas.paste(
+        { getData: (type) => (type === "text/plain" ? " Ship it \n" : "") },
+        SHELL,
+    );
 
     // the box lands a step on, its arrow bound to the copy and freed where it met the other
     expect({
@@ -1298,10 +1306,10 @@ test("paste links to objects as cards, and a link in a sentence as text", () => 
             id: `task-01996ab0-0000-7000-8000-00000000000${id}`,
         }),
     );
-    const links = tasks.map((task) => `https://ada.space.test${ObjectPath.of(task)}`);
+    const links = tasks.map((task) => `https://ada.space.test${ObjectPermalink.of(task)}`);
     const { canvas, drafts } = canvasOf([]);
     const paste = (text: string) =>
-        canvas.paste({ getData: (type) => (type === "text/plain" ? text : "") });
+        canvas.paste({ getData: (type) => (type === "text/plain" ? text : "") }, SHELL);
     paste(links.join("\n"));
     paste(`See ${String(links[0])}`);
 
@@ -1333,8 +1341,8 @@ test("paste past the copies already there", () => {
     };
     canvas.select(["a"]);
     canvas.copy(transfer);
-    canvas.paste(transfer);
-    canvas.paste(transfer);
+    canvas.paste(transfer, SHELL);
+    canvas.paste(transfer, SHELL);
 
     expect(drafts.map(({ x, y }) => ({ x, y }))).toEqual([
         { x: 8, y: 8 },
@@ -1501,9 +1509,12 @@ test("export and import shapes as JSON", () => {
     const imported = canvasOf([]);
     const selected = imported.canvas.import(json);
     const pasted = canvasOf([]);
-    const isPasted = pasted.canvas.paste({
-        getData: (type) => (type === "text/plain" ? json : ""),
-    });
+    const isPasted = pasted.canvas.paste(
+        {
+            getData: (type) => (type === "text/plain" ? json : ""),
+        },
+        SHELL,
+    );
     const refused = canvasOf([]);
 
     // expect the shapes at their places

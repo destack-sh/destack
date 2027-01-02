@@ -1,6 +1,7 @@
 import type { IconName } from "@destack/icon";
 import { argument, type Message, type NumberFormat, t } from "@destack/locale";
 import {
+    ObjectPermalink,
     customizable,
     type Action,
     ActionInput,
@@ -76,7 +77,6 @@ import {
 import { Input } from "../input/index.ts";
 import { Editable, EditableInput } from "../editable/index.ts";
 import { Icon } from "../icon/index.ts";
-import { ObjectPath } from "@destack/view/declare";
 import { linkRowMarker } from "../link-list/marker.stylex.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { LineText } from "../line-text/index.ts";
@@ -1491,7 +1491,7 @@ function ObjectPropertyLink(properties: { readonly reference: ObjectReference })
     const locale = useLocale();
     const appearance = useObjectAppearance(() => properties.reference);
     const navigation = useContext(ObjectNavigationContext);
-    const link = () => navigation?.link(properties.reference);
+    const link = () => navigation?.link(properties.reference, appearance.object());
 
     return (
         <Show when={link()}>
@@ -2087,7 +2087,7 @@ export function ObjectPropertyContent(properties: {
     const path = () => {
         const shown = reference();
 
-        return shown === undefined ? undefined : ObjectPath.of(shown);
+        return shown === undefined ? undefined : ObjectPermalink.of(shown);
     };
     const isObject = untrack(reference) !== undefined;
     const placed = place(() => Place.current(present(reference(), "the object of the line")));
@@ -2095,7 +2095,7 @@ export function ObjectPropertyContent(properties: {
     return (
         <div
             ref={isObject ? placed : undefined}
-            {...{ [ObjectPath.attribute]: path() }}
+            {...{ [ObjectPermalink.attribute]: path() }}
             data-slot="object-property-content"
             {...style.attrs(styles.item, linkRowMarker)}
         >

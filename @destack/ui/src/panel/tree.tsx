@@ -1,6 +1,12 @@
 import type { Message } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
-import { type Action, ObjectRow, type ObjectType, TITLE_LINE } from "@destack/object";
+import {
+    ObjectPermalink,
+    type Action,
+    ObjectRow,
+    type ObjectType,
+    TITLE_LINE,
+} from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { isSameList, present, schema } from "@destack/schema";
 import { state } from "@destack/theme/state";
@@ -29,7 +35,6 @@ import {
     useQuery,
     useSelection,
 } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
 import { FrameBadge, useShell } from "@destack/view/frame";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
@@ -508,7 +513,7 @@ export function ObjectTree(properties: {
                     >
                         <TreeItemRow
                             {...{
-                                [ObjectPath.attribute]: ObjectPath.of(
+                                [ObjectPermalink.attribute]: ObjectPermalink.of(
                                     type.reference(row().scope, row().id),
                                 ),
                             }}

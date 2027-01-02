@@ -1,5 +1,5 @@
 import { principal } from "@destack/access";
-import { ObjectAppearance } from "@destack/object";
+import { ObjectPermalink, ObjectAppearance } from "@destack/object";
 import type { Localization } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -9,6 +9,7 @@ import { swatches } from "@destack/theme/swatch";
 import { color, icon, radius, space, width } from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import {
+    type LookupObject,
     type Accessor,
     Boundary,
     createContext,
@@ -22,8 +23,7 @@ import {
     useLocale,
     useObjectAppearance,
 } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
-import type { FrameLocation, FramePlacement } from "@destack/view/frame";
+import type { FramePlacement } from "@destack/view/frame";
 import { useObjectDraggable } from "../drag/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
@@ -43,13 +43,13 @@ import { LineText } from "../line-text/index.ts";
 /** Link and open objects and show apps' locations, on the view's own route or through the shell. */
 export interface ObjectNavigation {
     /** Link an object to its page, none where nothing opens it. */
-    readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
+    readonly link: (reference: ObjectReference, found?: LookupObject) => LinkAttributes | undefined;
     /** Open an object's page where the placement asks. */
     readonly open: (reference: ObjectReference, placement: LinkPlacement) => void;
     /** Open an object's page here and move the focus into it, as after creating it. */
     readonly enter: (reference: ObjectReference) => void;
-    /** Show a location of an app, such as another app's list, where the placement asks. */
-    readonly show: (location: FrameLocation, placement: FramePlacement) => void;
+    /** Show the page at a path of the space, such as another app's list. */
+    readonly show: (path: string, placement: FramePlacement) => void;
 }
 
 /** The frame's object navigation, null outside a frame. */
@@ -149,6 +149,8 @@ interface ObjectChipState {
     readonly reference: ObjectReference;
     /** The name a contact's source gives. */
     readonly name: string | undefined;
+    /** The object with its row, undefined until the view has the row. */
+    readonly found: LookupObject | undefined;
     /** How it looks, or how its waiting, missing or failed read shows. */
     readonly appearance: Accessor<ObjectAppearance>;
     /** Whether the object is read, which its preview needs. */
@@ -181,6 +183,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
         get name() {
             return properties.name;
         },
+        found: undefined,
         appearance: () => absent(status, locale()),
         isRead: false,
         isWaiting: status === "waiting",
@@ -232,13 +235,13 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     const rest = omit(properties, "variant", "xstyle");
     const swatch = () => swatches[chip.appearance().color ?? "accent"];
     const look = () => (properties.variant === "plain" ? styles.plain : styles.tint(swatch().tint));
-    const link = () => navigation?.link(chip.reference);
+    const link = () => navigation?.link(chip.reference, chip.found);
 
     return (
         <HoverCardTrigger
             data-variant={properties.variant ?? "tint"}
             {...link()}
-            {...{ [ObjectPath.attribute]: ObjectPath.of(chip.reference) }}
+            {...{ [ObjectPermalink.attribute]: ObjectPermalink.of(chip.reference) }}
             {...useObjectDraggable()}
             {...rest}
             xstyle={[
@@ -362,6 +365,9 @@ function Found(properties: {
         },
         get name() {
             return properties.name;
+        },
+        get found() {
+            return appearance.object();
         },
         appearance: () => appearance() ?? absent(isWaiting() ? "waiting" : "missing", locale()),
         get isRead() {

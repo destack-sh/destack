@@ -35,7 +35,7 @@ export function PanelMenuObject(properties: {
         <PanelMenuItem ref={place(() => Place.current(properties.reference))}>
             <PanelMenuButton
                 active={isActive()}
-                {...link.object(properties.reference)}
+                {...link.object(properties.reference, appearance.object())}
                 {...useObjectDraggable()}
             >
                 <ObjectIcon reference={properties.reference} appearance={appearance()} />

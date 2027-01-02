@@ -1,3 +1,4 @@
+import type { Shell } from "@destack/view/frame";
 import {
     CanvasBox,
     EMBED_CARD,
@@ -25,7 +26,6 @@ import {
 } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
-import { ObjectPath } from "@destack/view/declare";
 import { placeItems } from "../action/place.ts";
 import { Scroll } from "../position/index.ts";
 import { Outline } from "./outline.ts";
@@ -2927,7 +2927,11 @@ export class CanvasState {
     }
 
     /** Draw copied shapes, or linked objects or text at a point, answering whether it drew any. */
-    paste(transfer: Pick<DataTransfer, "getData">, at = this.middle()): boolean {
+    paste(
+        transfer: Pick<DataTransfer, "getData">,
+        shell: Pick<Shell, "object"> | null,
+        at = this.middle(),
+    ): boolean {
         // place copied shapes or pasted JSON
         const text = transfer.getData("text/plain").trim();
         const html = new DOMParser().parseFromString(transfer.getData("text/html"), "text/html");
@@ -2939,7 +2943,7 @@ export class CanvasState {
             return true;
         }
         // embed the objects of copied links as cards
-        const { objects } = Transfer.read(transfer, (address) => ObjectPath.from(address));
+        const { objects } = Transfer.read(transfer, (address) => shell?.object(address));
         if (objects.length > 0) {
             this.embed(
                 objects.map(({ object }) => ({ object, ...EMBED_CARD })),

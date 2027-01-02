@@ -261,7 +261,9 @@ export function ObjectChildrenItem(properties: ObjectChildrenItemProperties): JS
                 ref={place(() => Place.current(reference()))}
                 choice={{ value: properties.row.id, ...appearance(properties.row) }}
             >
-                <LinkListItemTitle link={navigation?.link(reference())}>
+                <LinkListItemTitle
+                    link={navigation?.link(reference(), { type: object, row: properties.row })}
+                >
                     <LineText text={appearance(properties.row).title} />
                 </LinkListItemTitle>
                 {properties.children}

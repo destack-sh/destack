@@ -102,7 +102,7 @@ function FoundLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
                 <LinkItem
                     title={properties.title}
                     choice={Choice.object(properties.reference, shown())}
-                    link={navigation?.link(properties.reference)}
+                    link={navigation?.link(properties.reference, appearance.object())}
                 >
                     {properties.children}
                 </LinkItem>

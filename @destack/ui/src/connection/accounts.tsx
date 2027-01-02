@@ -1,3 +1,4 @@
+import { ViewAddress } from "@destack/view/declare";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { CollectionRecord, SourceType } from "@destack/bridge/declare";
 import { BridgeError } from "@destack/bridge/error";
@@ -820,7 +821,10 @@ function ConnectionProviders(): JSX.Element {
                             size="sm"
                             onClick={() =>
                                 home().show(
-                                    { installation: HOME_INSTALLATION, path: PACKAGES_PATH },
+                                    ViewAddress.path({
+                                        installation: HOME_INSTALLATION,
+                                        path: PACKAGES_PATH,
+                                    }),
                                     "here",
                                 )
                             }

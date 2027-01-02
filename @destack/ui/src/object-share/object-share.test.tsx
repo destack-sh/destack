@@ -6,14 +6,13 @@ import { testHost } from "@destack/test/host";
 import { IconSprite } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
-import { ObjectConnectionState, relationship, role } from "@destack/object";
+import { ObjectPermalink, ObjectConnectionState, relationship, role } from "@destack/object";
 import { ObjectRemote, Observable } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Scope, SyncError } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { destackTheme } from "@destack/theme/declare";
 import { ActionHost, ActionRegistry, IconSpriteDocument } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
 import { renderView, stubPopovers, testMount, testWorld } from "@destack/view/test";
 import { Toaster } from "../toast/index.ts";
 import { article } from "../test/wiki.ts";
@@ -117,7 +116,7 @@ test("copy the address once the home is offline", async () => {
     await vi.waitFor(() => expect(read()).toEqual({ lines: [line], isDisabled: false }));
     copy()?.click();
     const address = new URL(
-        ObjectPath.of(article.reference(SPACE, row.id)),
+        `/home${ObjectPermalink.of(article.reference(SPACE, row.id))}`,
         document.location.origin,
     );
     await vi.waitFor(() => expect(written).toEqual([address.href]));

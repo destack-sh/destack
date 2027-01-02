@@ -200,6 +200,7 @@ export function PaletteWindow(properties: {
     // answer the palette: run the page's actions and keys where it opened, open objects, and close
     const frame: Frame = new Frame({
         isOwn: true,
+        path: () => undefined,
         add: async (id) =>
             await Promise.reject(
                 ViewError.of(

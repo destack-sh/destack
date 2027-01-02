@@ -1,8 +1,8 @@
+import { ObjectPermalink } from "@destack/object";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color } from "@destack/theme/tokens.stylex";
 import { For, type JSX, omit, Show, untrack } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
 import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { SortableContainer, SortableItem } from "../sortable/index.ts";
@@ -149,10 +149,10 @@ export function PaneTabLink(properties: {
                 get href() {
                     return group.options.href?.(properties.item);
                 },
-                get [ObjectPath.attribute]() {
+                get [ObjectPermalink.attribute]() {
                     const object = group.options.reference?.(properties.item.id);
 
-                    return object === undefined ? undefined : ObjectPath.of(object);
+                    return object === undefined ? undefined : ObjectPermalink.of(object);
                 },
                 type: undefined,
                 onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {

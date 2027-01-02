@@ -1,9 +1,15 @@
 import { ObjectReference } from "@destack/sync";
-import { RICH_TEXT, TextSchema, type TextTransaction, TextType } from "@destack/object";
+import {
+    ObjectPermalink,
+    RICH_TEXT,
+    TextSchema,
+    type TextTransaction,
+    TextType,
+    LocalTextBuffer,
+    type TextBuffer,
+} from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ObjectPath } from "@destack/view/declare";
-import { LocalTextBuffer, type TextBuffer } from "@destack/object";
 import {
     ActionRegistry,
     ActionRegistryContext,
@@ -131,10 +137,10 @@ test("list pasted objects as mentions", () => {
             id,
         }),
     );
-    const addresses = pages.map((page) => `https://ada.space.test${ObjectPath.of(page)}`);
+    const addresses = pages.map((page) => `https://ada.space.test${ObjectPermalink.of(page)}`);
     const editor = edit();
     editor.paste(clipboard({ "text/plain": addresses.join("\n") }), {
-        object: (address) => ObjectPath.from(address),
+        object: (address) => ObjectPermalink.from(new URL(address).pathname),
     });
 
     // put each page on a line of its own
