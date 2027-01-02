@@ -38,6 +38,10 @@ import {
 
 /** The styles of a menu's choices. */
 const styles = style.create({
+    // step back from the values
+    none: {
+        color: color.mutedForeground,
+    },
     // describe a choice at its end, quietly
     description: {
         marginInlineStart: "auto",
@@ -142,7 +146,9 @@ function MenuChoiceLabel(properties: {
             <MenuMedia>
                 <ChoiceIcon choice={properties.choice} />
             </MenuMedia>
-            {properties.choice.title}
+            <span {...style.attrs(properties.choice.value === null && styles.none)}>
+                {properties.choice.title}
+            </span>
 
             {/* What a found object says of itself, a choice of a field saying it elsewhere */}
             <Show when={isObject() ? properties.choice.description : undefined}>
@@ -257,7 +263,7 @@ function MenuChoiceOffer(properties: {
     const typed = () => search?.value().trim() ?? "";
     const isOffered = () => {
         const lowered = typed().toLocaleLowerCase();
-        const choices = properties.input.choices();
+        const choices = properties.input.choices().filter((each) => each.value !== null);
 
         return lowered === ""
             ? create?.title !== undefined && choices.length === 0
