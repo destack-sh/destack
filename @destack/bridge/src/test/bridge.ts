@@ -8,6 +8,7 @@ import { type JsonObject, type JsonValue, nth, present } from "@destack/schema";
 import {
     type Busy,
     COLLECTION_KIND,
+    type CollectionAccount,
     type CollectionRecord,
     type CollectionType,
     type CreateInput,
@@ -56,6 +57,11 @@ export class TestBridge {
     /** Find a file of a record, absent without `read`. */
     read: ((input: ReadInput) => Missing | Download) | undefined;
 
+    /** The account whose client reports changes, absent for public addresses. */
+    account: CollectionAccount | undefined;
+    /** What received the reports of each watch. */
+    readonly watches: string[] = [];
+
     /** Create a bridge for its types of records, parents first. */
     constructor(...records: readonly RecordType[]) {
         this.#types = records;
@@ -63,12 +69,17 @@ export class TestBridge {
 
     /** The collection of public addresses. */
     get collection(): CollectionType {
-        const { creates, read, trash } = this;
+        const { account, creates, read, trash } = this;
 
         return defineCollection(
-            { name: "public", records: this.#types },
+            {
+                name: "public",
+                records: this.#types,
+                ...(account === undefined ? {} : { account, paths: ["/watch"] }),
+            },
             (method) => ({
                 list: method.list(),
+                ...(account === undefined ? {} : { watch: method.watch({ by: "client" }) }),
                 ...(read === undefined ? {} : { read: method.read() }),
                 ...(creates.length === 0
                     ? {}
@@ -136,6 +147,18 @@ export class TestBridge {
                     next: { kind: "later", cursor: null },
                     isCreatable: this.creates.length > 0,
                 }),
+            ...(this.account === undefined
+                ? {}
+                : {
+                      watch: async ({ receiver }) => {
+                          this.watches.push(receiver);
+
+                          return await Promise.resolve({
+                              state: {},
+                              endsAt: Number.MAX_SAFE_INTEGER,
+                          });
+                      },
+                  }),
             ...(read === undefined
                 ? {}
                 : { read: async (input) => await Promise.resolve(read(input)) }),
