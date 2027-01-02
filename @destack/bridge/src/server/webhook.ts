@@ -20,6 +20,7 @@ import { BridgeError } from "../error/error.ts";
 import { type Source, source } from "../object/source.ts";
 import bridgePackage from "../package.ts";
 import { SourceDeclaration } from "./declaration.ts";
+import { isUnauthorized } from "./source.ts";
 
 /** The name of the webhook for the reports about loans. */
 const LOAN_NAME = "loan";
@@ -176,13 +177,13 @@ export class SourceWebhook {
         ]);
     }
 
-    /** Wake the sources of a loan that a client watches, refusing a loan without one. */
+    /** Wake the sources of a loan after a report, refusing a loan without an active source. */
     static async #wakeLoan(
         store: ObjectStore,
         scope: string,
         given: string | undefined,
     ): Promise<void> {
-        // find the active sources of the loan, before their first watch too
+        // find the active sources of the loan
         const id = schema.identifier("loan").safeParse(given).data;
         const rows =
             id === undefined
@@ -192,26 +193,32 @@ export class SourceWebhook {
                       .read(source.table)
                       .findMany({ where: { endedAt: { isNull: true }, loan: { id } } });
 
-        // collect the sources that a client watches
-        const watching: Source[] = [];
-        for (const row of rows) {
-            const { watch } = (await SourceDeclaration.open(store, row)).methods;
-            if (watch?.by === "client") {
-                watching.push(row);
-            }
-        }
-
         // refuse a loan without one
-        if (watching.length === 0) {
+        if (rows.length === 0) {
             throw BridgeError.of("SOURCE_NOT_FOUND", `source of loan '${given ?? ""}' not found`);
         }
 
+        // collect those that wait for a sign-in, and those that a client watches
+        const waiting: Source[] = [];
+        for (const row of rows) {
+            if (
+                isUnauthorized(row) ||
+                (await SourceDeclaration.open(store, row)).methods.watch?.by === "client"
+            ) {
+                waiting.push(row);
+            }
+        }
+
         // wake them
-        await SourceWebhook.#mutate(
-            store,
-            scope,
-            watching.map((row) => source.call("wake", { ...source.target(row), cause: "client" })),
-        );
+        if (waiting.length > 0) {
+            await SourceWebhook.#mutate(
+                store,
+                scope,
+                waiting.map((row) =>
+                    source.call("wake", { ...source.target(row), cause: "client" }),
+                ),
+            );
+        }
     }
 
     /** Run calls as the sources. */

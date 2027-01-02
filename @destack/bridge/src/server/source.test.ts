@@ -4385,6 +4385,81 @@ test("poll an open source", async () => {
     expect([early, later]).toEqual([["One"], ["Two"]]);
 });
 
+test("list again after a sign-in", async () => {
+    // follow an account without a watch, then end its loan
+    const { running, connect, settle, simulation, api, lost, objects, ada, scope, read } =
+        await open();
+    await using _ = running;
+    put(api, ["a"]);
+    await connect();
+    const { source: sources } = ada.client(bridgePackage);
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    const watched = lost.reported;
+    const end = async () => {
+        lost.isTaken = true;
+        await sources.refresh({ spaceId: scope, id });
+        await settle();
+        lost.isTaken = false;
+
+        return (await read()).synced;
+    };
+    const ended = await end();
+
+    // report the sign-in, as the home of the account does
+    const { receiver, token } = present(lost.reported, "the receiver of the reports");
+    const { path } = present(PackageMount.parse(new URL(receiver).pathname), "the mount");
+    const report = async () => {
+        const headers = { "connection-report-id": "1", "connection-report-token": token };
+        const request = new Request(`https://bridge.test${path}`, { method: "POST", headers });
+        const response = await simulation.wait(objects.server(bridgePackage).fetch(request));
+        await response.body?.cancel();
+        await settle();
+
+        return response.status;
+    };
+    const pages = [lost.pages];
+    const status = await report();
+    const reported = (await read()).synced;
+    pages.push(lost.pages);
+
+    // leave a source that works
+    await report();
+    pages.push(lost.pages);
+
+    // open a view after another sign-in, and poll twice for one try
+    const again = await end();
+    await sources.poll({ spaceId: scope, id });
+    await settle();
+    const early = (await read()).synced;
+    await simulation.jump(simulation.clock.now() + 20_000);
+    await sources.poll({ spaceId: scope, id });
+    await simulation.jump(simulation.clock.now() + 10_000);
+    await settle();
+    const polled = (await read()).synced;
+    pages.push(lost.pages);
+    const waiting = ["false", "Unauthorized"];
+    const synced = ["true", "Synced"];
+    expect({
+        watched,
+        ended,
+        status,
+        reported,
+        again,
+        early,
+        polled,
+        listed: pages.map((count) => count - nth(pages, 0)),
+    }).toEqual({
+        watched: undefined,
+        ended: waiting,
+        status: 202,
+        reported: synced,
+        again: waiting,
+        early: waiting,
+        polled: synced,
+        listed: [0, 1, 1, 2],
+    });
+});
+
 test("list at once after a refresh during a poll", async () => {
     // follow an item, then change it at the provider
     const { running, connect, settle, simulation, api, objects, ada, scope, read } = await open();
