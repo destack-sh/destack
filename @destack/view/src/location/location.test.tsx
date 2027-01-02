@@ -20,7 +20,7 @@ import { frameShell } from "../test/shell.ts";
 import { createEffect, createMemo, flush, onCleanup, untrack } from "../solid/reactive.ts";
 import { Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
-import { LocationList, LocationState, useLocation } from "./location.ts";
+import { LocationState, useLocation } from "./location.ts";
 import { useLink } from "./link.tsx";
 import { Outlet } from "./outlet.tsx";
 import { PanelOutlet } from "./panel.tsx";
@@ -219,7 +219,7 @@ test("hand a nested location its search, and write it back as a search", () => {
         name: "main",
         title: t`Main`,
         categories: ["main"],
-        state: schema.object({ filter: schema.string().default("all") }),
+        state: schema.object({ owner: schema.string().default("all") }),
         routes: [app],
         component: async () => ({ default: () => <p /> }),
     });
@@ -240,11 +240,11 @@ test("hand a nested location its search, and write it back as a search", () => {
     // read the search into the app's wildcard, without its hosts' parameters
     const hosted = "host=https%3A%2F%2Fhome.example.test&name=main.wiki&log=debug";
     expect([
-        show(host, "/pages/phases?phase=archived&filter=mine", Location).textContent,
+        show(host, "/pages/phases?phase=archived&owner=mine", Location).textContent,
         show(host, `/pages/phases?phase=archived&${hosted}`, Location).textContent,
     ]).toEqual([
-        '[{"app":"pages","path":"phases?phase=archived&filter=mine"},{"filter":"all"}] /tasks/phases?phase=trashed',
-        `[{"app":"pages","path":"phases?phase=archived"},{"filter":"all"}] /tasks/phases?phase=trashed&host=https%3A%2F%2Fhome.example.test`,
+        '[{"app":"pages","path":"phases?phase=archived&owner=mine"},{"owner":"all"}] /tasks/phases?phase=trashed',
+        `[{"app":"pages","path":"phases?phase=archived"},{"owner":"all"}] /tasks/phases?phase=trashed&host=https%3A%2F%2Fhome.example.test`,
     ]);
 });
 
@@ -507,7 +507,7 @@ test("leave the list of a page behind", () => {
     flush();
 
     // move to the same folder and to another one, each from a list and from none
-    const list = { object: space.typeReference, within: {}, filter: {} };
+    const list = { object: space.typeReference, within: {} };
     const listAfter = (before: typeof list | null, folder: string) => {
         const { key } = tab.navigation.currentEntry;
         LocationState.update(tab.navigation, key, { list: before });
@@ -535,17 +535,7 @@ test("leave the list of a page behind", () => {
     expect([sectionsAfter("trips"), sectionsAfter("recipes")]).toEqual([[list], []]);
 });
 
-test("read the first page of another filter", () => {
-    const list = { object: space.typeReference, within: { name: "home" }, filter: {}, limit: 200 };
-
-    expect(LocationList.filtered(list, { name: "trips" })).toEqual({
-        object: space.typeReference,
-        within: { name: "home" },
-        filter: { name: "trips" },
-    });
-});
-
-test("read the first page of another layout", () => {
+test("read the first page of another layout or filter", () => {
     // show a list that read four pages
     const tasks = defineRoute("/tasks", {
         title: t`Tasks`,
@@ -568,21 +558,26 @@ test("read the first page of another layout", () => {
     };
     show(main, "/tasks", Page, refuse, tab);
     flush();
-    const list = { object: space.typeReference, within: {}, filter: {} };
+    const list = { object: space.typeReference, within: {} };
     const { key } = tab.navigation.currentEntry;
     LocationState.update(tab.navigation, key, { list: { ...list, limit: 200 } });
 
-    // open a version beside it, then another layout
+    // filter the list, then change its layout
     const listAfter = (query: ViewQueryChange) => {
         moves[0]?.(query);
         flush();
 
         return LocationState.read(tab.navigation.currentEntry).list;
     };
-    expect([listAfter({ version: "one" }), listAfter({ layout: "board" })]).toEqual([
-        { ...list, limit: 200 },
-        list,
-    ]);
+    const after = [listAfter({ version: "one" }), listAfter({ filter: "launch" })];
+    LocationState.update(tab.navigation, tab.navigation.currentEntry.key, {
+        list: { ...list, limit: 200 },
+    });
+    after.push(listAfter({ layout: "board" }));
+    expect({ after, search: new URL(tab.navigation.currentEntry.url).search }).toEqual({
+        after: [{ ...list, limit: 200 }, list, list],
+        search: "?version=one&filter=launch&layout=board",
+    });
 });
 
 test("keep the objects a path alone opens in its entry, rendering its route once", async () => {

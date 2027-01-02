@@ -14,7 +14,6 @@ import { useLocationState } from "./index.ts";
 const TASKS: LocationList = {
     object: { packageId: import.meta.destack.package.id, type: "task" },
     within: {},
-    filter: {},
 };
 
 test("restore a list after going back", async () => {
@@ -30,10 +29,10 @@ test("restore a list after going back", async () => {
         return entry.state().list;
     };
 
-    // filter its list, open a task, then step back
-    const filtered = { ...TASKS, filter: { status: "started" } };
+    // read further, open a task, then go back
+    const further = { ...TASKS, limit: 50 };
     const before = await list();
-    entry.change({ list: filtered });
+    entry.change({ list: further });
     const changed = await list();
     navigation.navigate("https://tasks.example.test/task-1");
     const opened = await list();
@@ -41,9 +40,9 @@ test("restore a list after going back", async () => {
 
     expect({ before, changed, opened, back: await list() }).toEqual({
         before: undefined,
-        changed: filtered,
+        changed: further,
         opened: undefined,
-        back: filtered,
+        back: further,
     });
 });
 
@@ -81,18 +80,18 @@ test("open an earlier version's entry at its address with an empty state", async
 });
 
 test("end at the last state written in one update", () => {
-    // select a task and filter its list at once, then filter it again
+    // select a task and read further
     const { result: entry } = renderHook(useLocationState);
     const task = { ...TASKS.object, scope: "space-1", id: "task-1" };
     entry.change({ selection: [task] });
-    entry.change({ list: { ...TASKS, filter: { status: "started" } } });
-    entry.change({ list: { ...TASKS, filter: { status: "done" } } });
+    entry.change({ list: { ...TASKS, limit: 50 } });
+    entry.change({ list: { ...TASKS, limit: 100 } });
     flush();
 
     const { selection, list } = entry.state();
     expect({ selection, list }).toEqual({
         selection: [task],
-        list: { ...TASKS, filter: { status: "done" } },
+        list: { ...TASKS, limit: 100 },
     });
 });
 
@@ -116,7 +115,7 @@ test("write from an effect to its own entry", async () => {
     // write to the first task, then open the second before the write
     navigation.navigate("https://tasks.example.test/task-1");
     await vi.waitFor(() => expect(entry.state().list).toEqual(TASKS));
-    entry.changeOnFlush({ list: { ...TASKS, filter: { status: "done" } } });
+    entry.changeOnFlush({ list: { ...TASKS, limit: 100 } });
     navigation.navigate("https://tasks.example.test/task-2");
     await vi.waitFor(() => expect(entry.state().list).toEqual(TASKS));
     navigation.back();
@@ -171,18 +170,18 @@ test("show the page until another loaded", async () => {
 });
 
 test("type between letters", () => {
-    // follow a field's text in the entry's filter
+    // follow a field's text in the entry's list
     const { container, entry } = showEntry(
         new MemoryNavigation("https://tasks.example.test/"),
         (state) => {
             const title = () =>
-                schema.string().catch("").parse(state.state().list?.filter["title"]);
+                schema.string().catch("").parse(state.state().list?.within["title"]);
 
             return (
                 <input
                     value={title()}
                     onInput={({ currentTarget: { value } }) =>
-                        state.change({ list: { ...TASKS, filter: { title: value } } })
+                        state.change({ list: { ...TASKS, within: { title: value } } })
                     }
                 />
             );
@@ -204,8 +203,8 @@ test("type between letters", () => {
     expect({
         text: input.value,
         caret: input.selectionStart,
-        filter: entry.state().list?.filter,
-    }).toEqual({ text: "pan", caret: 2, filter: { title: "pan" } });
+        within: entry.state().list?.within,
+    }).toEqual({ text: "pan", caret: 2, within: { title: "pan" } });
 });
 
 /** Render content with the state of its entry in a browser's history. */

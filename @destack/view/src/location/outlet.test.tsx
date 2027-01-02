@@ -533,7 +533,6 @@ test("write a null list for a failed page", async () => {
     const list = {
         object: { packageId: import.meta.destack.package.id, type: "note" },
         within: {},
-        filter: {},
     };
 
     // expect null without a list, and the list where the entry has one

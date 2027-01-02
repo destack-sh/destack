@@ -35,10 +35,11 @@ export class PageEntry {
             return;
         }
         const following = navigation.on((change) => {
-            // show a new state of the entry at once
+            // show a change of the same page at once
             setCurrent(change.entry);
             const { key, url } = untrack(shown).entry;
-            if (change.entry.key === key && change.entry.url === url) {
+            const isSamePage = new URL(change.entry.url).pathname === new URL(url).pathname;
+            if (change.entry.key === key && isSamePage) {
                 setShown(change);
             }
             // show another entry in an update of its own, which waits for its page

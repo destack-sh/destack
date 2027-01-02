@@ -828,7 +828,7 @@ function Sections(): JSX.Element {
     );
 }
 
-test("filter the lists of a page's sections apart", async () => {
+test("filter the lists of a page by its address", async () => {
     // show three lists of cards
     const view = defineView({
         name: "sections",
@@ -858,21 +858,17 @@ test("filter the lists of a page's sections apart", async () => {
     const read = () => [...element.querySelectorAll("button")].map((each) => each.textContent);
     await expect.poll(read).toEqual(["Bread,Salt", "Bread,Salt", "Flour,Milk,Salt"]);
 
-    // filter one list, which the equal one follows
+    // filter every list through one
     element.querySelector<HTMLButtonElement>('button[name="a"]')?.click();
-    await expect.poll(read).toEqual(["Bread", "Bread", "Flour,Milk,Salt"]);
-
-    // filter the other one too, and leave the page without a list of its own
-    element.querySelector<HTMLButtonElement>('button[name="l"]')?.click();
     await expect.poll(read).toEqual(["Bread", "Bread", "Flour"]);
+
+    // keep the filter in the address alone
+    const { url } = tab.navigation.currentEntry;
     const { list, sections } = LocationState.read(tab.navigation.currentEntry);
-    const filtered = { object: card.typeReference, filter: { title: { ilike: "%r%" } } };
-    expect({ list, sections }).toEqual({
+    expect({ search: new URL(url).search, list, sections }).toEqual({
+        search: "?filter=title%3Ar",
         list: null,
-        sections: [
-            { ...filtered, within: { title: { ilike: "%a%" } } },
-            { ...filtered, within: { title: { ilike: "%l%" } } },
-        ],
+        sections: [],
     });
 });
 

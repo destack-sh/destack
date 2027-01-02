@@ -1,6 +1,14 @@
-import { type BucketStart, Condition, type JsonCondition, type Search } from "@destack/db";
+import {
+    type BucketStart,
+    Condition,
+    Filter,
+    type FilterOptions,
+    type JsonCondition,
+    type Search,
+} from "@destack/db";
 import {
     type Field,
+    FlagSet,
     Place,
     type ObjectFacet,
     type ObjectGroup,
@@ -55,7 +63,8 @@ import {
 import { createLimit } from "./limit.ts";
 import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
-import { LocationList } from "../location/location.ts";
+import type { LocationList } from "../location/location.ts";
+import { useObjectRelations } from "./replica.ts";
 import type { ViewQuery, ViewQueryChange } from "../declare/view.ts";
 import { useOutlet, useOutletList } from "../location/outlet.tsx";
 import { useLocationState } from "../location/state.ts";
@@ -118,6 +127,8 @@ export class LayoutCatalog {
     readonly #saved: Accessor<readonly LayoutRow[]>;
     /** Wait until every saved layout is read. */
     readonly #whole: Accessor<true>;
+    /** How filters read and write the type's fields. */
+    readonly #options: Accessor<FilterOptions>;
     /** Save the space's layouts and properties. */
     readonly #client: ObjectClient<{
         readonly layout: typeof layout;
@@ -157,6 +168,12 @@ export class LayoutCatalog {
         this.active = createMemo(() =>
             Property.fields(properties().filter((each) => each.archivedAt === null)),
         );
+
+        // read how filters write the type's fields
+        const relations = useObjectRelations(() => type);
+        this.#options = createMemo(() => FlagSet.options(type, relations(), this.properties()), {
+            lazy: true,
+        });
 
         // follow the arrangements
         const [kept, set] = store ?? useSetting(arrangements);
@@ -235,6 +252,18 @@ export class LayoutCatalog {
             key: "name",
         });
         this.layouts = () => layouts;
+    }
+
+    /** Read the text of a filter as a condition. */
+    readFilter(text: string | undefined): JsonCondition {
+        return text === undefined ? {} : Filter.parse(text, this.#options());
+    }
+
+    /** Write a condition as the text of a filter. */
+    writeFilter(condition: JsonCondition): string | undefined {
+        const text = Filter.format(condition, this.#options());
+
+        return text === "" ? undefined : text;
     }
 
     /** Reference the layout the space saved under a name, absent for a declared one. */
@@ -487,16 +516,16 @@ export interface LayoutQueryProperties {
     readonly beside?: JsonCondition | undefined;
     /** The scope the source reads, absent for the one the type lives in for the view. */
     readonly scope?: string;
-    /** Where the layout, phase and day shown are, absent for the address of the nearest outlet. */
+    /** Where the list reads the query, by default the address. */
     readonly location?: LayoutLocation;
 }
 
-/** Where a list reads the layout, phase and day shown, and moves to others. */
+/** Where a list reads and changes the query. */
 export interface LayoutLocation {
-    /** The layout, phase and day. */
-    readonly query: Accessor<Pick<ViewQuery, "layout" | "phase" | "day">>;
-    /** Show another layout or day. */
-    readonly navigate: (query: Pick<ViewQueryChange, "layout" | "day">) => void;
+    /** The query. */
+    readonly query: Accessor<Pick<ViewQuery, "layout" | "filter" | "phase" | "day">>;
+    /** Change the query. */
+    readonly navigate: (query: Pick<ViewQueryChange, "layout" | "filter" | "day">) => void;
 }
 
 /** Read where the address of the nearest outlet is. */
@@ -532,10 +561,8 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly #properties: LayoutQueryProperties;
     /** What it reads the objects through. */
     readonly #source: LayoutSource<Row>;
-    /** Where the layout, phase and day shown are. */
+    /** Where the list reads the query. */
     readonly #location: LayoutLocation;
-    /** Replace the person's filter. */
-    readonly #setFilter: (condition: JsonCondition) => void;
     /** The objects a person selected, and how the list showed them. */
     readonly #selection: Signal<
         { readonly key: string; readonly selection: LayoutSelection } | undefined
@@ -557,7 +584,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
-        // follow the person's filter
+        // follow how far the person read the list
         const { key, state, change, changeOnFlush } = useLocationState();
         const object = untrack(() => properties.catalog.type.typeReference);
         const isOwn = (list: LocationList) =>
@@ -566,17 +593,12 @@ export class LayoutQuery<Row extends ObjectRow> {
             canonicalize(list.within) === canonicalize(properties.within);
         const pageList = () => [state().list ?? []].flat().find(isOwn);
         const list = () => pageList() ?? state().sections.find(isOwn);
-        const filter = createMemo<JsonCondition>((previous) => list()?.filter ?? previous ?? {}, {
-            equals: (one, other) => canonicalize(one) === canonicalize(other),
-        });
-        const listed = (condition: JsonCondition): LocationList => {
+        const listed = (): LocationList => {
             const { scope, within } = properties;
-            const lived = scope === undefined ? {} : { scope };
 
-            return LocationList.filtered({ object, ...lived, within }, condition);
+            return { object, ...(scope === undefined ? {} : { scope }), within };
         };
         this.catalog = properties.catalog;
-        this.filter = filter;
         this.#properties = properties;
         this.#source = source;
         this.#isPage = false;
@@ -587,7 +609,6 @@ export class LayoutQuery<Row extends ObjectRow> {
             const others = sections.filter((each) => !untrack(() => isOwn(each)));
             change(this.#isPage ? { list: next } : { sections: [...others, next] });
         };
-        this.#setFilter = (condition) => write(untrack(() => listed(condition)));
 
         // follow what a person selects
         this.#selection = createSignal<
@@ -604,6 +625,9 @@ export class LayoutQuery<Row extends ObjectRow> {
         // read and write the layout where the list is, by default in the nearest outlet's address
         const location = properties.location ?? useLayoutLocation();
         this.#location = location;
+        this.filter = createMemo(() => this.catalog.readFilter(location.query().filter), {
+            equals: (one, other) => canonicalize(one) === canonicalize(other),
+        });
         this.name = createMemo(() => this.catalog.shown(location.query().layout).name);
         this.phase = createMemo(() => location.query().phase);
 
@@ -623,7 +647,7 @@ export class LayoutQuery<Row extends ObjectRow> {
                 }),
                 (shown) => {
                     if (shown.isLive && untrack(pageList) === undefined) {
-                        changeOnFlush({ list: untrack(() => listed(filter())) });
+                        changeOnFlush({ list: untrack(listed) });
                     }
                 },
             );
@@ -658,7 +682,7 @@ export class LayoutQuery<Row extends ObjectRow> {
                 read: () => list()?.limit,
                 write: (limit) => {
                     if (untrack(this.phase) === undefined) {
-                        write({ ...untrack(() => list() ?? listed(filter())), limit });
+                        write({ ...untrack(() => list() ?? listed()), limit });
                     }
                 },
             },
@@ -950,7 +974,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
     /** Replace the person's filter. */
     setFilter(condition: JsonCondition): void {
-        this.#setFilter(condition);
+        this.#location.navigate({ filter: untrack(() => this.catalog.writeFilter(condition)) });
     }
 }
 

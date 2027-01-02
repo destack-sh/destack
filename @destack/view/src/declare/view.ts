@@ -666,6 +666,8 @@ export function defineRoutes<
 const viewQuery = schema.object({
     /** The name of the layout of the list a route shows, its type's first when absent. */
     layout: schema.string().min(1).exactOptional(),
+    /** The filter of the list, such as `status:open launch`. */
+    filter: schema.string().min(1).exactOptional(),
     /** The lifecycle phase whose objects alone the list shows, the live ones when absent. */
     phase: QueryPhase.exactOptional(),
     /** The day the calendar of the list shows, today when absent. */

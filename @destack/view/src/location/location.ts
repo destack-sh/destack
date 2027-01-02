@@ -24,31 +24,20 @@ import { PeekNavigation } from "./peek.ts";
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
 
-/** The list an entry shows: a type's objects within a condition, as the person filters them. */
-const locationList = schema.object({
+/** The list an entry shows: a type's objects within a condition. */
+export const LocationList = schema.object({
     /** The type of the objects. */
     object: ObjectTypeReference,
     /** The scope the objects live in, absent for the one their type lives in for the view. */
     scope: schema.string().exactOptional(),
     /** The condition every object meets, such as being in a project, none for all. */
     within: Condition.schema,
-    /** The person's filter. */
-    filter: Condition.schema,
     /** How many objects of each group it reads, absent for the first page. */
     limit: schema.int().min(1).exactOptional(),
 });
 
-/** The schema of a list, and how to filter one. */
-export const LocationList = Object.assign(locationList, {
-    /** Return a list with another filter, from its first page. */
-    filtered(list: Omit<LocationList, "filter">, filter: LocationList["filter"]): LocationList {
-        const { limit: _limit, ...rest } = list;
-
-        return { ...rest, filter };
-    },
-});
-/** The list an entry shows. */
-export type LocationList = schema.Infer<typeof locationList>;
+/** The list an entry shows: a type's objects within a condition. */
+export type LocationList = schema.Infer<typeof LocationList>;
 
 /** Where an entry's page is scrolled to. */
 export const LocationScroll = schema.object({
@@ -100,7 +89,7 @@ const pageFields = {
     list: LocationList.nullable().exactOptional(),
     /** The screen the person arranges, null or absent outside an arrangement. */
     screen: LocationScreen.nullable().exactOptional(),
-    /** The lists in sections of the page that the person filtered or read further. */
+    /** The lists in the page's sections. */
     sections: schema.array(LocationList),
     /** Where the entry's page is scrolled to, null before the person scrolls it. */
     scroll: LocationScroll.nullable(),
@@ -355,9 +344,14 @@ export function useLocation<State extends schema.Object>(
             );
 
         // take its query over the current one on the same route, as parameters are
-        const { peek, ...shown } = current.query;
-        const next = { ...(isSameRoute ? shown : {}), ...destination.query };
+        const { peek, filter, ...shown } = current.query;
+        const next = {
+            ...(isSameRoute ? shown : {}),
+            ...(isSameParameters && filter !== undefined ? { filter } : {}),
+            ...destination.query,
+        };
         const isSameLayout = next.layout === shown.layout && next.phase === shown.phase;
+        const isSameList = isSameLayout && next.filter === filter;
 
         // leave the object beside the same page
         const isSamePage = isSameParameters && isSameLayout;
@@ -384,7 +378,7 @@ export function useLocation<State extends schema.Object>(
             route,
             texts,
             isSameRoute,
-            isSameLayout,
+            isSameList,
             isSameParameters,
             isSamePage,
         };
@@ -400,7 +394,7 @@ export function useLocation<State extends schema.Object>(
         }
 
         // read the address from the location the page has now, as an action reads it once
-        const { href, objects, isSameRoute, isSameLayout, isSameParameters, isSamePage } = untrack(
+        const { href, objects, isSameRoute, isSameList, isSameParameters, isSamePage } = untrack(
             () => locate(destination),
         );
         const history = options.history ?? (isSameParameters ? "replace" : "push");
@@ -415,16 +409,16 @@ export function useLocation<State extends schema.Object>(
 
         // keep the list of the same page, and that the route's pages show none
         const isKept = isSameParameters || (isSameRoute && current.list === null);
-        const layOut = (each: LocationList) =>
-            isSameLayout ? each : LocationList.filtered(each, each.filter);
-        const shown = current.list ? layOut(current.list) : current.list;
+        const reread = ({ limit, ...list }: LocationList): LocationList =>
+            isSameList && limit !== undefined ? { ...list, limit } : list;
+        const shown = current.list ? reread(current.list) : current.list;
         const list = isKept && shown !== undefined ? { list: shown } : undefined;
-        const sections = isSameParameters ? current.sections.map(layOut) : [];
+        const sections = isSameParameters ? current.sections.map(reread) : [];
         const peek = isSamePage && current.peek !== undefined ? { peek: current.peek } : undefined;
 
         // log the move, then move
         log.info("destack.view.navigate", {
-            "url.full": href,
+            "url.path": new URL(href, navigation.currentEntry.url).pathname,
             "destack.navigation.history": history,
         });
         navigation.navigate(href, {
