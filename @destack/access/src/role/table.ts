@@ -68,7 +68,7 @@ export const COMMENTER_ROLE = {
     id: schema.identifier("role").parse("role-00000000-0000-7000-8000-000000000003"),
     name: "Commenter",
     description: "Can view and comment",
-    icon: { icon: "message-circle" },
+    icon: { icon: "message-square" },
     color: "green",
     position: "b01",
 } as const;
