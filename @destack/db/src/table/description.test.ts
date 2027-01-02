@@ -29,6 +29,8 @@ const light = defineTable(
         switchedAt: integer("switched_at"),
         /** The wiring key, left out of the log. */
         wiringKey: text("wiring_key").sensitive(),
+        /** The key of the remote control, which a file has. */
+        remoteKey: text("remote_key").sensitive("randomized", { restore: "all" }),
         /** The brightness in percent. */
         brightness: integer("brightness").notNull().default(80),
     },
@@ -106,15 +108,20 @@ test("rebuild a table from state", async () => {
     expect([
         describeTable(rebuilt, TestDatabase.target()).columns,
         Object.keys(rebuilt[TABLE].logged),
+        ["wiringKey", "remoteKey"].map(
+            (property) => rebuilt[TABLE].columns[property]?.definition.restore,
+        ),
         { ...copied, wiringKey: undefined },
     ]).toEqual([
         describeTable(light, TestDatabase.target()).columns,
         ["id", "scope", "switchedAt", "brightness"],
+        [undefined, "all"],
         {
             id: "a",
             scope: "space-1",
             switchedAt: 1_790_000_000_000,
             wiringKey: undefined,
+            remoteKey: null,
             brightness: 80,
         },
     ]);

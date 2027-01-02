@@ -66,6 +66,8 @@ export const TableState = schema.object({
     dependents: schema.array(DependentDescription).exactOptional(),
     /** What each blob column does by SQL name, absent where an earlier engine applied the table. */
     blobs: schema.record(schema.string(), BlobDescription).exactOptional(),
+    /** The sensitive columns by SQL name whose values a space's file has, absent for none. */
+    sensitive: schema.record(schema.string(), schema.literal("all")).exactOptional(),
     /** The SQL names of the text columns the full-text index reads. */
     fullText: schema.array(schema.string().min(1)).exactOptional(),
     /** The key of the rules the full-text index has, absent for one the database cut. */
@@ -211,6 +213,7 @@ export function coversState(applied: TableState, declared: TableState): boolean 
         !JsonValue.equals(applied.multikeyIndexes ?? [], declared.multikeyIndexes ?? []) ||
         !JsonValue.equals(applied.aggregates ?? [], declared.aggregates ?? []) ||
         !JsonValue.equals(applied.dependents ?? [], declared.dependents ?? []) ||
+        !JsonValue.equals(applied.sensitive ?? {}, declared.sensitive ?? {}) ||
         !Object.entries(declared.blobs ?? {}).every(([column, blob]) =>
             JsonValue.equals(applied.blobs?.[column] ?? null, blob),
         )
@@ -341,6 +344,11 @@ export function declareState(
                     : [[column.name, BlobDescription.parse(column.blob)] as const],
             ),
         );
+        const sensitive = Object.fromEntries(
+            Object.values(definition.columns).flatMap(({ definition: column }) =>
+                column.restore === "all" ? [[column.name, column.restore] as const] : [],
+            ),
+        );
         const predefined = describePredefined(table, dialect);
         const isReplicated = replicated.has(definition.sqlName);
         const dependents = isReplica
@@ -364,6 +372,7 @@ export function declareState(
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
             blobs,
+            ...(Object.keys(sensitive).length === 0 ? {} : { sensitive }),
             ...(definition.fullText === undefined
                 ? {}
                 : {
