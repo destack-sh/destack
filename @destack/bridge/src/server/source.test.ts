@@ -430,8 +430,8 @@ const ITEMS = schema.array(
         guests: schema.array(schema.string()),
         /** The position of the event among its guests. */
         event: schema.enum(["before", "after", "missing"]).exactOptional(),
-        /** Whether the file has all guests of the event. */
-        isWhole: schema.boolean().exactOptional(),
+        /** Which guests of the event are deleted. */
+        deletedInside: schema.enum(["unlisted", "unknown"]).exactOptional(),
     }),
 );
 /** An item of a file. */
@@ -475,7 +475,7 @@ const handleEvents = events.handle({
         return {
             root: { name: "Holidays" },
             records: ITEMS.parse(JSON.parse(body)).flatMap(
-                ({ key, values, guests, event = "before", isWhole = false }) => {
+                ({ key, values, guests, event = "before", deletedInside = "unknown" }) => {
                     const listed = guests.map((guestAddress) => ({
                         type: GuestRecord.reference,
                         key: `${key}/${guestAddress}`,
@@ -486,7 +486,7 @@ const handleEvents = events.handle({
                         fields: null,
                         isDeletable: true,
                     }));
-                    const own = EventRecord.record(key, values, { isWhole });
+                    const own = EventRecord.record(key, values, { deletedInside });
 
                     return {
                         before: [own, ...listed],
@@ -862,21 +862,30 @@ const ApiChat = schema.object({
     letters: schema.array(schema.string()),
     /** The identifiers of its letters in the trash. */
     trash: schema.array(schema.string()),
+    /** When the conversation and its letters were created, by their identifiers. */
+    times: schema.record(schema.string(), schema.number()).exactOptional(),
 });
 /** A conversation of the API. */
 type ApiChat = schema.Infer<typeof ApiChat>;
 
 /** Convert a conversation outside the trash to its records. */
-const chatOf = ({ id, topic, letters: listed }: ApiChat) =>
+const chatOf = ({ id, topic, letters: listed, times = {} }: ApiChat) =>
     listed.length === 0
         ? []
         : [
-              ConversationRecord.record(`conversation/${id}`, { topic }),
+              ConversationRecord.record(
+                  `conversation/${id}`,
+                  { topic },
+                  { createdAt: times[id] ?? null },
+              ),
               ...listed.map((each) =>
                   LetterRecord.record(
                       `letter/${each}`,
                       { text: each, state: "sent" },
-                      { parent: ConversationRecord.key(`conversation/${id}`) },
+                      {
+                          parent: ConversationRecord.key(`conversation/${id}`),
+                          createdAt: times[each] ?? null,
+                      },
                   ),
               ),
           ];
@@ -1224,7 +1233,7 @@ async function open() {
             ? all.filter((each) => found.trash.includes(each) || moved.includes(each))
             : found.trash.filter((each) => body.topic !== undefined || !moved.includes(each));
         const changed = {
-            id: found.id,
+            ...found,
             topic: isTrashed && isWhole ? "" : (body.topic ?? found.topic),
             letters: all.filter((each) => !trash.includes(each)),
             trash,
@@ -1899,9 +1908,9 @@ test("remove the missing guests of a whole event", async () => {
     const fewer = item("a", "One", { guests: ["bob@example.org"] });
     await serve({ ending: "unknown", items: [fewer] });
     const partial = (await read()).guests;
-    await serve({ items: [{ ...fewer, isWhole: true }] });
+    await serve({ items: [{ ...fewer, deletedInside: "unlisted" }] });
     const whole = (await read()).guests;
-    await serve({ items: [{ ...item("a", "One"), isWhole: true }] });
+    await serve({ items: [{ ...item("a", "One"), deletedInside: "unlisted" }] });
     expect({ partial, whole, none: (await read()).guests }).toEqual({
         partial: ["ada@example.org", "bob@example.org", "eve@example.org"],
         whole: ["bob@example.org", "eve@example.org"],
@@ -2967,6 +2976,54 @@ test("record the app and the person as authors", async () => {
             ["Travel", APP],
         ],
         agenda: ADA,
+    });
+});
+
+/** Read when an object was created and last changed, and by whom. */
+function timesOf(row: {
+    readonly createdAt: number;
+    readonly updatedAt: number;
+    readonly updatedBy: { readonly id: string } | null;
+}) {
+    return [row.createdAt, row.updatedAt, row.updatedBy?.id];
+}
+
+test("record the times of the provider", async () => {
+    // import a conversation with a letter of the last month
+    const { running, ada, chat, connect, scope, settle, simulation } = await open();
+    await using _ = running;
+    const start = simulation.clock.now();
+    const [first, second] = [start - 900 * HOUR, start - 800 * HOUR];
+    const trip = { id: "trip", topic: "Trip", trash: [] };
+    chat.chats = [{ ...trip, letters: ["two"], times: { trip: second, two: second } }];
+    await connect(ADA, "chat");
+    const { conversation: conversations, letter: all } = ada.client(agendaPackage);
+    const read = async () => ({
+        conversation: (await conversations.findMany({ scope })).map(timesOf),
+        letters: Object.fromEntries(
+            (await all.findMany({ scope })).map((row) => [row.text, timesOf(row)]),
+        ),
+    });
+    const imported = await read();
+
+    // rename it as the person, then import an earlier letter
+    const { id, revision } = nth(await conversations.findMany({ scope }), 0);
+    const at = simulation.clock.now();
+    await conversations.update({ spaceId: scope, id, revision, topic: "Journey" });
+    await settle();
+    const renamed = await read();
+    const times = { trip: second, one: first, two: second };
+    chat.chats = [{ ...trip, topic: "Journey", letters: ["one", "two"], times }];
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await settle();
+
+    // expect the times of the provider, and that of the person's change
+    const two = [second, second, APP];
+    const changed = [[second, at, ADA]];
+    expect({ imported, renamed, later: await read() }).toEqual({
+        imported: { conversation: [two], letters: { two } },
+        renamed: { conversation: changed, letters: { two } },
+        later: { conversation: changed, letters: { one: [first, first, APP], two } },
     });
 });
 

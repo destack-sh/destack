@@ -12,4 +12,5 @@ export const ThreadRecord = defineRecord({
         /** When its newest email came or went, in UTC epoch milliseconds. */
         activeAt: schema.number().int(),
     }),
+    createdAt: ({ activeAt }) => activeAt,
 });

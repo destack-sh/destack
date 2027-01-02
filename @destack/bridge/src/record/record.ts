@@ -18,6 +18,8 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
     readonly values: Values;
     /** Derive values from those of the provider. */
     readonly #derive: RecordDerivation<Values>;
+    /** Read when a record was created from its values, null for unknown. */
+    readonly #createdAt: (values: schema.Infer<Values>) => number | null;
 
     /** Create a record type of a package. */
     constructor(
@@ -25,12 +27,14 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
         name: string,
         values: Values,
         derive: RecordDerivation<Values>,
+        createdAt: (values: schema.Infer<Values>) => number | null,
     ) {
         // store what the declaration gives
         this.package = owner;
         this.name = name;
         this.values = values;
         this.#derive = derive;
+        this.#createdAt = createdAt;
     }
 
     /** The reference to the record type. */
@@ -52,10 +56,11 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
                 CollectionRecord,
                 | "parent"
                 | "version"
+                | "createdAt"
                 | "updatedAt"
                 | "fields"
                 | "isDeletable"
-                | "isWhole"
+                | "deletedInside"
                 | "creation"
             >
         > = {},
@@ -68,10 +73,11 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
             key,
             parent: null,
             version: null,
+            createdAt: this.#createdAt(parsed),
             updatedAt: null,
             fields: null,
             isDeletable: true,
-            isWhole: false,
+            deletedInside: "unknown",
             creation: null,
             ...given,
             values: read,
@@ -98,6 +104,8 @@ export function defineRecord<Values extends schema.Schema>(
         readonly values: Values;
         /** Derive values from those of the provider, none by default. */
         readonly derive?: RecordDerivation<Values>;
+        /** Read when a record was created from its values, unknown by default. */
+        readonly createdAt?: (values: schema.Infer<Values>) => number;
     },
     module?: ModuleMetadata,
 ): RecordType<Values> {
@@ -108,5 +116,6 @@ export function defineRecord<Values extends schema.Schema>(
         definition.name,
         definition.values,
         definition.derive ?? (() => ({})),
+        definition.createdAt ?? (() => null),
     );
 }

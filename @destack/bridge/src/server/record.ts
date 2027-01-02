@@ -1,7 +1,14 @@
 import { type AccessContext, Manager, type ManagerColumns } from "@destack/access";
 import { type Row, Table } from "@destack/db";
 import type { Snapshot, Transaction } from "@destack/db/database";
-import { file, InputSchema, ObjectFile, type ObjectType, textChunk } from "@destack/object";
+import {
+    file,
+    InputSchema,
+    ObjectFile,
+    type ObjectType,
+    type RecordTimes,
+    textChunk,
+} from "@destack/object";
 import { RetryPolicy } from "@destack/environment";
 import { type ObjectStore, TrackedHistory } from "@destack/object/server";
 import { canonicalize, Identifier, type JsonObject, present, schema } from "@destack/schema";
@@ -209,7 +216,11 @@ export class RecordReconciliation {
                 return "skipped";
             }
             const place = mapping.place(owner.parent.id, parent);
-            await this.#write(manager, [type.call("create", { ...theirs, ...target, ...place })]);
+            await this.#write(
+                manager,
+                [type.call("create", { ...theirs, ...target, ...place })],
+                RecordReconciliation.#timesOf(item, item.createdAt),
+            );
 
             return await this.#store(item, reference, "equal");
         }
@@ -291,13 +302,14 @@ export class RecordReconciliation {
         // restore the object, move to the new parent, and update
         const isRestorable = isTrashed(object) && !isTrashedWithParent(object);
         const isTop = mapping.rootIdOf(object) !== undefined && parentOf(object) === undefined;
-        await this.#write(manager, [
+        const calls = [
             ...(isRestorable ? [type.call("restore", target)] : []),
             ...(isTop && parent !== undefined
                 ? [type.call("move", { ...target, parent: { id: parent.id } })]
                 : []),
             ...this.#calls(type, target, merge.objectValues),
-        ]);
+        ];
+        await this.#write(manager, calls, RecordReconciliation.#timesOf(item, null));
         const isLeft = Object.keys(merge.recordValues).length > 0;
 
         return await this.#store(item, reference, isLeft ? "changed" : "equal");
@@ -883,9 +895,9 @@ export class RecordReconciliation {
     }
 
     /** Run calls on the object as its manager. */
-    async #write(manager: Manager, calls: readonly Call[]): Promise<void> {
+    async #write(manager: Manager, calls: readonly Call[], times?: RecordTimes): Promise<void> {
         if (calls.length > 0) {
-            await this.#source.write(this.#step, calls, manager);
+            await this.#source.write(this.#step, calls, manager, times);
         }
     }
 
@@ -909,6 +921,15 @@ export class RecordReconciliation {
                 }),
             ),
         ];
+    }
+
+    /** Read when a record changed at the provider, otherwise at a fallback, absent for unknown. */
+    static #timesOf(item: CollectionRecord, fallback: number | null): RecordTimes | undefined {
+        const updatedAt = item.updatedAt ?? fallback;
+
+        return updatedAt === null
+            ? undefined
+            : { createdAt: item.createdAt ?? updatedAt, updatedAt };
     }
 
     /**

@@ -96,16 +96,17 @@ export class TestBridge {
     async #create({ key, parent, values, included = [] }: CreateInput): Promise<Busy | Write> {
         // answer the creation
         const { reference } = nth(this.creates, 0);
-        const record = {
+        const record: CollectionRecord = {
             type: reference,
             key,
             parent,
             values,
             version: null,
+            createdAt: null,
             updatedAt: null,
             fields: null,
             isDeletable: true,
-            isWhole: false,
+            deletedInside: "unknown",
             creation: key,
         };
         const answer = this.create(record, included);
