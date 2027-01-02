@@ -227,6 +227,7 @@ export const space = defineObject(
                 title: "title",
                 icon: true,
                 color: true,
+                shape: "square",
                 card: ["name", "tenancy"],
                 properties: ["name", "tenancy"],
             }),

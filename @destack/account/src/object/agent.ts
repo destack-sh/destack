@@ -33,6 +33,7 @@ export const agent = defineObject(
                 title: "name",
                 icon: { accept: ["image/*"], size: PICTURE_BYTES },
                 color: true,
+                shape: "bot",
             }),
             shareable({}),
         ],
