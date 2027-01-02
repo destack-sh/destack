@@ -6148,6 +6148,26 @@ export const CATEGORIES = [
         ],
     },
     {
+        key: "electronics",
+        title: "Electronics",
+        icons: [
+            "antenna",
+            "battery",
+            "circuit-board",
+            "cpu",
+            "ethernet-port",
+            "memory-stick",
+            "microchip",
+            "multimeter",
+            "plug",
+            "soldering-iron",
+            "wave-sine",
+            "wave-square",
+            "wave-triangle",
+            "waveform-monitor",
+        ],
+    },
+    {
         key: "connectivity",
         title: "Connectivity",
         icons: [

@@ -119,6 +119,7 @@ const SECTION_OF: Record<IconCategoryKey, (typeof SECTIONS)[number]["key"]> = {
     infrastructure: "technology",
     development: "technology",
     devices: "technology",
+    electronics: "technology",
     connectivity: "technology",
     security: "technology",
     time: "technology",
