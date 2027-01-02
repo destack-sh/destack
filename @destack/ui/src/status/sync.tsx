@@ -222,15 +222,21 @@ export function SyncStatus(): JSX.Element {
 
         // failed, with a row for refusals alike
         if (refusals.length > 0) {
-            const rows = Map.groupBy(refusals, changeKey);
+            const groups = [...Map.groupBy(refusals, changeKey).values()];
+            const rows = groups.map((each) => refusedRow(nth(each, 0), each.length));
+            const count = locale().render(
+                t`${plural(refusals.length, { one: "# change not saved", other: "# changes not saved" })}`,
+            );
+
+            // title changes that are all alike by what failed, with why below
+            const { text, detail, ...only } = nth(rows, 0);
+            const isAlike = rows.length === 1 && detail !== undefined;
 
             return {
-                text: locale().render(
-                    t`${plural(refusals.length, { one: "# change not saved", other: "# changes not saved" })}`,
-                ),
+                text: isAlike ? text : count,
                 icon: "triangle-exclamation-point",
                 tone: "danger",
-                rows: [...rows.values()].map((each) => refusedRow(nth(each, 0), each.length)),
+                rows: isAlike ? [{ ...only, text: detail }] : rows,
             };
         }
         // failing, with the change the others wait for

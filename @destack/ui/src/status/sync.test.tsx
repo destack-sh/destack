@@ -161,10 +161,10 @@ test("say that what a change needs is gone", async () => {
     // expect the reason in a person's words
     await expect.poll(shown).toEqual([
         {
-            text: "1 change not saved",
+            text: "New setting",
             icon: "triangle-exclamation-point",
             tone: "danger",
-            rows: [{ ...row("New setting", REFUSED), detail: "No longer available" }],
+            rows: [{ text: "No longer available", actions: row("New setting", REFUSED).actions }],
         },
     ]);
 });

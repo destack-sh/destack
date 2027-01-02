@@ -46,7 +46,7 @@ export const syncRefuseRename = defineScenario({
     from: syncEditOffline,
     parameters: {},
     when: [{ call: "note.delete", as: "owner", input: { id: "$deploys" } }, { rejoin: "device" }],
-    then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
+    then: [{ count: { role: "button", name: "Could not edit note" }, is: 1 }],
 });
 
 /** Discard a refused change from the sync status's panel on the tile. */
@@ -58,13 +58,13 @@ export const syncDiscardRefusal = defineScenario({
     parameters: {},
     when: [
         {
-            click: { role: "button", name: "1 change not saved" },
+            click: { role: "button", name: "Could not edit note" },
             then: [{ count: { text: "Deleted, or no longer shared with you. “Deploys!”" }, is: 1 }],
         },
         { click: { role: "button", name: "Discard" } },
     ],
     then: [
-        { count: { role: "button", name: "1 change not saved" }, is: 0 },
+        { count: { role: "button", name: "Could not edit note" }, is: 0 },
         { count: { css: "[data-slot=rail-status]" }, is: 0 },
     ],
 });
@@ -78,14 +78,14 @@ export const syncRetryRefusal = defineScenario({
     parameters: {},
     when: [
         {
-            click: { role: "button", name: "1 change not saved" },
+            click: { role: "button", name: "Could not edit note" },
             then: [{ count: { text: "Deleted, or no longer shared with you. “Deploys!”" }, is: 1 }],
         },
         { click: { role: "button", name: "Copy text" } },
         { click: { role: "button", name: "Try again" } },
         { wait: 500 },
     ],
-    then: [{ count: { role: "button", name: "1 change not saved" }, is: 1 }],
+    then: [{ count: { role: "button", name: "Could not edit note" }, is: 1 }],
 });
 
 /** Render the space's notes, each renamed on a click, beside the space's tile and its statuses. */
