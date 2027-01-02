@@ -4,6 +4,6 @@
     <path d="M17.25 10.65A2.49 2.49 0 1 1 12.28 10.65A2.49 2.49 0 1 1 17.25 10.65Z" data-fill="cut"/>
     <path d="M10.12 10.65a0.88 0.88 0 1 1 -1.77 0a0.88 0.88 0 1 1 1.77 0Z" fill="currentColor" stroke="none"/>
     <path d="M15.65 10.65a0.88 0.88 0 1 1 -1.77 0a0.88 0.88 0 1 1 1.77 0Z" fill="currentColor" stroke="none"/>
-    <path d="M11.17 13.69L12 15.35l0.83 -1.66Z" fill="currentColor" stroke="none"/>
-    <path d="M5.36 13.8L6.19 13.96C7.58 15.9 7.85 18.11 7.3 20.6M18.64 13.8L17.81 13.96C16.42 15.9 16.15 18.11 16.7 20.6" data-fill="cut"/>
+    <path d="M10.9 13.69H13.1L12 15.6Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M9.25 17.25L12 18.9L14.75 17.25" data-fill="cut"/>
 </svg>
