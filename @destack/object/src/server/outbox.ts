@@ -133,7 +133,7 @@ export class Outbox {
     readonly refusals = new Observable<readonly sync.Refusal[]>([]);
     /** The mutation whose pushes keep failing, null while none does. */
     readonly failing = new Observable<sync.Refusal | null>(null);
-    /** The failed pushes of each home since it last answered: how long, the waits, the last reason. */
+    /** The failed pushes of each home since its last answer. */
     readonly #outages = new Map<
         string,
         {
