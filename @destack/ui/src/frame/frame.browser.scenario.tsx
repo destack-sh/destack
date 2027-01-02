@@ -224,7 +224,7 @@ export const frameObject = defineScenario({
             then: [
                 {
                     text: { css: "[data-slot=header-actions]" },
-                    is: "Edited now by ExamplePublishShare",
+                    is: "PublishShare",
                 },
                 { count: { role: "button", name: "Copy link" }, is: 0 },
                 { count: { role: "button", name: "Favorite" }, is: 1 },
