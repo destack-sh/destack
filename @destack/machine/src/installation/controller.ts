@@ -1010,28 +1010,19 @@ export class InstallationController {
                       ).map((revision) => [revision.id, revision] as const),
                   );
 
-        // take an installation's applied release, else the release it pins, else the distribution's
+        // read the release of each
         return Object.fromEntries(
             packageIds.map((packageId) => {
-                // find the package's installation and the release it runs or pins
+                // find its installation and the revision it runs, else targets
                 const row = byPackage.get(packageId);
-                const pinned = row?.source.kind === "release" ? row.source.version : undefined;
                 const running =
                     row === undefined ? null : (Installation.revision(row) ?? row.desired);
-
-                // take the distribution's release for a distribution package
-                const isDistributed = row === undefined || row.source.kind === "distribution";
-                const distributed = isDistributed
-                    ? served.machine.distribution.release(packageId)?.package.version
-                    : undefined;
-                const release =
-                    (running === null
+                const revision =
+                    running === null
                         ? undefined
-                        : (revisions.get(running.id) ?? fetched.get(running.id))?.release) ??
-                    pinned ??
-                    distributed;
+                        : (revisions.get(running.id) ?? fetched.get(running.id));
 
-                return [packageId, release ?? null];
+                return [packageId, served.runningRelease(packageId, row, revision)];
             }),
         );
     }

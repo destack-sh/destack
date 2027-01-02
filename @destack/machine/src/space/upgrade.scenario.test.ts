@@ -1,4 +1,5 @@
 import { space } from "@destack/account/object";
+import { accessRole, accessRolePermission, type Permission } from "@destack/access";
 import { source } from "@destack/bridge/object";
 import { connection, loan } from "@destack/connection/object";
 import { eq, Expression, sql, TABLE } from "@destack/db";
@@ -25,6 +26,7 @@ import {
     Database,
     databaseState,
     installation,
+    installationRevision,
     READY_CONDITION,
 } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
@@ -39,6 +41,16 @@ const BOARD = PackageVersion.parse({
     name: "@example/board",
     version: "2026.9.0",
 });
+
+/** The first release of the bell. */
+const BELL = PackageVersion.parse({
+    id: "package-01996ab0-0000-7000-8000-0000000000e4",
+    name: "@example/bell",
+    version: "2026.9.0",
+});
+
+/** The release that requests one more permission. */
+const LATER_BELL = PackageVersion.parse({ ...BELL, version: "2026.10.0" });
 
 /** The release that colors its cards. */
 const LATER_BOARD = PackageVersion.parse({ ...BOARD, version: "2026.10.0" });
@@ -533,5 +545,141 @@ test("open a space whose app keeps earlier copies of the engine's types", async 
         title: "Launch",
         note: "In May",
         notes: ["In May", "In June"],
+    });
+});
+
+/** Build a bell with its requests in the space, and a board that may require it. */
+async function shipBoard(
+    owner: { readonly board: PackageVersion; readonly bell: PackageVersion },
+    permissions: readonly Permission[],
+    isRequired: boolean,
+) {
+    // define the bell with its requests, and the board with its card
+    const { crypto } = testHost();
+    const ring = defineObject(
+        { ...CARD, name: "ring", plural: "rings", fields: { title: field.string() } },
+        (method) => ({ get: method.get() }),
+        { package: owner.bell },
+    );
+    const bell = definePackage(
+        {
+            ...testIdentity,
+            objects: [ring],
+            capabilities: [
+                {
+                    name: "main",
+                    reason: t`Read the space`,
+                    on: "install",
+                    grants: { space: { space: [...permissions] } },
+                },
+            ],
+        },
+        { package: owner.bell },
+    );
+    const board = definePackage({ ...testIdentity, objects: [card] }, { package: owner.board });
+
+    // build the board, over the bell where it requires it
+    const bellBuild = await testBuild(bell, crypto);
+    const dependencies = isRequired ? [bellBuild] : [];
+    const boardBuild = await testBuild(board, crypto, { dependencies });
+
+    return {
+        bellBuild,
+        boardBuild,
+        servers: [defineServer(bell, {}), defineServer(board, {})],
+    };
+}
+
+test("update an app before a shipped one's approval", async () => {
+    // install a shipped bell, and a board following its channel
+    const first = await shipBoard({ board: BOARD, bell: BELL }, [space.permission("read")], false);
+    await using fixture = await TestSpace.open({
+        servers: first.servers,
+        builtins: [first.bellBuild],
+    });
+    await fixture.serve();
+    const bellId = await fixture.install(first.bellBuild);
+    await fixture.publish(first.boardBuild);
+    const person = fixture.person(fixture.owner);
+    const { id: boardId } = await person.client(installationPackage).installation.create({
+        scope: fixture.id,
+        packageId: BOARD.id,
+        name: "board",
+        source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
+    });
+    await fixture.approve(boardId);
+    await fixture.settle();
+
+    // read the release each serves, what it waits for, and the bell's permissions
+    const read = async () => {
+        const rows = await fixture.database.snapshot().read(installation.table).findMany({});
+        const revisions = await fixture.database
+            .snapshot()
+            .read(installationRevision.table)
+            .findMany({});
+        const served = rows
+            .filter((row) => row.id === bellId || row.id === boardId)
+            .map((row) => [
+                row.name,
+                revisions.find((each) => each.id === row.current?.id)?.release,
+                installation.cause(row)?.condition?.reason,
+            ]);
+        const granted = await fixture.database
+            .select({ type: accessRolePermission.type, name: accessRolePermission.name })
+            .from(accessRole)
+            .innerJoin(accessRolePermission, eq(accessRolePermission.roleId, accessRole.id))
+            .where(eq(accessRole.name, `installation/${bellId}`));
+
+        return {
+            served: served.toSorted(([left], [right]) => `${left}`.localeCompare(`${right}`)),
+            granted: granted.map(({ type, name }) => `${type}.${name}`).toSorted(),
+        };
+    };
+    const before = await read();
+
+    // ship a bell with one more request, and publish the board that requires it
+    const second = await shipBoard(
+        { board: LATER_BOARD, bell: LATER_BELL },
+        [space.permission("read"), installation.permission("read")],
+        true,
+    );
+    const shipped = { servers: second.servers, builtins: [second.bellBuild] };
+    await fixture.restart(shipped);
+    await fixture.publish(second.boardBuild, [second.bellBuild]);
+    await fixture.settle();
+    const waiting = await read();
+
+    // start the space again without an approval, then approve the bell
+    await fixture.restart(shipped);
+    const restarted = await read();
+    await fixture.approve(bellId);
+    const approved = await read();
+
+    // expect the board at its update at once, and the bell's permission at its approval alone
+    const held = {
+        served: [
+            ["bell", "2026.9.0", "AwaitingApproval"],
+            ["board", "2026.10.0", undefined],
+        ],
+        granted: ["space.read"],
+    };
+    expect({ before, waiting, restarted, approved }).toEqual({
+        before: {
+            served: [
+                ["bell", "2026.9.0", undefined],
+                ["board", "2026.9.0", undefined],
+            ],
+            granted: ["space.read"],
+        },
+        waiting: held,
+        restarted: held,
+        approved: {
+            served: [
+                ["bell", "2026.10.0", undefined],
+                ["board", "2026.10.0", undefined],
+            ],
+            granted: ["installation.read", "space.read"],
+        },
     });
 });
