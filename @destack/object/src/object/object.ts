@@ -3033,6 +3033,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.presets();
     }
 
+    /** Report whether a row has a value in a field: a state, or any other but the default. */
+    hasValue(row: JsonObject, name: string): boolean {
+        // leave out an absent or concealed value, and an empty text or list
+        const value = this.value(row, name) ?? null;
+        if (value === null || value === "" || (Array.isArray(value) && value.length === 0)) {
+            return false;
+        }
+
+        // leave out a default such as no priority, but show every state
+        const field = this.field(name);
+
+        return field?.machine !== undefined || field?.initial?.value !== value;
+    }
+
     /** Find a field by name: a declared one, a struct's member by its column, or a property's. */
     field(name: string, properties: Readonly<Record<string, Field>> = {}): Field | undefined {
         return this.fields[name] ?? this.leaves[name] ?? properties[name];

@@ -471,12 +471,14 @@ test("present a member of a struct", () => {
         icon: card.fieldIcon("fromName"),
         valueType: card.valueType("fromName"),
         value: card.value({ title: "Posters", from: { name: "Mira" } }, "fromName"),
+        has: ["Mira", ""].map((name) => card.hasValue({ from: { name } }, "fromName")),
     }).toEqual({
         presented: ["fromName"],
         label: t.context("label")`name`,
         icon: "circle-user",
         valueType: { kind: "text", form: "plain" },
         value: "Mira",
+        has: [true, false],
     });
 });
 
