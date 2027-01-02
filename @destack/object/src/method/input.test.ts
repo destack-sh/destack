@@ -229,3 +229,20 @@ test("type an optional field's input with null, as its schema reads null as abse
     expect(input.safeParse({ note: null }).success).toBe(true);
     expectTypeOf<schema.Infer<InputOf<typeof fields>>>().toEqualTypeOf<{ note?: string | null }>();
 });
+
+test("require a nullable field's input", () => {
+    const fields = { note: field.string().nullable() };
+    const input = InputSchema.of(fields);
+
+    // take null and refuse absence
+    expect([{ note: null }, {}].map((value) => input.safeParse(value).success)).toEqual([
+        true,
+        false,
+    ]);
+    expectTypeOf<schema.Infer<InputOf<typeof fields>>>().toEqualTypeOf<{ note: string | null }>();
+
+    // refuse to store it
+    expect(() => fields.note.expand("note")).toThrow(
+        new TypeError("field 'note' is invalid: only an input is nullable"),
+    );
+});

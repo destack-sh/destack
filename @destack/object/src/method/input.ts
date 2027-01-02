@@ -15,27 +15,30 @@ export type InputOf<Input> = Input extends InputSchema
     ? Input
     : schema.Object<{ readonly [Name in keyof Input]: FieldSchema<Input[Name]> }>;
 
-/** The schema of a field's value as an input, absent or null where the field is optional. */
+/** The schema of a field's value as an input: null where nullable, and absent where optional. */
 type FieldSchema<Member> =
     Member extends Field<infer Configuration>
         ? Configuration["required"] extends true
             ? schema.Schema<Exclude<MemberValue<Member, "insert">, undefined>>
-            : schema.ExactOptional<schema.Schema<NonNullable<MemberValue<Member, "insert">> | null>>
+            : Configuration["nullable"] extends true
+              ? schema.Schema<NonNullable<MemberValue<Member, "insert">> | null>
+              : schema.ExactOptional<
+                    schema.Schema<NonNullable<MemberValue<Member, "insert">> | null>
+                >
         : never;
 
 /** What every method input answers. */
 export const InputSchema = {
     /** Read the schema of an input given as a schema or as fields. */
     of(input: InputSchema | InputFields): InputSchema {
-        // take a schema as it is, else each field's value schema, optional and null where the field is
+        // take a schema as it is
         if (input instanceof schema.Object || input instanceof schema.Union) {
             return input;
         }
+
+        // read each field's value schema
         const shape = Object.fromEntries(
-            Object.entries(input).map(([name, field]) => [
-                name,
-                field.required ? field.json : field.json.nullable().exactOptional(),
-            ]),
+            Object.entries(input).map(([name, field]) => [name, valueSchema(field)]),
         );
 
         return schema.object(shape);
@@ -123,4 +126,20 @@ export const InputSchema = {
 /** Read the field that tells an input's variants apart, absent where each has fields of its own. */
 function discriminatorOf(input: schema.Union<readonly InputObject[]>): string | undefined {
     return input instanceof schema.DiscriminatedUnion ? input.def.discriminator : undefined;
+}
+
+/** Read the schema of a field's value as an input. */
+function valueSchema({ json, required, isNullable }: Field): schema.Schema<JsonValue> {
+    // require a value
+    if (required) {
+        return json;
+    }
+    // require a value or null
+    else if (isNullable) {
+        return json.nullable();
+    }
+    // take null and absence
+    else {
+        return json.nullable().exactOptional();
+    }
 }
