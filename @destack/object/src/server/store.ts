@@ -6032,7 +6032,10 @@ export class ObjectStore {
                     // run the call, recording a nested one at its start
                     const at = nested.length;
                     const before: Row | undefined = context.target;
-                    const result = await method.execute(
+                    const result = await ObjectStore.#executeMethod(
+                        object,
+                        name,
+                        method,
                         context.with({ run: runner(context.execution.callId) }),
                     );
                     if (isNested) {
@@ -6599,6 +6602,29 @@ export class ObjectStore {
             : Promise.resolve(error);
     }
 
+    /** Execute a method, failing with a broken one where its handler writes an invalid query. */
+    static async #executeMethod(
+        object: ObjectType,
+        name: string,
+        method: Method,
+        call: MethodCall,
+    ): Promise<unknown> {
+        try {
+            return await method.execute(call);
+        } catch (error) {
+            // leave a query to its caller, who writes the conditions of a list
+            if (method.kind !== "custom" || !DatabaseError.is(error, "QUERY_INVALID")) {
+                throw error;
+            }
+
+            throw ObjectError.of(
+                "METHOD_BROKEN",
+                `method '${object.name}.${name}' is broken: ${error.message}`,
+                { cause: error },
+            );
+        }
+    }
+
     /** Execute, redact and audit one call. */
     async #perform(
         transaction: Transaction,
@@ -6687,7 +6713,7 @@ export class ObjectStore {
             // ask a query at its rows' home, else execute it here
             executed = isHomeQuery
                 ? await this.#queryHome(object, name, input, scope, caller)
-                : await method.execute(called);
+                : await ObjectStore.#executeMethod(object, name, method, called);
         }
         // hide a denial the caller cannot see
         catch (error) {

@@ -261,6 +261,7 @@ export const ObjectError = defineErrorFamily({
         DECLARATION_BROKEN: {},
         HOST_BROKEN: {},
         INSTANCE_BROKEN: {},
+        METHOD_BROKEN: {},
         OUTCOME_BROKEN: {},
         WORKLOAD_BROKEN: {},
         OUTPUT_BROKEN: { data: Issues },
