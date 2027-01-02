@@ -4,7 +4,7 @@ import { Errored, OBSERVE, Show } from "solid-js";
 import { attribution } from "solid-js/attribution";
 import { render } from "../test/index.ts";
 import { Loading } from "./loading.ts";
-import { createMemo, createSignal, createStream, flush } from "./reactive.ts";
+import { createEffect, createMemo, createSignal, createStream, flush } from "./reactive.ts";
 
 /** A stream that a test answers by hand. */
 class Source<Value> implements AsyncIterable<Value> {
@@ -159,6 +159,32 @@ test("throw the error that ends a stream", async () => {
     await source.fail(new Error("the stream broke"));
     expect(container.textContent).toBe("Error: the stream broke");
     errors.mockRestore();
+});
+
+test("throw a first error once, also while an input loads", async () => {
+    const source = new Source<string>();
+    const loading = Promise.withResolvers<number>();
+    const [isWaiting, setWaiting] = createSignal(false);
+    const thrown: unknown[] = [];
+    render(() => {
+        const loaded = createMemo(() => loading.promise);
+        const input = createMemo(() => (isWaiting() && loaded() === 0 ? "other" : "same"));
+        const value = createStream(() => {
+            input();
+
+            return source;
+        });
+        createEffect(value, { effect: () => {}, error: (error) => void thrown.push(error) });
+
+        return null;
+    });
+    setWaiting(true);
+    await settle();
+    const error = new Error("the stream broke");
+    await source.fail(error);
+    loading.resolve(1);
+    await settle();
+    expect(thrown).toEqual([error]);
 });
 
 test("throw for a stream that ends without an answer", async () => {

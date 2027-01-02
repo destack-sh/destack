@@ -47,32 +47,34 @@ function follow<Value>(source: AsyncIterable<Value>): () => Value | Promise<Valu
         iterator.return?.()?.catch(() => {});
     });
 
-    // end the wait for the first answer, then store the answer for every later read
-    const publish = async (next: Answer<Value>): Promise<void> => {
-        if ("error" in next) {
-            first.reject(next.error);
-        } else {
-            first.resolve(next.value);
-        }
-        await Promise.allSettled([first.promise]);
+    // end the wait with the first answer, then store the answer for every later read
+    const publish = async (value: Value): Promise<void> => {
+        first.resolve(value);
+        await first.promise;
         if (!stopping.signal.aborted) {
-            setAnswer(() => next);
+            setAnswer({ value });
         }
     };
 
     // read every answer until the stream ends or its owner goes
     const read = async (): Promise<void> => {
+        let isAnswered = false;
         try {
             let step = await iterator.next();
             while (!stopping.signal.aborted && step.done !== true) {
-                await publish({ value: step.value });
+                await publish(step.value);
+                isAnswered = true;
                 step = await iterator.next();
             }
 
             // refuse a stream without an answer
             first.reject(new TypeError("stream is invalid: ended without an answer"));
         } catch (error: unknown) {
-            await publish({ error });
+            // fail the wait for the first answer, else the answers before
+            first.reject(error);
+            if (isAnswered && !stopping.signal.aborted) {
+                setAnswer({ error });
+            }
         }
     };
     read().catch(reportError);
