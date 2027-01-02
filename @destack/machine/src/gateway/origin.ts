@@ -2524,7 +2524,7 @@ export class Origin {
         // find the main view where its routes serve the path
         const main = ViewDescription.main(views);
         const shown = main === undefined ? undefined : views[main];
-        const isMain = shown !== undefined && ViewDescription.shows(shown, read.path);
+        const isMain = shown !== undefined && ViewDescription.matches(shown, read.path);
 
         // take the shell at the space's origin
         const isShell = page.mount.kind === "space";
@@ -2691,7 +2691,7 @@ export class Origin {
         }
 
         // refuse a path no route reads, leaving its objects to the page
-        if (!ViewDescription.shows(view, view.path)) {
+        if (!ViewDescription.matches(view, view.path)) {
             throw MachineError.of("ROUTE_NOT_FOUND", `route of '${view.path}' not found`);
         }
 

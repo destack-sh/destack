@@ -199,11 +199,11 @@ test("match and write route paths", () => {
     };
     const bare = { routes: [] };
     expect([
-        ViewDescription.shows(blog, "/blog/hello"),
-        ViewDescription.shows(blog, "/contact/"),
-        ViewDescription.shows(tasks, "/"),
-        ViewDescription.shows(bare, "/"),
-        ViewDescription.shows(bare, "/contact/"),
+        ViewDescription.matches(blog, "/blog/hello"),
+        ViewDescription.matches(blog, "/contact/"),
+        ViewDescription.matches(tasks, "/"),
+        ViewDescription.matches(bare, "/"),
+        ViewDescription.matches(bare, "/contact/"),
     ]).toEqual([true, false, true, true, false]);
 
     // write each pattern's path back, encoding parameters and keeping a wildcard's slashes

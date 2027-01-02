@@ -338,8 +338,8 @@ export const ViewDescription = Object.assign(viewDescription, {
         return views;
     },
 
-    /** Report whether a view shows a path below it: its root, or one a route matches. */
-    shows(view: { readonly routes: readonly ViewRoute[] }, path: string): boolean {
+    /** Report whether a view has a page at a path: its root, or one of its routes. */
+    matches(view: { readonly routes: readonly ViewRoute[] }, path: string): boolean {
         return path === "/" || view.routes.some((route) => ViewRoute.match(route, path) !== null);
     },
 
@@ -388,7 +388,7 @@ export const ViewDescription = Object.assign(viewDescription, {
         const main = ViewDescription.main(views);
         const shown = main === undefined ? undefined : views[main];
 
-        return shown !== undefined && ViewDescription.shows(shown, read.path) ? main : undefined;
+        return shown !== undefined && ViewDescription.matches(shown, read.path) ? main : undefined;
     },
 
     /** Refuse a main view whose routes collide with views. */
