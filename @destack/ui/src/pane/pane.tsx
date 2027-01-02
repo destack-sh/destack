@@ -115,7 +115,9 @@ const styles = style.create({
         height: "100%",
         minWidth: 0,
         minHeight: 0,
-        overflow: "hidden",
+        // show the ring of a pane at the edges
+        overflow: "clip",
+        overflowClipMargin: bands.edge,
         isolation: "isolate",
         [bands.bar]: { default: "0px", [BARRED]: bar.height },
     },
@@ -128,7 +130,8 @@ const styles = style.create({
         flexDirection: "column",
         minWidth: 0,
         minHeight: 0,
-        overflow: "hidden",
+        overflow: "clip",
+        overflowClipMargin: bands.edge,
     },
     place: (start: string, top: string, width: string, length: string) => ({
         insetInlineStart: start,
