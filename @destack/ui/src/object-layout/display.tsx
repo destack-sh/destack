@@ -30,7 +30,7 @@ import {
     TimeZone,
     WEEK_DAYS,
 } from "@destack/schema";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import { LINK_TYPE } from "../drag/index.ts";
 import { type ObjectLayoutDrop, useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
@@ -315,9 +315,6 @@ const styles = style.create({
     title: {
         flexGrow: 1,
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -2384,7 +2381,7 @@ function ObjectLayoutTimelineBars(): JSX.Element {
                                         />
                                     </span>
                                 </Show>
-                                <span {...style.attrs(styles.title)}>
+                                <span {...style.attrs(truncate, styles.title)}>
                                     <LineText text={appearance(rowOf(node().item.key)).title} />
                                 </span>
                             </TimelineRowLabel>
@@ -2471,7 +2468,7 @@ export function ObjectLayoutFeedItem(properties: ObjectLayoutFeedItemProperties)
         <div {...style.attrs(text.sm, styles.entry)}>
             {/* Icon and title */}
             <ObjectRowIcon object={display.object} row={properties.row} />
-            <span {...style.attrs(styles.title)}>
+            <span {...style.attrs(truncate, styles.title)}>
                 <LineText text={appearance(properties.row).title} />
             </span>
 

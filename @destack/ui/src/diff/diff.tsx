@@ -4,7 +4,7 @@ import type { Change } from "@destack/code";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     color,
     font,
@@ -105,13 +105,8 @@ const styles = style.create({
     path: {
         flexShrink: 1,
         minWidth: 0,
-        overflow: "hidden",
         direction: "rtl",
         fontFamily: font.code,
-        textAlign: "start",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     directory: { color: color.mutedForeground },
     file: { fontWeight: weight.medium },
@@ -244,12 +239,8 @@ const styles = style.create({
     },
     count: { flexShrink: 0, whiteSpace: "nowrap" },
     heading: {
-        overflow: "hidden",
         minWidth: 0,
         fontFamily: font.code,
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     comment: {
         position: "absolute",
@@ -623,7 +614,7 @@ function DiffHeader(properties: {
             >
                 <Icon icon={review.isCollapsed() ? "chevron-right" : "chevron-down"} />
             </Button>
-            <span {...style.attrs(text.xs, styles.path)}>
+            <span {...style.attrs(text.xs, truncate, styles.path)}>
                 <bdi>
                     <Show when={previous()}>
                         {(moved) => <span {...style.attrs(styles.directory)}>{moved()} → </span>}
@@ -1200,7 +1191,9 @@ function DiffFoldRow(properties: {
                         )}
                     </span>
                     <Show when={fold.heading}>
-                        {(heading) => <span {...style.attrs(styles.heading)}>{heading()}</span>}
+                        {(heading) => (
+                            <span {...style.attrs(truncate, styles.heading)}>{heading()}</span>
+                        )}
                     </Show>
                 </div>
             </td>

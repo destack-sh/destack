@@ -14,7 +14,7 @@ import { bar } from "../shell/bands.stylex.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, motion, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
@@ -143,10 +143,6 @@ const styles = style.create({
         fontWeight: weight.regular,
     },
     words: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
         maxWidth: `calc(56 * ${space[1]})`,
     },
     menu: {
@@ -619,7 +615,7 @@ export function ObjectFilterValueWords(
     const locale = useLocale();
     const rule = useObjectFilterValue();
 
-    return renderElement("span", "filter-value-words", properties, styles.words, {
+    return renderElement("span", "filter-value-words", properties, [truncate, styles.words], {
         get children() {
             return contentOr(properties, () =>
                 wordsOf(rule(), state.choices(rule().field, locale()), state, locale()),

@@ -4,7 +4,7 @@ import { transition } from "@destack/theme/motion";
 import * as style from "@destack/style";
 import { Hue, type SwatchName } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     CoverCaptureContext,
@@ -155,9 +155,6 @@ const styles = style.create({
     title: {
         flexGrow: 1,
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     text: {
         display: "-webkit-box",
@@ -584,6 +581,7 @@ function ObjectCoverContent(properties: {
                                 <ObjectIcon reference={reference()} appearance={shown()} />
                                 <span
                                     {...style.attrs(
+                                        truncate,
                                         styles.title,
                                         properties.object.type.isFinished(properties.object.row) &&
                                             styles.quiet,

@@ -7,7 +7,7 @@ import { media } from "@destack/style/media.stylex";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, motion, radius, shadow, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -323,9 +323,6 @@ const styles = style.create({
         margin: 0,
         marginInlineEnd: "auto",
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         color: color.foreground,
         fontWeight: weight.medium,
     },
@@ -1978,7 +1975,7 @@ export function WidgetActions(
 export function WidgetTitle(
     properties: Omit<JSX.HTMLAttributes<HTMLHeadingElement>, "class" | "style"> & ElementProperties,
 ): JSX.Element {
-    return renderElement("h2", "widget-title", properties, [text.sm, styles.title]);
+    return renderElement("h2", "widget-title", properties, [text.sm, truncate, styles.title]);
 }
 
 /** The properties of a group of rows. */

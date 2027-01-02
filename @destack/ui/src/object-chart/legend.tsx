@@ -3,7 +3,7 @@ import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { swatches } from "@destack/theme/swatch";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -38,9 +38,6 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     // let the press reach over the edges of an entry
     entry: { position: "relative", overflow: "visible" },
@@ -111,7 +108,7 @@ export function ObjectChartLegend<Row extends ObjectRow>(properties: {
             <ul data-slot="object-chart-legend" {...style.attrs(text.sm, styles.legend)}>
                 <For each={properties.groups} keyed={(group) => JSON.stringify(group.value)}>
                     {(group) => (
-                        <li {...style.attrs(styles.title, styles.entry)}>
+                        <li {...style.attrs(truncate, styles.title, styles.entry)}>
                             <ObjectChartPress query={properties.query} group={group()} />
                             <ObjectChartKey fill={fills(group())} />
                             <ObjectGroupTitle

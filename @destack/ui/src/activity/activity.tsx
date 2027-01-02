@@ -15,7 +15,7 @@ import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 import {
@@ -151,7 +151,7 @@ const styles = style.create({
     before: {
         textDecorationLine: "none",
     },
-    // end a long value after two lines, on a row after one
+    // end a long value after two lines instead of `truncate`'s one, on a row after one
     shown: {
         display: { default: "-webkit-box", [ROW]: "block" },
         WebkitBoxOrient: "vertical",
@@ -176,8 +176,7 @@ const styles = style.create({
     // end the words of a change without values in an ellipsis
     edited: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
+        whiteSpace: "inherit",
     },
     after: {
         textDecorationLine: "none",
@@ -694,7 +693,7 @@ export function ActivityFieldValue(
             <Show
                 when={values()}
                 fallback={
-                    <span {...style.attrs(styles.edited)}>
+                    <span {...style.attrs(truncate, styles.edited)}>
                         {properties.children}{" "}
                         {locale().render(
                             properties.children === undefined ? EDITED : LABELED_EDITED,

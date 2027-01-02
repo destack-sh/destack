@@ -3,7 +3,7 @@ import { ObjectAppearance } from "@destack/object";
 import type { Localization } from "@destack/locale";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { color, icon, radius, space, width } from "@destack/theme/tokens.stylex";
@@ -116,17 +116,9 @@ const styles = style.create({
     avatar: {
         marginInlineEnd: `calc(${space[1]} / 2)`,
     },
-    title: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
     // shorten the address as far as the name
     address: {
         marginInlineStart: space[1],
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         color: color.mutedForeground,
     },
     // gray a title that reads untitled, as an empty value's placeholder is
@@ -293,7 +285,7 @@ export function ObjectChipTitle(): JSX.Element {
             <span
                 data-slot="object-chip-title"
                 aria-busy={chip.isWaiting ? "true" : undefined}
-                {...style.attrs(styles.title, chip.appearance().isUntitled && styles.untitled)}
+                {...style.attrs(truncate, chip.appearance().isUntitled && styles.untitled)}
             >
                 <LineText text={chip.appearance().title} />
             </span>
@@ -301,7 +293,10 @@ export function ObjectChipTitle(): JSX.Element {
             {/* Address of a named contact */}
             <Show when={address()}>
                 {(value) => (
-                    <span data-slot="object-chip-address" {...style.attrs(text.sm, styles.address)}>
+                    <span
+                        data-slot="object-chip-address"
+                        {...style.attrs(text.sm, truncate, styles.address)}
+                    >
                         {value()}
                     </span>
                 )}

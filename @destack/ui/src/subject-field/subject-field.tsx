@@ -3,6 +3,7 @@ import { Mailbox } from "@destack/email/mime";
 import { argument, t } from "@destack/locale";
 import type { Choice } from "@destack/object";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { Subject } from "@destack/sync";
 import { icons } from "../icon/icons.stylex.ts";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
@@ -62,9 +63,6 @@ const styles = style.create({
     },
     words: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     // give the names room below a short input
     content: {
@@ -236,7 +234,7 @@ export function SubjectFieldList(): JSX.Element {
                     xstyle={styles.chip}
                 >
                     <SubjectFace {...each()} />
-                    <span {...style.attrs(styles.words)}>
+                    <span {...style.attrs(truncate, styles.words)}>
                         <SubjectName {...each()} />
                     </span>
                     <ComboboxChipRemove />
@@ -318,12 +316,12 @@ export function SubjectFieldContent(properties: {
                         <Show when={each.choice} fallback={<SubjectFace {...each} />}>
                             {(choice) => <ChoiceIcon choice={choice()} />}
                         </Show>
-                        <span {...style.attrs(styles.words, styles.name)}>
+                        <span {...style.attrs(truncate, styles.words, styles.name)}>
                             <SubjectName {...each} />
                         </span>
                         <Show when={each.name === "" ? undefined : addressOf(each.subject)}>
                             {(address) => (
-                                <span {...style.attrs(styles.words, styles.address)}>
+                                <span {...style.attrs(truncate, styles.words, styles.address)}>
                                     {address()}
                                 </span>
                             )}

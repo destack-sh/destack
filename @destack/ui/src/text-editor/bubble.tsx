@@ -3,7 +3,7 @@ import { type Choice, TextType, TextValue } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -51,9 +51,6 @@ const styles = style.create({
     link: {
         maxWidth: `calc(64 * ${space[1]})`,
         paddingInline: space[2],
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -300,7 +297,7 @@ function TextEditorBubbleLink(properties: {
     return (
         <Toolbar aria-label={locale().render(t.context("label")`Link`)}>
             {/* Address */}
-            <span {...style.attrs(text.sm, styles.link)}>
+            <span {...style.attrs(text.sm, truncate, styles.link)}>
                 <TextLinkMark href={properties.href}>{properties.href}</TextLinkMark>
             </span>
             <ToolbarSeparator />

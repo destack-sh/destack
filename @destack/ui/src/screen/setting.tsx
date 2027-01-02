@@ -2,7 +2,7 @@ import { Choice, type ScreenGround, type ScreenWidget } from "@destack/object";
 import { t } from "@destack/locale";
 import type { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -26,7 +26,6 @@ const styles = style.create({
     // set two chips of one width beside each other
     chips: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: space[2] },
     chip: { justifyContent: "flex-start", gap: space[2], minWidth: 0, [icons.size]: space[4] },
-    words: { overflow: "hidden", textOverflow: "ellipsis" },
     segments: { width: "100%" },
 });
 
@@ -94,7 +93,7 @@ export function WidgetChips(properties: {
                 {(chip) => (
                     <ToggleGroupItem value={chip().value} xstyle={styles.chip}>
                         {chip().icon()}
-                        <span {...style.attrs(styles.words)}>{chip().title}</span>
+                        <span {...style.attrs(truncate)}>{chip().title}</span>
                     </ToggleGroupItem>
                 )}
             </For>

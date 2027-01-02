@@ -69,6 +69,7 @@ const styles = style.create({
         display: "inline-flex",
         flexShrink: 0,
     },
+    // show the whole title while a person edits it, so without `truncate`
     title: {
         minWidth: 0,
         overflow: { default: "hidden", ":focus-within": "clip" },

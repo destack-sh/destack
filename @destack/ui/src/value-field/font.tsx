@@ -10,6 +10,7 @@ import {
     FontVariations,
     FontWeight,
 } from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import * as style from "@destack/style";
 import { createMemo, createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { present } from "@destack/schema";
@@ -44,9 +45,6 @@ const styles = style.create({
     },
     name: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     menu: {
         width: `calc(8 * ${size[2]})`,
@@ -159,6 +157,7 @@ export function FontPicker(properties: {
                         >
                             <span
                                 {...style.attrs(
+                                    truncate,
                                     styles.name,
                                     styles.face(FontFamily.css(properties.value)),
                                 )}

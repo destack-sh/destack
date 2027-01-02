@@ -6,6 +6,7 @@ import type { IconCategoryKey, IconEntry } from "@destack/icon/icons";
 import { Icon } from "@destack/ui/icon";
 import { type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -161,10 +162,6 @@ const styles = style.create({
     // keep the footer's height whatever a name's length
     words: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     placeholder: {
         color: color.mutedForeground,
@@ -384,7 +381,7 @@ function ActiveIcon(properties: {
         <Show
             when={properties.icon}
             fallback={
-                <span {...style.attrs(styles.words, styles.placeholder)}>
+                <span {...style.attrs(truncate, styles.words, styles.placeholder)}>
                     {locale().render(t.context("label")`Pick an icon`)}
                 </span>
             }
@@ -392,7 +389,9 @@ function ActiveIcon(properties: {
             {(icon) => (
                 <span data-slot="icon-picker-active-icon" {...style.attrs(styles.active)}>
                     <Icon icon={icon()} />
-                    <span {...style.attrs(styles.words)}>{CatalogIconName.words(icon())}</span>
+                    <span {...style.attrs(truncate, styles.words)}>
+                        {CatalogIconName.words(icon())}
+                    </span>
                 </span>
             )}
         </Show>

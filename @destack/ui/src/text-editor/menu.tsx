@@ -1,5 +1,6 @@
 import type { TextInlineNode } from "@destack/object";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import * as typography from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
 import {
@@ -37,9 +38,6 @@ const styles = style.create({
     },
     title: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     description: {
         display: "flex",
@@ -277,7 +275,7 @@ export function TextEditorMenuItemTitle(properties: {
     /** The title, such as an object's. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    return <span {...style.attrs(styles.title)}>{properties.children}</span>;
+    return <span {...style.attrs(truncate, styles.title)}>{properties.children}</span>;
 }
 
 /** Render the details at an item's end, such as an object's identifier and type. */

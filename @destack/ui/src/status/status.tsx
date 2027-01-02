@@ -2,6 +2,7 @@ import { argument, t } from "@destack/locale";
 import type { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, space, swatch } from "@destack/theme/tokens.stylex";
 import {
@@ -98,9 +99,6 @@ const styles = style.create({
         // show a short value such as `1h 12m` or `1,204 / 3,000`, the rest on hover
         flexShrink: 0,
         maxInlineSize: "16ch",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: "normal",
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
@@ -258,7 +256,7 @@ function StatusRowText(properties: { readonly row: StatusRow }): JSX.Element {
             <ItemTitle xstyle={[styles.title, styles.line]}>
                 <span {...style.attrs(styles.text)}>{properties.row.text}</span>
                 <Show when={value()}>
-                    {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
+                    {(shown) => <span {...style.attrs(truncate, styles.value)}>{shown()}</span>}
                 </Show>
             </ItemTitle>
 

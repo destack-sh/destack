@@ -1,7 +1,7 @@
 import { Layout, ObjectGroup, type ObjectRow } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, Match, Show, Switch } from "@destack/view";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
@@ -48,9 +48,6 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     // show the length of the longest bar behind each, the lengths a hair apart
     track: {
@@ -141,7 +138,7 @@ function ObjectChartGroups<Row extends ObjectRow>(
                 <For each={groups()} keyed={(group) => group.key}>
                     {(group) => (
                         <div {...style.attrs(styles.group)}>
-                            <dt {...style.attrs(styles.title)}>
+                            <dt {...style.attrs(truncate, styles.title)}>
                                 <ObjectGroupIcon
                                     object={object()}
                                     layout={layout()}

@@ -22,7 +22,7 @@ import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
 import { ObjectReference } from "@destack/sync";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
 import {
@@ -176,10 +176,6 @@ const styles = style.create({
             // put the subtitle right after a short title
             [style.when.ancestor(SUBTITLE, contentMarker)]: 0,
         },
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     // set the values a step below the title, as dense lists do
     itemMeta: {
@@ -1158,7 +1154,10 @@ export function ObjectListItemFold(
 export function ObjectListItemTitle(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-list-item-title", properties, styles.itemTitle);
+    return renderElement("span", "object-list-item-title", properties, [
+        truncate,
+        styles.itemTitle,
+    ]);
 }
 
 /** Render the passage a search matches where the title does not match, else the children. */

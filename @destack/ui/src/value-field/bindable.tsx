@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { type Bindable, Reference, type TokenType } from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { TOKENS, type TokenEntry, type TokenGroup } from "@destack/theme";
@@ -39,18 +40,10 @@ const DRAWN_TYPES: ReadonlySet<TokenType> = new Set([
 
 /** The styles of a bindable value. */
 const styles = style.create({
-    path: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-    },
     drawn: {
         display: { default: "inline", [NARROW_QUERY]: "none" },
         marginInlineStart: "auto",
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         color: color.mutedForeground,
     },
     swatch: (paint: string) => ({
@@ -271,10 +264,10 @@ function TokenMenu(properties: {
                                 aria-describedby={field?.attributes()["aria-describedby"]}
                             >
                                 <TokenSwatch type={properties.type} value={token()} />
-                                <span {...style.attrs(styles.path)}>
+                                <span {...style.attrs(truncate)}>
                                     {Reference.path(token()).join(".")}
                                 </span>
-                                <span {...style.attrs(styles.drawn)}>{bound()}</span>
+                                <span {...style.attrs(truncate, styles.drawn)}>{bound()}</span>
                             </Button>
                         )}
                     </Show>

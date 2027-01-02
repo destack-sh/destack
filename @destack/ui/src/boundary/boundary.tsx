@@ -3,6 +3,7 @@ import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@
 import { useConnectivity } from "@destack/view/primitives/connectivity";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -32,9 +33,6 @@ const styles = style.create({
     },
     title: {
         display: { default: "none", [WIDE_QUERY]: "block" },
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: "normal",
     },
 });
@@ -106,7 +104,7 @@ export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element 
                             onClick={() => properties.retry?.()}
                         >
                             <Icon icon="triangle-exclamation-point" />
-                            <span {...style.attrs(styles.title)}>{title()}</span>
+                            <span {...style.attrs(truncate, styles.title)}>{title()}</span>
                         </Button>
                     )}
                 />

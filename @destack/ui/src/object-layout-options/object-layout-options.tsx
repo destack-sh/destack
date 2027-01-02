@@ -15,6 +15,7 @@ import {
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, radius, size, space, stroke, text, weight } from "@destack/theme/tokens.stylex";
 import {
     For,
@@ -126,9 +127,6 @@ const styles = style.create({
     },
     tileTitle: {
         maxWidth: "100%",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     label: {
         flexGrow: 1,
@@ -300,7 +298,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
                     {(kind) => (
                         <ToggleGroupItem value={kind} xstyle={styles.tile}>
                             <Icon icon={ICONS[kind]} />
-                            <span {...style.attrs(styles.tileTitle)}>
+                            <span {...style.attrs(truncate, styles.tileTitle)}>
                                 {locale().render(ObjectDisplay.titles[kind])}
                             </span>
                         </ToggleGroupItem>

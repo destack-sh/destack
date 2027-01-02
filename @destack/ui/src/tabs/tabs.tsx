@@ -18,7 +18,7 @@ import {
     weight,
 } from "@destack/theme/tokens.stylex";
 import { bands, bar } from "../shell/bands.stylex.ts";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
@@ -264,8 +264,6 @@ const styles = style.create({
     },
     // end words without room in "…"
     titleCut: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         paddingInlineEnd: space[2],
     },
     item: {
@@ -1212,7 +1210,7 @@ export function TabsTitle(
         "span",
         "tabs-title",
         properties,
-        () => [styles.title, isTruncated() && styles.titleCut],
+        () => [styles.title, isTruncated() && [truncate, styles.titleCut]],
         {
             dir: "auto",
         },

@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
@@ -212,10 +213,6 @@ const styles = style.create({
     },
     targetText: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     form: {
         display: "flex",
@@ -301,9 +298,6 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     rest: {
         color: color.mutedForeground,
@@ -680,7 +674,7 @@ function ActionTarget(properties: {
         <Show when={target()}>
             {(title) => (
                 <div data-slot="action-target" {...style.attrs([styles.target, properties.xstyle])}>
-                    <Badge variant="soft" color="gray" xstyle={styles.targetText}>
+                    <Badge variant="soft" color="gray" xstyle={[truncate, styles.targetText]}>
                         {title()}
                     </Badge>
                 </div>
@@ -1141,7 +1135,7 @@ function ActionConfirmObject(properties: {
     const appearance = useObjectAppearance(() => properties.object);
 
     return (
-        <li {...style.attrs(styles.removal)}>
+        <li {...style.attrs(truncate, styles.removal)}>
             <ObjectIcon reference={properties.object} appearance={appearance()} />
             {appearance()?.title}
         </li>

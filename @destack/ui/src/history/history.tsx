@@ -16,6 +16,7 @@ import {
 } from "@destack/object";
 import { canonicalize, JsonValue, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import * as typography from "@destack/theme/text";
 import {
     color,
@@ -138,9 +139,6 @@ const styles = style.create({
     name: {
         flexGrow: 1,
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: weight.medium,
     },
     // align the title with the versions
@@ -780,7 +778,7 @@ function HistoryBar(): JSX.Element {
             >
                 <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
             </Button>
-            <span {...style.attrs(styles.name)}>
+            <span {...style.attrs(truncate, styles.name)}>
                 {locale().render(history.object.history().title)}
             </span>
         </div>
@@ -889,7 +887,7 @@ export function HistoryTitle(
             <div data-slot="history-bar" {...style.attrs(styles.bar)}>
                 <DialogTitle
                     {...properties}
-                    xstyle={[styles.name, styles.heading, properties.xstyle]}
+                    xstyle={[truncate, styles.name, styles.heading, properties.xstyle]}
                 >
                     {title()}
                 </DialogTitle>

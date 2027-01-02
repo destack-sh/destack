@@ -8,7 +8,7 @@ import {
 } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type JSX,
@@ -44,9 +44,6 @@ const styles = style.create({
     },
     title: {
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -158,7 +155,7 @@ function ObjectEmbedCard(properties: Pick<ObjectEmbedProperties, "reference">): 
         <ObjectChip reference={properties.reference}>
             <span data-slot="object-embed-card" {...style.attrs(text.sm, styles.card)}>
                 <ObjectChipIcon />
-                <span {...style.attrs(styles.title)}>
+                <span {...style.attrs(truncate, styles.title)}>
                     <ObjectChipTitle />
                 </span>
             </span>

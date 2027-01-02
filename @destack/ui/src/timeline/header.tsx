@@ -3,7 +3,7 @@ import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     createContext,
     createSignal,
@@ -66,14 +66,10 @@ const styles = style.create({
         alignItems: "center",
         minWidth: 0,
         paddingInline: space[2],
-        overflow: "hidden",
         borderInlineEndWidth: stroke.border,
         borderInlineEndStyle: "solid",
         borderInlineEndColor: color.border,
         color: color.mutedForeground,
-        whiteSpace: "nowrap",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
     },
     axis: {
         position: "relative",
@@ -99,8 +95,6 @@ const styles = style.create({
         insetBlock: 0,
         display: "block",
         alignContent: "center",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         paddingInlineStart: space[2],
         borderInlineStartWidth: stroke.border,
         borderInlineStartStyle: "solid",
@@ -110,7 +104,6 @@ const styles = style.create({
         borderBlockEndColor: color.border,
         color: color.foreground,
         fontWeight: weight.medium,
-        whiteSpace: "nowrap",
     },
     mark: {
         minWidth: space[5],
@@ -409,6 +402,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
                                                 data-slot="timeline-axis-period"
                                                 {...style.attrs(
                                                     text.xs,
+                                                    truncate,
                                                     styles.period,
                                                     share(period().start) <= 0 && styles.first,
                                                     places.span(
@@ -498,7 +492,7 @@ export function TimelineColumn(properties: TimelineColumnProperties): JSX.Elemen
     timeline.addColumn({ element, width: () => properties.width });
     const rest = omit(properties, "width", "ref");
 
-    return renderElement("div", "timeline-column", rest, [text.xs, styles.column], {
+    return renderElement("div", "timeline-column", rest, [text.xs, truncate, styles.column], {
         ref: [properties.ref, setElement],
         role: "columnheader" as const,
     });

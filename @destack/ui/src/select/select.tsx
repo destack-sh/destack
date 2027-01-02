@@ -6,7 +6,7 @@ import { surface } from "@destack/theme/surface";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import {
     createContext,
     createEffect,
@@ -95,9 +95,6 @@ const styles = style.create({
     // end a long option on the line
     value: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     item: {
         display: "flex",
@@ -359,7 +356,7 @@ export function SelectTrigger(properties: SelectTriggerProperties): JSX.Element 
 export function SelectValue(
     properties: SelectElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
-    return renderElement("selectedcontent", "select-value", properties, styles.value);
+    return renderElement("selectedcontent", "select-value", properties, [truncate, styles.value]);
 }
 
 /** Group the options a select's picker lists. */

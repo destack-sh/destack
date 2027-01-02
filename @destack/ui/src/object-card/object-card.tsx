@@ -163,7 +163,7 @@ const styles = style.create({
         fontWeight: weight.medium,
         color: color.foreground,
     },
-    // write the title on one line below a picture, so every picture is as high
+    // cut the title below a picture alone, so without `truncate`, as every picture is as high
     words: {
         display: { default: "inline", [style.when.ancestor(COVERED, cardMarker)]: "block" },
         overflow: { default: null, [style.when.ancestor(COVERED, cardMarker)]: "hidden" },
@@ -191,7 +191,7 @@ const styles = style.create({
         [icons.size]: space[4],
     },
     mark: (tone: string) => ({ display: "inline-grid", color: tone }),
-    // cut the first fact short before the time
+    // cut the first fact before a time alone, so without `truncate`
     first: {
         display: {
             default: "block",

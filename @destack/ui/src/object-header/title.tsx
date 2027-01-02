@@ -54,6 +54,7 @@ const styles = style.create({
         display: "grid",
         isolation: "isolate",
     },
+    // wrap the title on a page and cut it in a header alone, so without `truncate`
     drawn: {
         gridArea: "1 / 1",
         zIndex: 1,

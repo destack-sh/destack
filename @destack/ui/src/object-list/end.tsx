@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
@@ -132,10 +132,6 @@ const styles = style.create({
         flexBasis: { default: "10rem", [STACKED]: 0 },
         minWidth: 0,
         minHeight: "1lh",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
         fontWeight: {
             default: null,
             [style.when.ancestor(UNREAD, contentMarker)]: weight.semibold,
@@ -148,10 +144,6 @@ const styles = style.create({
         flexBasis: { default: 0, [STACKED]: "100%" },
         minWidth: 0,
         minHeight: "1lh",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
         color: color.mutedForeground,
     },
     // line up in a column at the row's end, else beside the byline
@@ -242,10 +234,6 @@ const styles = style.create({
     // keep a value of words alone on one line
     words: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     // stack a value over its column's widest
     column: {
@@ -299,9 +287,6 @@ const styles = style.create({
             [style.when.ancestor(FIFTH, endMarker)]: { default: null, [FIFTH_WORDS]: HIDDEN },
         },
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -350,7 +335,7 @@ export function ObjectListItemByline(
     return (
         <span
             data-slot="object-list-item-byline"
-            {...style.attrs(styles.byline, properties.xstyle)}
+            {...style.attrs(truncate, styles.byline, properties.xstyle)}
         >
             <Show when={properties.text === undefined} fallback={properties.text}>
                 <Show when={reference()} fallback={<ObjectListItemText {...properties} />}>
@@ -426,7 +411,10 @@ export function ObjectListItemUnread(): JSX.Element {
 export function ObjectListItemSubtitle(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-list-item-subtitle", properties, styles.subtitle);
+    return renderElement("span", "object-list-item-subtitle", properties, [
+        truncate,
+        styles.subtitle,
+    ]);
 }
 
 /** Render the value a list is ordered by, in a column at the row's end. */
@@ -526,7 +514,7 @@ function ObjectListColumnRoom(properties: {
 export function ObjectListItemText(properties: ObjectListItemValueProperties): JSX.Element {
     return (
         <Show when={isPresent(properties)}>
-            <span {...style.attrs(styles.words)}>
+            <span {...style.attrs(truncate, styles.words)}>
                 <ObjectFieldValue {...properties} time="timestamp" />
             </span>
         </Show>
@@ -555,5 +543,5 @@ export function ObjectListItemEnd(
 export function ObjectListItemLabel(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
-    return renderElement("span", "object-list-item-label", properties, styles.label);
+    return renderElement("span", "object-list-item-label", properties, [truncate, styles.label]);
 }

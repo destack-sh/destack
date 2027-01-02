@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { Item, ItemActions, ItemContent, ItemLink, ItemMedia, ItemTitle } from "../item/index.ts";
 import { CounterBadge } from "../counter-badge/index.ts";
@@ -32,9 +32,6 @@ const styles = style.create({
     },
     title: {
         display: "block",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: weight.regular,
     },
     end: {
@@ -113,7 +110,7 @@ export function WidgetLineTitle(properties: {
 
     return (
         <ItemContent xstyle={styles.content}>
-            <ItemTitle xstyle={styles.title}>
+            <ItemTitle xstyle={[truncate, styles.title]}>
                 <ItemLink
                     aria-description={
                         line.isUnread === true

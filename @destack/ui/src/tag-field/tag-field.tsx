@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, motion, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -116,10 +116,6 @@ const styles = style.create({
     },
     words: {
         minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     edit: {
         minWidth: "1ch",
@@ -663,7 +659,7 @@ export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
                                 when={isEdited()}
                                 fallback={contentOr(properties, () => (
                                     <>
-                                        <span {...style.attrs(styles.words)}>
+                                        <span {...style.attrs(truncate, styles.words)}>
                                             {properties.value}
                                         </span>
                                         <TagFieldRemove />

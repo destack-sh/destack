@@ -3,7 +3,7 @@ import { Backup, backup } from "@destack/installation/object";
 import { type Message, t } from "@destack/locale";
 import { present, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import {
     createMemo,
@@ -107,18 +107,14 @@ const styles = style.create({
     alert: { backgroundColor: swatch.destructiveTint, color: swatch.destructiveTintText },
     time: { color: color.mutedForeground, whiteSpace: "nowrap" },
     reason: { color: swatch.destructiveText },
-    state: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+    state: { minWidth: 0 },
     figure: { flexShrink: 0, fontVariantNumeric: "tabular-nums" },
     selected: { boxShadow: `0 0 0 ${stroke.ring} ${swatch.accentMark}` },
     // cover the card below its button
     open: {
         all: "unset",
         minWidth: 0,
-        overflow: "hidden",
-        textAlign: "start",
         fontWeight: weight.medium,
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         "::after": { content: "''", position: "absolute", inset: 0 },
     },
     above: { position: "relative", zIndex: 1 },
@@ -234,7 +230,7 @@ function BackupCard(properties: {
                         type="button"
                         aria-pressed={properties.isSelected ? "true" : "false"}
                         onClick={() => properties.onSelect()}
-                        {...style.attrs(styles.open)}
+                        {...style.attrs(truncate, styles.open)}
                     >
                         {properties.row.title ?? day() ?? <BackupTitle row={properties.row} />}
                     </button>
@@ -243,7 +239,7 @@ function BackupCard(properties: {
 
                 {/* Contents and size */}
                 <div {...style.attrs(styles.line)}>
-                    <span {...style.attrs(styles.state, isFailed() && styles.reason)}>
+                    <span {...style.attrs(truncate, styles.state, isFailed() && styles.reason)}>
                         <BackupState row={properties.row}>
                             <BackupCount row={properties.row} packages={properties.packages} />
                         </BackupState>

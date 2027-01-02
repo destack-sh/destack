@@ -46,6 +46,7 @@ import {
     ComposerText,
 } from "../composer/index.ts";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import type { Hue } from "@destack/style";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { state } from "@destack/theme/state";
@@ -106,11 +107,6 @@ const styles = style.create({
         gap: space[1],
         minWidth: 0,
         maxWidth: "100%",
-    },
-    words: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     // set the replies and the reply field in beside a line
     replies: {
@@ -447,7 +443,7 @@ export function ActivityThread(properties: {
                                     onClick={() => void setOpen((current) => !current)}
                                     xstyle={styles.excerpt}
                                 >
-                                    <span {...style.attrs(styles.words)}>
+                                    <span {...style.attrs(truncate)}>
                                         <Excerpt
                                             spans={TextSpan.start(properties.first.body) ?? []}
                                         />

@@ -14,6 +14,7 @@ import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/sch
 import { linkHref } from "./link.tsx";
 import { Link } from "../link/index.ts";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { color, swatch } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
 import {
@@ -73,11 +74,6 @@ const styles = style.create({
         // leave no gap for a choice without an icon
         display: { default: "inline-flex", ":empty": "none" },
         alignSelf: "center",
-    },
-    title: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     absent: {
         color: color.mutedForeground,
@@ -212,7 +208,7 @@ export function ObjectFieldTone(properties: ObjectFieldToneProperties): JSX.Elem
     return (
         <Show when={tone()} fallback={properties.children}>
             {(shown) => (
-                <span data-tone={shown()} {...style.attrs(styles.title, styles[shown()])}>
+                <span data-tone={shown()} {...style.attrs(truncate, styles[shown()])}>
                     {properties.children}
                 </span>
             )}
@@ -269,7 +265,7 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
             </Match>
             <Match when={updatedAt()}>{(time) => <RelativeTime value={time()} />}</Match>
             <Match when={period(properties, value())}>
-                {(shown) => <span {...style.attrs(styles.title)}>{shown()}</span>}
+                {(shown) => <span {...style.attrs(truncate)}>{shown()}</span>}
             </Match>
         </Switch>
     );
@@ -325,7 +321,7 @@ function draw(
         type.kind === "language" ||
         type.kind === "zone"
     ) {
-        return <span {...style.attrs(styles.title)}>{ValueType.text(type, value, locale)}</span>;
+        return <span {...style.attrs(truncate)}>{ValueType.text(type, value, locale)}</span>;
     }
     // link a web address, an email address and a phone number
     else if (type.kind === "url" || type.kind === "email" || type.kind === "phone") {
@@ -336,7 +332,7 @@ function draw(
                 href={linkHref(type.kind, text)}
                 target={type.kind === "url" ? "_blank" : undefined}
                 rel="noreferrer"
-                xstyle={styles.title}
+                xstyle={truncate}
             >
                 {text}
             </Link>
@@ -375,7 +371,7 @@ function draw(
                 <span {...style.attrs(styles.icon)}>
                     <ChoiceIcon choice={choice} />
                 </span>
-                <span {...style.attrs(styles.title)}>{choice.title}</span>
+                <span {...style.attrs(truncate)}>{choice.title}</span>
             </span>
         );
     }
@@ -424,7 +420,7 @@ function draw(
                 <span {...style.attrs(styles.icon)}>
                     <Icon icon={ObjectFile.isImage(file) ? "image" : "paperclip"} />
                 </span>
-                <span {...style.attrs(styles.title)}>{file.name}</span>
+                <span {...style.attrs(truncate)}>{file.name}</span>
             </span>
         );
     }
@@ -444,7 +440,7 @@ function draw(
                     </span>
                 )}
             </Show>
-            <span {...style.attrs(styles.title)}>{ValueType.plain(type, value, locale)}</span>
+            <span {...style.attrs(truncate)}>{ValueType.plain(type, value, locale)}</span>
         </span>
     );
 }

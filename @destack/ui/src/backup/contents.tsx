@@ -9,7 +9,7 @@ import { argument, plural, t } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -43,8 +43,6 @@ const styles = style.create({
     contents: { display: "flex", flexWrap: "wrap", height: "1lh", overflow: "hidden" },
     content: {
         maxWidth: "100%",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         whiteSpace: "pre",
     },
     number: { marginInlineStart: "auto", fontVariantNumeric: "tabular-nums" },
@@ -127,14 +125,14 @@ export function BackupContents(properties: BackupContentsProperties): JSX.Elemen
         <span {...style.attrs(styles.contents)}>
             <For each={entries().slice(0, SHOWN_TYPES)}>
                 {({ type, count: { count } }, index) => (
-                    <span {...style.attrs(styles.content)}>
+                    <span {...style.attrs(truncate, styles.content)}>
                         {index() > 0 && ", "}
                         {locale().count(count)} {locale().render(type.source.title, { count })}
                     </span>
                 )}
             </For>
             <Show when={entries().length > SHOWN_TYPES}>
-                <span {...style.attrs(styles.content)}>
+                <span {...style.attrs(truncate, styles.content)}>
                     {" "}
                     +{locale().number(entries().length - SHOWN_TYPES)}
                 </span>

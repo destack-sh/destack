@@ -2,7 +2,7 @@ import type { ObjectRow, ObjectType } from "@destack/object";
 import { canonicalize } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useContext, useObjects } from "@destack/view";
 import { Item, ItemActions, ItemContent, ItemLink, ItemMedia, ItemTitle } from "../item/index.ts";
@@ -46,19 +46,13 @@ const styles = style.create({
     title: {
         display: "block",
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: weight.medium,
     },
     // cut the fields before the title where the line is narrow
     field: {
         flexShrink: 9,
         minInlineSize: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
         color: color.mutedForeground,
-        whiteSpace: "nowrap",
     },
 });
 
@@ -82,7 +76,7 @@ export function ObjectItem(properties: ObjectItemProperties): JSX.Element {
             <Item variant="outline" size="sm" xstyle={styles.item}>
                 <ObjectItemMedia reference={properties.reference} />
                 <ItemContent xstyle={styles.content}>
-                    <ItemTitle xstyle={styles.title}>
+                    <ItemTitle xstyle={[truncate, styles.title]}>
                         <ItemLink {...navigation?.link(properties.reference)}>
                             <ObjectChipTitle />
                         </ItemLink>
@@ -164,7 +158,7 @@ export function ObjectItemFields(properties: ObjectItemFieldsProperties): JSX.El
     return (
         <For each={names()}>
             {(name) => (
-                <span {...style.attrs(text.sm, styles.field)}>
+                <span {...style.attrs(text.sm, truncate, styles.field)}>
                     <ObjectFieldValue
                         object={properties.object}
                         row={properties.row}

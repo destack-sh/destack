@@ -14,7 +14,7 @@ import {
     swatch,
 } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { type Direction, type Localization, t } from "@destack/locale";
@@ -267,12 +267,6 @@ const styles = style.create({
     },
     hiddenRowAimed: {
         boxShadow: `inset 0 0 0 ${stroke.ring} ${swatch.accentMark}`,
-    },
-    hiddenLabel: {
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        unicodeBidi: "plaintext",
-        whiteSpace: "nowrap",
     },
     lane: {
         display: "flex",
@@ -1807,9 +1801,7 @@ export function BoardHiddenList(
                                                 isAimed(column.key) && styles.hiddenRowAimed,
                                             )}
                                         >
-                                            <span {...style.attrs(styles.hiddenLabel)}>
-                                                {column.label()}
-                                            </span>
+                                            <span {...style.attrs(truncate)}>{column.label()}</span>
                                             <span {...style.attrs(styles.count)}>
                                                 {counted(board, { column: column.key }, locale())}
                                             </span>

@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { media } from "@destack/style/media.stylex";
-import { text } from "@destack/theme/text";
+import { text, truncate } from "@destack/theme/text";
 import { icon, space, weight } from "@destack/theme/tokens.stylex";
 import { bands, bar } from "../shell/bands.stylex.ts";
 import {
@@ -74,9 +74,6 @@ const styles = style.create({
         minWidth: 0,
         margin: 0,
         paddingInlineEnd: space[2],
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
         fontWeight: weight.regular,
     },
     // stand the overflow in the header's row
@@ -126,7 +123,7 @@ export function HeaderIcon(properties: HeaderElementProperties<HTMLSpanElement>)
 
 /** Render a header's title, cut short where it runs out of room. */
 export function HeaderTitle(properties: HeaderElementProperties<HTMLHeadingElement>): JSX.Element {
-    return renderElement("h2", "header-title", properties, styles.title);
+    return renderElement("h2", "header-title", properties, [truncate, styles.title]);
 }
 
 /** Render the actions at a header's end, as icons where room is short, then in its menu. */

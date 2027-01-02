@@ -3,6 +3,7 @@ import type { Choice } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import { Subject } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
@@ -21,9 +22,6 @@ const styles = style.create({
     description: {
         marginInlineStart: "auto",
         color: color.mutedForeground,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
 });
 
@@ -105,7 +103,9 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
                         <LineText text={choice.title} />
                         <Show when={choice.description}>
                             {(description) => (
-                                <span {...style.attrs(styles.description)}>{description()}</span>
+                                <span {...style.attrs(truncate, styles.description)}>
+                                    {description()}
+                                </span>
                             )}
                         </Show>
                     </ListBoxItem>

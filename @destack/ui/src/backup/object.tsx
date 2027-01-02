@@ -2,6 +2,7 @@ import type { ObjectDifference } from "@destack/installation/object";
 import { argument, t } from "@destack/locale";
 import { ObjectAppearance, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
+import { truncate } from "@destack/theme/text";
 import type { ObjectTypeReference } from "@destack/sync";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -32,17 +33,11 @@ const styles = style.create({
     content: { flexDirection: "row", alignItems: "center", gap: space[2], minInlineSize: 0 },
     title: {
         display: "block",
-        overflow: "hidden",
         fontWeight: weight.regular,
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     quiet: {
         minInlineSize: 0,
-        overflow: "hidden",
         color: color.mutedForeground,
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
     },
     last: {
         display: "inline-flex",
@@ -113,24 +108,26 @@ export function BackupObject(properties: {
             <ItemContent xstyle={styles.content}>
                 <Show
                     when={isPresent() ? reference() : undefined}
-                    fallback={<ItemTitle xstyle={styles.title}>{words()}</ItemTitle>}
+                    fallback={<ItemTitle xstyle={[truncate, styles.title]}>{words()}</ItemTitle>}
                 >
                     {(object) => (
                         <ItemButton onClick={() => navigation?.open(object(), "here")}>
-                            <ItemTitle xstyle={styles.title}>{words()}</ItemTitle>
+                            <ItemTitle xstyle={[truncate, styles.title]}>{words()}</ItemTitle>
                         </ItemButton>
                     )}
                 </Show>
                 <Show
                     when={properties.object.kind === "changed" && renamed() === undefined}
                     fallback={
-                        <span {...style.attrs(styles.quiet)}>{properties.object.description}</span>
+                        <span {...style.attrs(truncate, styles.quiet)}>
+                            {properties.object.description}
+                        </span>
                     }
                 >
                     <Show
                         when={edit()}
                         fallback={
-                            <span {...style.attrs(styles.quiet)}>
+                            <span {...style.attrs(truncate, styles.quiet)}>
                                 {locale().render(t.context("option")`Edited`)}
                             </span>
                         }
@@ -139,7 +136,7 @@ export function BackupObject(properties: {
                     </Show>
                     <Show when={properties.object.edit?.others}>
                         {(count) => (
-                            <span {...style.attrs(styles.quiet)}>
+                            <span {...style.attrs(truncate, styles.quiet)}>
                                 {locale().render(MORE, { count: count() })}
                             </span>
                         )}
