@@ -187,6 +187,23 @@ test("throw a first error once, also while an input loads", async () => {
     expect(thrown).toEqual([error]);
 });
 
+test("open a stream once whatever its first step reads", async () => {
+    let opened = 0;
+    const [count, setCount] = createSignal(0);
+    const { container } = render(() => {
+        const value = createStream(async function* () {
+            opened += 1;
+            yield `read ${count()}`;
+        });
+
+        return <Loading fallback="loading">{value()}</Loading>;
+    });
+    await settle();
+    setCount(1);
+    await settle();
+    expect({ opened, text: container.textContent }).toEqual({ opened: 1, text: "read 0" });
+});
+
 test("throw for a stream that ends without an answer", async () => {
     const source = new Source<string>();
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});

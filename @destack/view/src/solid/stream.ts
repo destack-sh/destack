@@ -1,5 +1,5 @@
 import type { Accessor, MemoOptions } from "solid-js";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import { createMemo } from "./memo.ts";
 
 /** An answer of a stream: a value, or the error that ends it. */
@@ -56,7 +56,7 @@ function follow<Value>(source: AsyncIterable<Value>): () => Value | Promise<Valu
         }
     };
 
-    // read every answer until the stream ends or its owner goes
+    // read every answer until the stream ends or its owner goes, without following what it reads
     const read = async (): Promise<void> => {
         let isAnswered = false;
         try {
@@ -77,7 +77,7 @@ function follow<Value>(source: AsyncIterable<Value>): () => Value | Promise<Valu
             }
         }
     };
-    read().catch(reportError);
+    untrack(read).catch(reportError);
 
     return () => {
         const current = answer();
