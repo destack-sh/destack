@@ -4854,37 +4854,24 @@ async function permitted(
 
         return { permission: method.permission, guards };
     };
-    const permissions = new Set(
-        actions.flatMap((action) => {
-            const { permission, guards } = needs(action);
-
-            return [
-                ...(permission === undefined ? [] : [permission]),
-                ...guards.flatMap((guard) => guard ?? []),
-            ];
-        }),
-    );
-
-    // check each permission on every object, as their home decides, over the local access rows
+    // read what the caller may do on every object, one decision each
     const decided = await Promise.all(
-        [...permissions].map(async (permission) => {
-            const checks = held.map(({ client, id }) =>
-                Subscription.read(client.$check(type, id, permission)),
-            );
+        held.map(async ({ client, id }) => {
+            const target = { ...type.typeReference, scope: client.$scope, id };
 
-            return [permission, (await Promise.all(checks)).every(Boolean)] as const;
+            return await Subscription.read(client.$source.permissions(type, target));
         }),
     );
-    const decisions = new Map(decided);
+    const isGranted = (permission: string) =>
+        decided.every(({ permissions }) => permissions.includes(permission));
 
     // allow an action whose method the caller may call, writing at least one of its fields if any
     return (action) => {
         // allow the call, and the writing of an unguarded field or of a guarded one the caller may
         const { permission, guards } = needs(action);
-        const isCalled = permission === undefined || decisions.get(permission) === true;
+        const isCalled = permission === undefined || isGranted(permission);
         const isWritten =
-            guards.length === 0 ||
-            guards.some((guard) => guard === null || decisions.get(guard) === true);
+            guards.length === 0 || guards.some((guard) => guard === null || isGranted(guard));
 
         return isCalled && isWritten;
     };
