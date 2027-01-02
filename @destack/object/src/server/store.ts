@@ -5985,7 +5985,7 @@ export class ObjectStore {
         nested: NestedCall[],
     ): Run {
         const runner =
-            (isNested: boolean): Run =>
+            (parentId: Identifier<"call"> | undefined): Run =>
             async (entry, caller, _effect, site) => {
                 // resolve the call's type and method
                 const { object, name, input } = ObjectType.resolve(
@@ -5995,6 +5995,7 @@ export class ObjectStore {
                     site,
                 );
                 const method = object.method(name);
+                const isNested = parentId !== undefined;
 
                 // leave an unpredicted call to its home
                 if (!method.isPredicted && !isNested) {
@@ -6015,13 +6016,15 @@ export class ObjectStore {
                         input,
                         caller,
                         requestId,
-                        given,
+                        { ...given, ...(isNested ? { parentId } : {}) },
                     );
 
                     // run the call, recording a nested one at its start
                     const at = nested.length;
                     const before: Row | undefined = context.target;
-                    const result = await method.execute(context.with({ run: runner(true) }));
+                    const result = await method.execute(
+                        context.with({ run: runner(context.execution.callId) }),
+                    );
                     if (isNested) {
                         const isRow = method.result === "object" && result !== undefined;
                         const after = isRow
@@ -6034,7 +6037,7 @@ export class ObjectStore {
                 }
             };
 
-        return runner(false);
+        return runner(undefined);
     }
 
     /** Build a predicted call's context over the replica. */
@@ -6048,6 +6051,7 @@ export class ObjectStore {
         given: {
             readonly targets?: ReadonlyMap<string, Row>;
             readonly requests?: ReadonlyMap<string, readonly StoredStep[]>;
+            readonly parentId?: Identifier<"call">;
         },
     ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
@@ -6064,6 +6068,7 @@ export class ObjectStore {
             store: this,
             transaction,
             callId: Identifier.create("call", this.environment),
+            ...(given.parentId === undefined ? {} : { parentId: given.parentId }),
             isPredicted: true,
             ...(given.requests === undefined ? {} : { requests: given.requests }),
         };
