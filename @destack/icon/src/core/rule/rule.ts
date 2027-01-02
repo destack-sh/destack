@@ -361,6 +361,7 @@ const OFF: readonly string[] = [
     "circle-dollar-sign",
     "circle-small",
     "link",
+    "crop",
 ];
 
 /** The icons with a solid dot in their top right corner, as `<base>-dot`. */

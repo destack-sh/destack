@@ -2775,6 +2775,7 @@ export const CATEGORIES = [
             "crop",
             "crop-circle",
             "crop-landscape",
+            "crop-off",
             "crop-perspective",
             "crop-portrait",
             "crop-rotate",

@@ -1735,6 +1735,7 @@ export const ICON_NAMES = [
     "crop-circle",
     "crop-landscape",
     "crop-marks",
+    "crop-off",
     "crop-perspective",
     "crop-portrait",
     "crop-rotate",

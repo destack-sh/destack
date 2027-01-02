@@ -7479,6 +7479,7 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "clock-off": ["disabled"],
     "reply-off": ["disabled"],
     "paperclip-off": ["disabled"],
+    "crop-off": ["disabled"],
     "inbox-off": ["disabled"],
     "tag-off": ["disabled"],
 };
