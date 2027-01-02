@@ -1153,8 +1153,8 @@ An overlay opens with its content, or after 300 ms with its indicator.
 
 | While this loads                              | Show                                     |
 | --------------------------------------------- | ---------------------------------------- |
-| text, rows or fields, whose shape is known    | `SkeletonText`, or `Skeleton` in a shape |
-| a whole page, a board, a canvas or an overlay | `Loader`                                 |
+| a page, a list, a panel or an overlay         | `Loader`, the default of `AsyncBoundary` |
+| one line of text in a row that already shows  | `SkeletonText`                           |
 | what an action does                           | the `Button`'s own spinner               |
 | what may not be there at all, such as a badge | nothing: `fallback={null}`               |
 

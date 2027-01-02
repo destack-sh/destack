@@ -6,7 +6,7 @@ import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
-import { SkeletonText } from "../skeleton/index.ts";
+import { Loader } from "../loader/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** The width from which a failure shows its title, about three words. */
@@ -41,7 +41,7 @@ const styles = style.create({
 
 /** The properties of a part that loads and fails by itself. */
 export interface AsyncBoundaryProperties {
-    /** What shows while the children load, two lines by default, null for nothing. */
+    /** What shows while the children load, the loading indicator by default, null for nothing. */
     readonly fallback?: JSX.Element;
     /** What draws a failure of the children, a mark that retries by default. */
     readonly failure?: Component<ViewErroredProperties>;
@@ -53,13 +53,13 @@ export interface AsyncBoundaryProperties {
 
 /** Load children and show their failure in place, so what is around them stays as it is. */
 export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element {
-    // show two lines and a mark unless its caller gives others
+    // show the loading indicator and a mark unless its caller gives others
     const shown = merge(
         {
             ungranted: "ask" as const,
             failure: BoundaryFailure,
             get fallback(): JSX.Element {
-                return <SkeletonText lines={2} />;
+                return <Loader />;
             },
         },
         properties,
