@@ -427,8 +427,11 @@ export class Prediction {
             return this.#activeTables;
         }
 
-        // read applied table lists in apply order
-        const active = await this.#active(database);
+        // read applied table lists in apply order without scanning change layouts
+        const tablesByName = this.#tablesByName();
+        const active = (await this.#readActive(database)).filter((entry) =>
+            this.#hasTables(entry, tablesByName),
+        );
         const tables = active.map((entry) => Prediction.#parseTables(entry.tables));
         const after =
             version !== undefined ? database.cacheVersions(watched)?.join(":") : undefined;
@@ -443,13 +446,14 @@ export class Prediction {
 
     /** Read each applied prediction's rows before and after, in the order applied. */
     async predicted(database: DatabaseConnection): Promise<RowChange[]> {
-        const active = await this.#active(database);
+        const tables = this.#tablesByName();
+        const active = await this.#active(database, tables);
 
-        return active.flatMap((entry) => this.#decode(entry.changes));
+        return active.flatMap((entry) => this.#decode(entry.changes, tables));
     }
 
-    /** Read all currently applied prediction diffs in apply order: main line, checkout, branch. */
-    async #active(database: DatabaseConnection): Promise<
+    /** Read all currently applied prediction diffs in apply order, without layout filtering. */
+    async #readActive(database: DatabaseConnection): Promise<
         {
             readonly kind: "mutation" | "branch";
             readonly key: string;
@@ -470,15 +474,30 @@ export class Prediction {
             .orderBy(asc(mutation.position));
         const branchRow = await this.#readBranch(database);
 
+        return Prediction.#orderActive(rows, branchRow);
+    }
+
+    /** Read all currently applied prediction diffs in apply order: main line, checkout, branch. */
+    async #active(
+        database: DatabaseConnection,
+        tables: ReadonlyMap<string, Table> = this.#tablesByName(),
+    ): Promise<
+        {
+            readonly kind: "mutation" | "branch";
+            readonly key: string;
+            readonly changes: string;
+            readonly tables: string;
+        }[]
+    > {
         // leave out the changes of tables with another layout since
-        const active = Prediction.#orderActive(rows, branchRow).filter((entry) =>
-            this.#hasTables(entry),
+        const active = (await this.#readActive(database)).filter((entry) =>
+            this.#hasTables(entry, tables),
         );
 
         return await Promise.all(
             active.map(async (entry) => ({
                 ...entry,
-                changes: await this.#withoutOldLayouts(database, entry.changes),
+                changes: await this.#withoutOldLayouts(database, entry.changes, tables),
             })),
         );
     }
@@ -952,9 +971,10 @@ export class Prediction {
                     options.mutations !== undefined && options.home !== undefined
                         ? await this.#locate(transaction, options.mutations, options.home)
                         : new Map<string, readonly string[]>();
-                const active = await this.#active(transaction);
+                const tables = this.#tablesByName();
+                const active = await this.#active(transaction, tables);
                 const priorChanges = new Map(
-                    active.map((row) => [row.key, this.#decode(row.changes)] as const),
+                    active.map((row) => [row.key, this.#decode(row.changes, tables)] as const),
                 );
 
                 // log each rebase, routine ones at debug
@@ -967,7 +987,9 @@ export class Prediction {
                 }
 
                 // revert every active diff, then run the caller's update and drop unfollowed mutations
-                await transaction.log.asReplica(() => this.#revertAll(transaction, active));
+                await transaction.log.asReplica(() =>
+                    this.#revertAll(transaction, active, priorChanges),
+                );
                 const result = await apply((table, row) =>
                     [...priorChanges].some(
                         ([id, changes]) =>
@@ -1204,9 +1226,12 @@ export class Prediction {
     }
 
     /** Leave out the changes of tables with another layout since, whose rows load again. */
-    async #withoutOldLayouts(database: DatabaseConnection, encoded: string): Promise<string> {
+    async #withoutOldLayouts(
+        database: DatabaseConnection,
+        encoded: string,
+        tables: ReadonlyMap<string, Table> = this.#tablesByName(),
+    ): Promise<string> {
         // compare the layout of each change with the table
-        const tables = this.#tablesByName();
         const changes = Prediction.#parseChanges(encoded);
         const layouts = await Promise.all(
             changes.map(async (change) => {
@@ -1223,9 +1248,10 @@ export class Prediction {
     }
 
     /** Read a layer's changes from JSON text. */
-    #decode(changes: string): RowChange[] {
-        const tables = this.#tablesByName();
-
+    #decode(
+        changes: string,
+        tables: ReadonlyMap<string, Table> = this.#tablesByName(),
+    ): RowChange[] {
         return Prediction.#parseChanges(changes).map((change) => {
             const table = tables.get(change.table);
             if (table === undefined) {
@@ -1241,9 +1267,10 @@ export class Prediction {
     }
 
     /** Report whether the store has every table a layer's changes write. */
-    #hasTables({ changes }: { readonly changes: string | null }): boolean {
-        const tables = this.#tablesByName();
-
+    #hasTables(
+        { changes }: { readonly changes: string | null },
+        tables: ReadonlyMap<string, Table> = this.#tablesByName(),
+    ): boolean {
         return (
             changes === null ||
             Prediction.#parseChanges(changes).every((change) => tables.has(change.table))
@@ -1263,6 +1290,7 @@ export class Prediction {
             readonly key: string;
             readonly changes: string;
         }[],
+        decoded: ReadonlyMap<string, readonly RowChange[]>,
     ): Promise<void> {
         if (active.length === 0) {
             return;
@@ -1271,7 +1299,8 @@ export class Prediction {
         // restore each row as it was before the first diff, latest change first
         const inverse = new ChangeSet();
         for (const row of active.toReversed()) {
-            for (const { table, before, after } of this.#decode(row.changes).toReversed()) {
+            const changes = present(decoded.get(row.key), "the changes of an applied layer");
+            for (const { table, before, after } of changes.toReversed()) {
                 inverse.write({ table, before: after, after: before });
             }
         }
@@ -1467,7 +1496,9 @@ export class Prediction {
             .where(ne(mutation.state, "rejected"))
             .orderBy(asc(mutation.position));
 
-        return rows.filter((row) => this.#hasTables(row));
+        const tables = this.#tablesByName();
+
+        return rows.filter((row) => this.#hasTables(row, tables));
     }
 
     /** Read the mutations waiting for the server, in order, with the branch each pushes to. */
