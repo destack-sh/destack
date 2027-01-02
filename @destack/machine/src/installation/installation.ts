@@ -415,7 +415,7 @@ async function open(
     const reader = await options.space.root(target.packageId, built.image);
     const views = ViewDescription.list(reader.manifest);
     const [pathname = "/"] = path.split("?");
-    const name = ViewDescription.read(views, pathname).view ?? ViewDescription.main(views);
+    const name = ViewDescription.find(views, pathname);
     const mounted = name === undefined ? undefined : views[name];
     if (name === undefined || mounted === undefined) {
         throw InstallationError.of(

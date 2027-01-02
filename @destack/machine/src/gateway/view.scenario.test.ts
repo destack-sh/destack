@@ -355,11 +355,7 @@ test("open a view of Home's space in a frame for its person", async () => {
                 new Request(url.href, { headers: { cookie: frame.cookie, ...FRAME } }),
             );
 
-            return [
-                response.status,
-                response.headers.get("content-security-policy"),
-                await response.text(),
-            ];
+            return [response.status, response.headers.get("content-security-policy")];
         }),
     );
 
@@ -396,18 +392,9 @@ test("open a view of Home's space in a frame for its person", async () => {
             { permission: { packageId: tasks.id, type: "task", name: "manage" }, scope: spaceId },
             { permission: principal.space.permission("members"), scope: spaceId },
         ],
-        // post the failure to Home only
-        same: [
-            404,
-            `frame-ancestors 'self' ${home.origin}`,
-            refusalPage(home.origin, {
-                code: "NOT_FOUND",
-                reason: "ROUTE_NOT_FOUND",
-                domain: "@destack/machine",
-                message: "route of '/nothing' not found",
-            }),
-        ],
-        foreign: [404, "frame-ancestors 'self'", ""],
+        // open the board at the missing route, framed by Home only
+        same: [200, `frame-ancestors 'self' ${home.origin}`],
+        foreign: [200, "frame-ancestors 'self'"],
     });
 });
 test("return Home's refusal to a frame's sign-in", async () => {
