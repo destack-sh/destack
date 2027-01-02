@@ -86,11 +86,11 @@ export function PanelNavigation(properties: {
                 {/* The view's actions */}
                 <PanelMenuActions />
 
-                {/* What the app arranges, else the favorites, the screens and each type */}
+                {/* What the app arranges, else the screens, the favorites and each type */}
                 {contentOr(properties, () => (
                     <>
-                        <PanelFavorites />
                         {hasScreens && <PanelScreens />}
+                        <PanelFavorites />
                         <PanelListings>
                             <For each={view.collections}>
                                 {(type) => <PanelMenuListing type={type} />}
