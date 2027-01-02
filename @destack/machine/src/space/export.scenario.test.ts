@@ -1,6 +1,6 @@
 import registryPackage from "@destack/registry/package";
 import objectPackage from "@destack/object/package";
-import { eq, inArray, ne, Table, TABLE } from "@destack/db";
+import { eq, inArray, ne, sql, Table, TABLE } from "@destack/db";
 import { SnapshotPage } from "@destack/db/database";
 import { eventSegment, personalKey } from "@destack/event";
 import { DatabasePersonalKeyring } from "@destack/event/store";
@@ -339,6 +339,32 @@ test("export a backup after an app is purged", async () => {
         contents,
         omitted: [token, omission],
     });
+});
+
+test("refuse a required value that a file lacks", async () => {
+    // back up a diary
+    const { fixture } = await openSpace();
+    await fixture.install(JOURNAL_PACKAGE.build);
+    const diaries = fixture.as(fixture.owner.subject).client(journal).diary;
+    await diaries.create({ spaceId: fixture.id, title: "Mine", secret: "blue" });
+    const owner = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await owner.backup.create({ spaceId: fixture.id, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { table } = object.backup;
+    const [row] = await fixture.database.select().from(table).where(eq(table.id, id));
+
+    // declare its secret as an app from before the option does
+    const { sqlName } = journal.objects.diary.table[TABLE];
+    await fixture.database.run(
+        sql`UPDATE "__destack_state" SET state = json_remove(state, '$.sensitive') WHERE "table" = ${sqlName}`,
+    );
+    const exported = new SpaceExport(await fixture.space);
+    const read = new Response(exported.write(present(row, "the backup"))).bytes();
+    expect(await refusal(read)).toEqual([
+        "BAD_REQUEST",
+        "DEFINITION_INVALID",
+        "field 'secret' of object 'diary' is invalid: requires a value, which a file lacks without restore 'all'",
+    ]);
 });
 
 test("refuse damaged and foreign files", async () => {
