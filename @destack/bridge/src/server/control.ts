@@ -117,6 +117,13 @@ async function markChange(
         return undefined;
     }
 
+    // skip a disconnected change until the next edit
+    const isDisconnected = row.refusedReason === "disconnected";
+    const updatedAt = object === undefined ? 0 : schema.number().parse(object["updatedAt"]);
+    if (isDisconnected && updatedAt <= (row.refusedAt ?? 0)) {
+        return undefined;
+    }
+
     // compare the object with the record
     const declaration = await SourceDeclaration.open(store, owner);
     const lookup = new RecordLookup(view, owner, declaration, store.environment.crypto);
