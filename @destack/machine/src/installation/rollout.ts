@@ -217,7 +217,7 @@ export class Rollout {
                           reason:
                               next === undefined
                                   ? {
-                                        ...t`Update ${argument("app")} to your latest changes`,
+                                        ...t`Update ${argument("app")}`,
                                         values: { app },
                                     }
                                   : {

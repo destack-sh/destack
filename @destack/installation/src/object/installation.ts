@@ -53,6 +53,7 @@ import {
     Report,
     shareable,
     tracked,
+    AccessChanges,
     AccessPresentation,
     Deletion,
     SYNCED,
@@ -374,6 +375,8 @@ export const installation = defineObject(
             compute: field.json(schema.record(DeclarationName, ComputeDefinition)).default({}),
             /** The digest of the joined plan the installation asks to roll out. */
             rollout: field.string(Digest).optional().hidden(),
+            /** What the plan of the rollout lets it do and deletes, as its approver reads it. */
+            changes: field.json(AccessChanges).optional().hidden(),
             /** The directories granted to the package's `files` ability, each with its access. */
             directories: field
                 .json(schema.array(DirectoryGrant))

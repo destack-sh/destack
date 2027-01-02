@@ -104,10 +104,10 @@
             "locations": ["src/installation/rollout.ts"],
             "translation": "Actualizar {$app} a {$version}"
         },
-        "kvg3v74fpxyj": {
-            "source": "Update {$app} to your latest changes",
+        "iq4bjorzyycj": {
+            "source": "Update {$app}",
             "locations": ["src/installation/rollout.ts"],
-            "translation": "Actualizar {$app} con tus últimos cambios"
+            "translation": "Actualizar {$app}"
         },
         "le9ucxv1sbpu": {
             "source": "{$objects} stopped",
