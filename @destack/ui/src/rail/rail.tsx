@@ -19,6 +19,7 @@ import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
     createContext,
+    createDeferred,
     createUniqueId,
     type JSX,
     merge,
@@ -530,10 +531,11 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
     const opening = useDragOpen();
     const rest = omit(properties, "active", "color", "xstyle", "href", "badge", "children");
     const badgeId = createUniqueId();
+    const badge = createDeferred(() => properties.badge, { loadingValue: undefined });
     const isPressed = () => String(properties["aria-pressed"]) === "true";
     const state: EmblemState = {
         isOpen: () => properties.active === true,
-        count: () => properties.badge?.count ?? 0,
+        count: () => badge()?.count ?? 0,
         isAlone: false,
     };
     const link =
@@ -556,7 +558,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         variant="ghost"
                         aria-current={properties.active === true ? "page" : undefined}
                         {...mergeProperties(mergeProperties(attributes, opening), rest)}
-                        aria-describedby={properties.badge ? badgeId : undefined}
+                        aria-describedby={badge() === undefined ? undefined : badgeId}
                         data-slot="rail-item"
                         data-drag-face=""
                         xstyle={[
@@ -573,11 +575,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         <EmblemContext value={state}>{properties.children}</EmblemContext>
 
                         {/* Badge */}
-                        <CounterBadge
-                            id={badgeId}
-                            badge={properties.badge}
-                            xstyle={styles.counter}
-                        />
+                        <CounterBadge id={badgeId} badge={badge()} xstyle={styles.counter} />
                     </Button>
                 )}
             />
