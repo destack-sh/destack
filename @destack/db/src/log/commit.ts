@@ -359,13 +359,14 @@ export class ChangeSet {
         this.#changes = undefined;
     }
 
-    /** List the rows written since an earlier mark that differ from their first image. */
-    sinceMark(mark: number): RowChange[] {
-        // collect each key written since the mark, then return them in row-set order
+    /** List rows written since a mark: write order for one table, row-set order for all. */
+    sinceMark(mark: number, table?: Table): RowChange[] {
+        // collect keys written since the mark
+        const sqlName = table?.[TABLE].sqlName;
         const touched = new Set<string>();
         for (let index = mark; index < this.#undo.length; index += 1) {
             const entry = this.#undo[index];
-            if (entry !== undefined) {
+            if (entry !== undefined && (sqlName === undefined || entry.sqlName === sqlName)) {
                 touched.add(entry.key);
             }
         }
@@ -373,11 +374,25 @@ export class ChangeSet {
             return [];
         }
 
-        // walk the row set to preserve insertion order for touched keys
+        // collect changed rows
         const changed: RowChange[] = [];
-        for (const [key, change] of this.#rows) {
-            if (touched.has(key) && isChanged(change)) {
-                changed.push(change);
+
+        // read one table's rows in write order
+        if (sqlName !== undefined) {
+            const group = this.#byTable.get(sqlName);
+            for (const key of touched) {
+                const change = group?.get(key);
+                if (change !== undefined && isChanged(change)) {
+                    changed.push(change);
+                }
+            }
+        }
+        // read all tables in row-set order
+        else {
+            for (const [key, change] of this.#rows) {
+                if (touched.has(key) && isChanged(change)) {
+                    changed.push(change);
+                }
             }
         }
 
