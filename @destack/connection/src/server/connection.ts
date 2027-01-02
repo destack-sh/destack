@@ -113,14 +113,19 @@ export function connectionServer(tokens: ConnectionCredential): ObjectServer<typ
                 handle: (context) => authorization.create(context),
             },
             authorize: {
-                prepare: (context) =>
-                    authorization.start(context, context.target, {
-                        redirectUri: context.input.redirectUri,
-                        scopes: ConnectionAuthorization.scopes(
-                            context.target,
-                            context.input.scopes,
-                        ),
-                    }),
+                prepare: async (context) => {
+                    // refuse an API that the integration of an account does not list
+                    const { input, target } = context;
+                    if (Connection.isAccount(target)) {
+                        await tokens.requireResource(context, target, target.spec.resource);
+                    }
+
+                    // start the sign-in
+                    return await authorization.start(context, target, {
+                        redirectUri: input.redirectUri,
+                        scopes: ConnectionAuthorization.scopes(target, input.scopes),
+                    });
+                },
                 handle: (context) => authorization.authorize(context),
             },
             report: {
