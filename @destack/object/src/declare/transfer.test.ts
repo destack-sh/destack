@@ -4,6 +4,7 @@ import { expect, test } from "@destack/test";
 import { describeAccept } from "../inspect/index.ts";
 import { defineAction } from "./action.ts";
 import { ActionInput } from "./input.ts";
+import { ObjectPermalink } from "../address/address.ts";
 import { accept, Transfer } from "./transfer.ts";
 
 /** The origin the links open at. */
@@ -50,12 +51,13 @@ test("write objects as titled links", () => {
     // link one object alone, and several in a list
     const venue = addressOf(VENUE.object);
     const posters = addressOf(POSTERS.object);
-    const link = `<a href="${venue}">Book &lt;the&gt; venue &amp; hall</a>`;
+    const link = `<a href="${venue}" data-object="${ObjectPermalink.of(VENUE.object)}">Book &lt;the&gt; venue &amp; hall</a>`;
+    const other = `<a href="${posters}" data-object="${ObjectPermalink.of(POSTERS.object)}">Print posters</a>`;
 
     expect([write(VENUE), write(VENUE, POSTERS)]).toEqual([
         { "text/html": link, "text/plain": venue },
         {
-            "text/html": `<ul><li>${link}</li><li><a href="${posters}">Print posters</a></li></ul>`,
+            "text/html": `<ul><li>${link}</li><li>${other}</li></ul>`,
             "text/plain": `${venue}\n${posters}`,
         },
     ]);

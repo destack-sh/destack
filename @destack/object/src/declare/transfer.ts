@@ -1,4 +1,5 @@
 import { present, schema } from "@destack/schema";
+import { ObjectPermalink } from "../address/address.ts";
 import { ObjectReference } from "@destack/sync";
 import { piecesOf } from "../html/piece.ts";
 import { attributesOf, escapedHtml, unescaped } from "../markdown/html.ts";
@@ -64,13 +65,15 @@ export const Transfer = Object.assign(transferSchema, {
         const html = from.getData(HTML_TYPE);
         const lines = from.getData(TEXT_TYPE).trim().split(LINES);
         const found =
-            html === "" ? lines.map((line) => ({ address: line, title: line })) : linksOf(html);
+            html === ""
+                ? lines.map((line) => ({ address: line, title: line, object: undefined }))
+                : linksOf(html);
 
         // take the objects where every link shows one
-        const objects = found.flatMap(({ address, title }) => {
-            const object = objectOf(address);
+        const objects = found.flatMap(({ address, title, object }) => {
+            const shown = object ?? objectOf(address);
 
-            return object === undefined ? [] : [{ object, title }];
+            return shown === undefined ? [] : [{ object: shown, title }];
         });
 
         return { objects: objects.length === found.length ? objects : [], content: {}, name: null };
@@ -85,7 +88,8 @@ export const Transfer = Object.assign(transferSchema, {
         // link each object by its title
         const addresses = objects.map(({ object }) => addressOf(object));
         const links = objects.map(
-            ({ title }, index) => `<a href="${addresses[index] ?? ""}">${escapedHtml(title)}</a>`,
+            ({ object, title }, index) =>
+                `<a href="${addresses[index] ?? ""}" ${ObjectPermalink.attribute}="${ObjectPermalink.of(object)}">${escapedHtml(title)}</a>`,
         );
 
         // write both formats, several links as a list
@@ -123,32 +127,51 @@ export function accept(...types: readonly [string, ...string[]]): TransferInput 
     return new TransferInput(types);
 }
 
+/** A link of copied text. */
+interface TransferLink {
+    /** The address. */
+    readonly address: string;
+    /** The text. */
+    readonly title: string;
+    /** The object, undefined for a plain link. */
+    readonly object: ObjectReference | undefined;
+}
+
 /** Read the links of formatted text, none where it has other text too. */
-function linksOf(html: string): { readonly address: string; readonly title: string }[] {
+function linksOf(html: string): TransferLink[] {
     // gather the text of each link, and the text around them
-    const links: { address: string; title: string }[] = [];
-    let link: { address: string; title: string } | undefined;
+    const links: TransferLink[] = [];
+    let isInside = false;
     let around = "";
     for (const piece of piecesOf(html)) {
         // start and end a link
         if (piece.kind === "tag") {
             if (piece.name === "a") {
                 const attributes = new Map(attributesOf(piece.source));
-                link = piece.isEnd
-                    ? undefined
-                    : { address: attributes.get("href") ?? "", title: "" };
-                links.push(...(link === undefined ? [] : [link]));
+                isInside = !piece.isEnd;
+                links.push(
+                    ...(isInside
+                        ? [
+                              {
+                                  address: attributes.get("href") ?? "",
+                                  title: "",
+                                  object: ObjectPermalink.from(
+                                      attributes.get(ObjectPermalink.attribute) ?? "",
+                                  ),
+                              },
+                          ]
+                        : []),
+                );
             }
         }
         // add the text to the open link, else to the text around
-        else if (link === undefined) {
-            around += unescaped(piece.source);
+        else if (isInside) {
+            const link = present(links.pop(), "the open link");
+            links.push({ ...link, title: link.title + unescaped(piece.source) });
         } else {
-            link.title += unescaped(piece.source);
+            around += unescaped(piece.source);
         }
     }
 
-    return around.trim() === ""
-        ? links.map(({ address, title }) => ({ address, title: title.trim() }))
-        : [];
+    return around.trim() === "" ? links.map((link) => ({ ...link, title: link.title.trim() })) : [];
 }
