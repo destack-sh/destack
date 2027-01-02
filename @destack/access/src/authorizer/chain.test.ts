@@ -456,7 +456,7 @@ async function follow(database: DatabaseConnection, followed: Followed, feed: Fe
     const head = await feed.database.log.position();
     const pages = [];
     for await (const page of feed.subscribe(source.queries, after, AbortSignal.timeout(5000), {
-        isMoved: previous !== undefined,
+        ...(previous === undefined ? {} : { previous: null }),
     })) {
         pages.push(page);
         if (page.complete && page.position.sequence >= head.sequence) {
