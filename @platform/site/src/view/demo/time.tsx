@@ -62,7 +62,7 @@ const WORKERS = ["florian", "claude"] as const satisfies Author[];
 
 /** The views of your time tracker. */
 const VIEWS: readonly AppView[] = [
-    { name: "week", icon: "calendar-days", title: t.context("title")`Week` },
+    { name: "week", icon: "calendar-week", title: t.context("title")`Week` },
     { name: "entries", icon: "list", title: t.context("title")`Entries` },
     { name: "report", icon: "chart-column", title: t.context("title")`Report` },
 ];

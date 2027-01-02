@@ -67,9 +67,9 @@ const HOSTS: readonly Host[] = [
 /** The panes of the settings. */
 const VIEWS: readonly AppView[] = [
     { name: "profile", icon: "circle-user", plate: "blue", title: t.context("title")`Profile` },
-    { name: "look", icon: "palette", plate: "purple", title: t.context("title")`Display` },
+    { name: "look", icon: "monitor", plate: "purple", title: t.context("title")`Display` },
     { name: "notices", icon: "bell", plate: "red", title: t.context("title")`Notifications` },
-    { name: "connections", icon: "globe", plate: "cyan", title: t.context("title")`Connections` },
+    { name: "connections", icon: "plug", plate: "cyan", title: t.context("title")`Connections` },
     { name: "hosting", icon: "server", plate: "gray", title: t.context("title")`Hosting` },
 ];
 

@@ -55,7 +55,7 @@ const COPIED_MILLISECONDS = 1600;
 const ROLES: Readonly<Record<Role, { readonly title: Message; readonly icon: IconName }>> = {
     owner: { title: t.context("label")`Owner`, icon: "crown" },
     editor: { title: t.context("label")`Can edit`, icon: "pencil" },
-    commenter: { title: t.context("label")`Can comment`, icon: "message-circle" },
+    commenter: { title: t.context("label")`Can comment`, icon: "message-square" },
     viewer: { title: t.context("label")`Can view`, icon: "eye" },
 };
 
