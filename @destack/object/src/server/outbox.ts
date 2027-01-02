@@ -707,6 +707,15 @@ export class Outbox {
                     this.#instruments.captureException(error, { level: "warn" });
                 }
 
+                // refuse calls that no page shows once their home keeps failing on them
+                const isFault = refusal?.code === "INTERNAL_SERVER_ERROR";
+                const failures = this.#outages.get(home)?.outage.failures ?? 0;
+                if (isFault && failures + 1 >= LASTING_FAILURES && !this.#isShown(leading)) {
+                    await this.#refuse([leading.id], refusal, origins);
+                    this.#recover([home, leading.id]);
+                    continue;
+                }
+
                 // let a mutation wait alone where its home does not know its calls
                 const isUnknown = mutations.length === 1 && failure?.code === "BAD_REQUEST";
                 if (isUnknown) {
@@ -724,6 +733,11 @@ export class Outbox {
             }
         }
         signal.throwIfAborted();
+    }
+
+    /** Report whether a page shows what a mutation does before its home answers. */
+    #isShown({ calls }: sync.Mutation): boolean {
+        return calls.some((call) => this.#store.isPredicted(call));
     }
 
     /** Read the identifiers of the objects a mutation's calls write. */

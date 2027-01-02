@@ -56,6 +56,7 @@ import { TestAccess } from "@destack/access/test";
 import {
     ObjectReference,
     ReplicaSet,
+    type Mutation,
     mutation,
     RequestId,
     ObjectTypeReference,
@@ -6247,9 +6248,13 @@ const chore = defineObject(
     },
 });
 
-test("predict a nested create under its home's identifier", async () => {
+/** Open a device on a space with one chore, whose home may fail a push. */
+async function openChores(
+    answer: (mutations: readonly Mutation[]) => Promise<void> = async () => undefined,
+) {
     // serve the chores of a space
-    const world = testSimulation().environment("test");
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -6277,7 +6282,13 @@ test("predict a nested create under its home's identifier", async () => {
     );
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // follow them on a device of Alice's
+    // follow them on a device of Alice's, whose pushes may fail
+    const home = served.as(users.alice).connect(chores, { scope: spaceId });
+    const push: ObjectRemote["push"] = async (...given) => {
+        await answer(given[1].mutations);
+
+        return await home.push(...given);
+    };
     const local = await TestDatabase.create(DeviceReplica.tables({ chore }), {
         environment: world,
         dialect: "sqlite",
@@ -6291,14 +6302,22 @@ test("predict a nested create under its home's identifier", async () => {
         objects: { chore },
         scope: spaceId,
         caller: principal.user.reference("universe", users.alice),
-        remote: served.as(users.alice).connect(chores, { scope: spaceId }),
+        remote: { ...holdRemote(home, Promise.resolve(), new Set()), push },
     });
     onTestFinished(() => client.$close());
     client.$collection(chore).findMany().subscribe();
     const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
     tasks.run((signal) => client.$follow(signal));
     tasks.run((signal) => client.$push(signal));
     const original = await client.chore.create({ ...chore.in(spaceId), name: "Sweep" });
+
+    return { client, original, simulation, tasks, world };
+}
+
+test("predict a nested create under its home's identifier", async () => {
+    // open a device with a chore
+    const { client, original, tasks } = await openChores();
 
     // copy it and read the prediction's identifier first
     const copying = client.chore.copy({ ...chore.in(spaceId), id: original.id });
@@ -6326,6 +6345,37 @@ test("predict a nested create under its home's identifier", async () => {
         rows: [original.id, stored].toSorted(),
         refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
     });
+});
+
+test("refuse a call only its home runs once it keeps failing", async () => {
+    // open a device whose home fails on every stamp
+    const { client, original, simulation, world } = await openChores(async (mutations) => {
+        if (mutations.some(({ calls }) => calls.some(({ method }) => method === "stamp"))) {
+            throw Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "the home is broken"));
+        }
+    });
+
+    // stamp the chore, then create another one
+    const stamped = refusal(
+        client.chore.stamp({ ...chore.in(spaceId), id: original.id }).then(() => undefined),
+    );
+    const refused = await simulation.wait(stamped);
+    const created = client.chore.create({ ...chore.in(spaceId), name: "Dust" });
+    await simulation.wait(created);
+
+    // answer the page, and let the next change pass
+    expect({ refused, push: client.$sync.value.push.failing }).toEqual({
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "the home is broken"],
+        push: null,
+    });
+
+    // log each failed push
+    const messages = worldTelemetry(world).take();
+    expect(messages.map(({ message }) => message)).toEqual([
+        "the home is broken",
+        "the home is broken",
+        "the home is broken",
+    ]);
 });
 
 /** The namespace of the chimes' derived identifiers. */
