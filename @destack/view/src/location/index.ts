@@ -4,5 +4,6 @@ export * from "./link.tsx";
 export * from "./outlet.tsx";
 export * from "./favorite.ts";
 export * from "./panel.tsx";
+export * from "./peek.ts";
 export * from "./leave.ts";
 export * from "./redirect.ts";

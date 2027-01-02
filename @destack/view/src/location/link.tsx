@@ -21,6 +21,9 @@ export interface LinkAttributes {
     readonly onClick: (event: MouseEvent) => void;
 }
 
+/** Where an object opens: where a frame places it, or beside the page that links it. */
+export type LinkPlacement = FramePlacement | "peek";
+
 /** Link anchors to locations of a view and to objects, and open objects without an anchor. */
 export interface ViewLink<State extends schema.Object> {
     /** Link an anchor to a location of the view. */
@@ -32,7 +35,7 @@ export interface ViewLink<State extends schema.Object> {
         to: ViewDestination<State, Declared>,
     ) => LinkAttributes;
     /** Open an object: on the view's route showing it here, else through the shell. */
-    readonly open: (object: ObjectReference, placement: FramePlacement) => void;
+    readonly open: (object: ObjectReference, placement: LinkPlacement) => void;
     /** Open an object here and move the focus into it, through the shell that frames the view. */
     readonly enter: (object: ObjectReference) => void;
     /** Show a location of an app, such as another app's list, through the view's shell. */
@@ -109,15 +112,19 @@ export function useLink<State extends schema.Object>(view: View<State>): ViewLin
     };
 
     // open an object on the view's route here, else in Home through the shell
-    const open = (object: ObjectReference, placement: FramePlacement): void => {
+    const open = (object: ObjectReference, placement: LinkPlacement): void => {
         const destination = view.destination(object);
         // move the view's own route here
         if (destination !== undefined && placement === "here") {
             navigate(destination, { history: "push" });
         }
+        // show it beside the page
+        else if (destination !== undefined && placement === "peek") {
+            navigate.peek(destination);
+        }
         // open any other placement through Home, such as a tab beside the view
         else {
-            present(shell, "the shell").open(object, placement);
+            present(shell, "the shell").open(object, placement === "peek" ? "here" : placement);
         }
     };
 
