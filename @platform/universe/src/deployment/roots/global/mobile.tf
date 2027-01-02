@@ -16,3 +16,10 @@ resource "cloudflare_workers_route" "mobile" {
   pattern = "destack.app/.well-known/apple-app-site-association"
   script  = cloudflare_workers_script.mobile.script_name
 }
+
+# list the app at the issuer, where providers such as Google return a sign-in
+resource "cloudflare_workers_route" "mobile_issuer" {
+  zone_id = cloudflare_zone.domains["destack.app"].id
+  pattern = "universe.destack.app/.well-known/apple-app-site-association"
+  script  = cloudflare_workers_script.mobile.script_name
+}
