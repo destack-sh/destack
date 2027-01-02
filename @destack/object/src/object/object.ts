@@ -3767,6 +3767,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return named?.target === "scope" ? undefined : named;
     }
 
+    /** List every action menus list for the objects. */
+    get listedActions(): readonly Action[] {
+        return [...this.derived.listedActions().values()];
+    }
+
     /** Find an action menus list for the objects, absent for another. */
     listedAction(reference: DeclarationReference): Action | undefined {
         return this.derived.listedActions().get(DeclarationReference.key(reference));

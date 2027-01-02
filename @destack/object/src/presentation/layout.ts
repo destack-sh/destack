@@ -202,7 +202,11 @@ const layoutShape = schema.object({
     display: ObjectDisplay,
     /** The fields shown beside the title, the display's default when absent. */
     fields: schema.array(schema.string().min(1)).readonly().exactOptional(),
-    /** The names of the actions a row shows while a person points at it, none when absent. */
+    /**
+     * The names of the actions a row shows while a person points at it, none when absent.
+     *
+     * An action of another package shows only where the package is installed.
+     */
     actions: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** The groups folded to their headings, by their keys. */
     collapsed: ObjectGroupKeys.exactOptional(),
