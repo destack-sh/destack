@@ -59,7 +59,11 @@ const styles = style.create({
     },
     hidden: { opacity: 0 },
     // mirror an icon of a reading direction where text runs right to left
-    mirrored: { scale: { default: null, ":dir(rtl)": "-1 1" } },
+    mirrored: {
+        scale: { default: null, ":dir(rtl)": "-1 1" },
+        // turn its upright shapes back, such as digits and checks
+        "--icon-upright": { default: null, ":dir(rtl)": "-1 1" },
+    },
 });
 
 /** Draw one layer of an icon's pair at the pair's size, hidden while the other shows. */

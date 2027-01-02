@@ -157,7 +157,7 @@ test("mirror icons of a reading direction", () => {
     // give only the first the mirroring style
     const plain = svg(HIDDEN, '<use href="#icon-list-tree"></use>');
     expect(container.innerHTML).toBe(
-        plain.replace('xypq22m"', 'xypq22m x1sqx2el"') +
+        plain.replace('xypq22m"', 'xypq22m x1sqx2el xjgjiif"') +
             svg(HIDDEN, '<use href="#icon-chevron-left"></use>'),
     );
 });
