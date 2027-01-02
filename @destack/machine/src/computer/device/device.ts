@@ -1193,7 +1193,7 @@ export class ComputerDevice<
         const connection = session.connection(objectPackage, spaceId, async () =>
             PlacementEndpoint.host(place),
         );
-        const page = await connection.store
+        const path = await connection.store
             .page({ scope: spaceId, location })
             .finally(() => connection.close("the page arrived"));
 
@@ -1201,11 +1201,10 @@ export class ComputerDevice<
         const query = new URLSearchParams(location.state).toString();
         const address = await session.spaceAddress(spaceId, (space) => this.locate(space));
 
-        return {
-            space: address,
-            installation: page.installation,
-            path: ViewPath.parse(query === "" ? page.path : `${page.path}?${query}`),
-        };
+        return present(
+            ViewAddress.at(address, query === "" ? path : `${path}?${query}`),
+            `the page of '${path}'`,
+        );
     }
 
     /** Write a view's origin. */

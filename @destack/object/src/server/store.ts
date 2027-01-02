@@ -16,9 +16,8 @@ import {
     ViewDescription,
     ViewPath,
     ViewRoute,
-    ViewRoutePriority,
 } from "@destack/package/manifest";
-import { type Location, ViewPage } from "../address/address.ts";
+import type { Location } from "../address/address.ts";
 import type { EventStore } from "@destack/event/store";
 import {
     AccessContext,
@@ -1695,14 +1694,14 @@ export class ObjectStore {
         return { object, view: null, path: "/", state };
     }
 
-    /** Find the page that shows a location: an installation's view, else its object's route. */
-    async page(scope: string, location: Location, context: RequestContext): Promise<ViewPage> {
+    /** Write the path of the page that shows a location, below its space's origin. */
+    async page(scope: string, location: Location, context: RequestContext): Promise<string> {
         // open an installation at the view it names, else its main view
-        const { object } = location;
+        const { object, view: asked } = location;
         if (principal.installation.is(object)) {
             const { name } = this.#installation(object);
             const declared = this.#declared(name);
-            const view = location.view ?? ViewDescription.main(declared);
+            const view = asked ?? ViewDescription.main(declared);
             // refuse an installation without a main view when none is asked
             if (view === undefined) {
                 throw ObjectError.of("VIEW_NOT_FOUND", `main view of '${name}' not found`);
@@ -1711,25 +1710,58 @@ export class ObjectStore {
             else if (!Object.hasOwn(declared, view)) {
                 throw ObjectError.of("VIEW_NOT_FOUND", `view '${view}' of '${name}' not found`);
             }
+            const root = ViewDescription.root(view, present(declared[view], `the view '${view}'`));
 
-            return this.#page(name, view, location.path);
+            return ViewPath.join(`/${name}`, ViewPath.join(root, location.path));
         }
 
-        // open the object's strongest route, in the view the location names if any
-        const shown = ObjectStore.#strongest(this.#views(), object, location.view);
+        // list the routes of the object, those of its own app first
+        const routes = this.#views()
+            .filter(({ view }) => asked === null || view === asked)
+            .toSorted(
+                (one, other) =>
+                    Number(other.packageId === object.packageId) -
+                        Number(one.packageId === object.packageId) ||
+                    Ordinal.compare(one.installation, other.installation) ||
+                    Ordinal.compare(one.view, other.view),
+            )
+            .flatMap(({ installation, view, description }) =>
+                description.routes.map((route) => ({
+                    ...route,
+                    installation,
+                    root: ViewDescription.root(view, description),
+                })),
+            )
+            .filter((route) => ViewRoute.find([route], object) !== undefined);
+
+        // refuse a view name that several installations serve
+        const names = [...new Set(routes.map(({ installation }) => installation))].toSorted(
+            (one, other) => Ordinal.compare(one, other),
+        );
+        if (asked !== null && names.length > 1) {
+            throw ObjectError.of(
+                "VIEW_INVALID",
+                `view '${asked}' is invalid: served by installations '${names.join("', '")}'`,
+            );
+        }
+
+        // refuse an object no view shows
+        const found = ViewRoute.find(routes, object);
+        if (found === undefined) {
+            const place = asked === null ? "of" : `in view '${asked}' of`;
+            throw ObjectError.of(
+                "ROUTE_NOT_FOUND",
+                `route of ${object.type} objects ${place} '${scope}' not found`,
+            );
+        }
+
+        // write the object's address into the route
+        const { route, parameter } = found;
         const row = await CallError.found(this.#row(scope, object, context));
-        const text = this.#type(object).address.write({ ...row, id: object.id });
-        const path = ViewRoute.write(shown.route, { [shown.parameter]: text });
+        const address = this.#type(object).address.write({ ...row, id: object.id });
+        const path = ViewRoute.write(route, { [parameter]: address });
 
-        return this.#page(shown.installation, shown.view, path);
-    }
-
-    /** Write the page of an installation's view. */
-    #page(installation: string, view: string, path: string): ViewPage {
-        const description = present(this.#declared(installation)[view], `the view '${view}'`);
-        const root = ViewDescription.root(view, description);
-
-        return { installation, path: ViewPath.join(root, path) };
+        return ViewPath.join(`/${route.installation}`, ViewPath.join(route.root, path));
     }
 
     /** Read an installation's views by name. */
@@ -1755,9 +1787,7 @@ export class ObjectStore {
         }
 
         // write the page that shows it otherwise
-        const page = await this.page(scope, location, context);
-
-        return [page.installation, ...ObjectStore.#segments(page.path)];
+        return ObjectStore.#segments(await this.page(scope, location, context));
     }
 
     /** List the installations the store serves, each once: with a package here, or isolated. */
@@ -1789,15 +1819,17 @@ export class ObjectStore {
 
     /** List the views the served installations' builds compile. */
     #views(): StoreView[] {
-        return this.#installations().flatMap((server) =>
-            Object.entries(ViewDescription.list(server.build.manifest)).map(
-                ([view, description]) => ({
-                    installation: server.name,
-                    view,
-                    description,
-                }),
-            ),
-        );
+        return this.#installations().flatMap((server) => {
+            const { manifest } = server.build;
+            const packageId = BuildManifest.package(manifest).id;
+
+            return Object.entries(ViewDescription.list(manifest)).map(([view, description]) => ({
+                installation: server.name,
+                packageId,
+                view,
+                description,
+            }));
+        });
     }
 
     /** Find the one object a segment identifies or keys among the listed types, as the caller. */
@@ -1921,68 +1953,6 @@ export class ObjectStore {
     /** Split a path below a view into its segments, none for the root. */
     static #segments(path: string): string[] {
         return path.split("/").filter((segment) => segment !== "");
-    }
-
-    /** Choose the strongest route of an object among the views, in the view asked for if any. */
-    static #strongest(
-        views: readonly StoreView[],
-        object: ObjectReference,
-        asked: string | null,
-    ): {
-        readonly installation: string;
-        readonly view: string;
-        readonly route: ViewRoute;
-        readonly parameter: string;
-    } {
-        // list each parameter of a route of the asked view taking the object's type
-        const routes = views
-            .filter(({ view }) => asked === null || view === asked)
-            .flatMap(({ installation, view, description }) =>
-                description.routes.flatMap((route) =>
-                    Object.entries(route.objects)
-                        .filter(
-                            ([, type]) =>
-                                type.packageId === object.packageId && type.type === object.type,
-                        )
-                        .map(([parameter]) => ({ installation, view, route, parameter })),
-                ),
-            );
-
-        // refuse a view name that several installations serve
-        const installations = [...new Set(routes.map((each) => each.installation))].toSorted(
-            (left, right) => Ordinal.compare(left, right),
-        );
-        if (asked !== null && installations.length > 1) {
-            throw ObjectError.of(
-                "VIEW_INVALID",
-                `view '${asked}' is invalid: served by installations '${installations.join("', '")}'`,
-            );
-        }
-
-        // choose the strongest
-        const [chosen] = routes.toSorted(
-            (left, right) =>
-                ViewRoutePriority.compare(left.route.priority, right.route.priority) ||
-                Ordinal.compare(left.installation, right.installation) ||
-                Ordinal.compare(left.view, right.view),
-        );
-
-        // refuse an object no view shows
-        if (chosen === undefined && asked === null) {
-            throw ObjectError.of(
-                "ROUTE_NOT_FOUND",
-                `route of ${object.type} objects of '${object.scope}' not found`,
-            );
-        }
-        // refuse a view showing no route of the object
-        else if (chosen === undefined) {
-            throw ObjectError.of(
-                "ROUTE_NOT_FOUND",
-                `route of ${object.type} objects in view '${asked}' of '${object.scope}' not found`,
-            );
-        }
-
-        return chosen;
     }
 
     /** Read a build's declarations of a kind, refusing an unlisted build. */
@@ -7835,6 +7805,8 @@ interface CompileStart {
 interface StoreView {
     /** The installation's name. */
     readonly installation: string;
+    /** The installed package. */
+    readonly packageId: string;
     /** The view's name. */
     readonly view: string;
     /** The view as its build describes it. */

@@ -1,5 +1,6 @@
+import { PackageId } from "@destack/package";
 import { expect, test } from "@destack/test";
-import { Address, type AddressParts } from "./address.ts";
+import { Address, type AddressParts, ObjectPermalink } from "./address.ts";
 
 /** Accounts by handle and by identifier, and none for a relative address. */
 const ACCOUNTS = ["florian", "account-01a14202-2800-73d4-b1dd-a15d68daf1fc", undefined];
@@ -50,5 +51,29 @@ test("parse typed addresses", () => {
     expect({ written, refused }).toEqual({
         written: ["@florian", "@florian/work/TRK-214?search=ship+it", "TRK-214"],
         refused: [false, false, false, false, false, false, false],
+    });
+});
+
+test("roundtrip permalinks", () => {
+    // write a page's permalink
+    const page = {
+        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000aa"),
+        type: "page",
+        scope: "space-01996ab0-0000-7000-8000-0000000000ab",
+        id: "page-01",
+    };
+    const path = ObjectPermalink.of(page);
+
+    // refuse the path with a part more or less
+    expect({
+        path,
+        read: ObjectPermalink.from(path),
+        longer: ObjectPermalink.from(`${path}/more`),
+        shorter: ObjectPermalink.from(path.slice(0, path.lastIndexOf("/"))),
+    }).toEqual({
+        path: `/object/${page.packageId}/page/${page.scope}/page-01`,
+        read: page,
+        longer: undefined,
+        shorter: undefined,
     });
 });

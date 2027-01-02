@@ -1,9 +1,8 @@
 import { principal } from "@destack/access";
-import { ObjectPermalink } from "@destack/account/address";
 import { MailCard, type MailBlock } from "@destack/email/letterhead";
 import { argument, type Localization, plural, t } from "@destack/locale";
 import type { Content } from "@destack/message/object";
-import { type MethodCall, ObjectHeading } from "@destack/object";
+import { ObjectPermalink, type MethodCall, ObjectHeading } from "@destack/object";
 import { type ObjectReference, Scope } from "@destack/sync";
 import type { Recipient } from "../message/index.ts";
 import { Banner } from "../notification/banner.ts";

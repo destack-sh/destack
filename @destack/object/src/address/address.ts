@@ -1,5 +1,4 @@
 import { DeclarationName } from "@destack/package";
-import { InstallationName } from "../installation/name.ts";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 
@@ -95,12 +94,32 @@ export const Location = Object.assign(location, {
 /** What a person looks at. */
 export type Location = schema.Infer<typeof Location>;
 
-/** The page that shows a location. */
-export const ViewPage = schema.object({
-    /** The installation's name in its space. */
-    installation: InstallationName,
-    /** The path at the installation's origin. */
-    path: schema.string().regex(/^\/[^?#]*$/u),
-});
-/** The page that shows a location. */
-export type ViewPage = schema.Infer<typeof ViewPage>;
+/** The path linking to an object by its whole reference, wherever its space answers. */
+export const ObjectPermalink = {
+    /** The attribute of a link with the permalink path of the object shown. */
+    attribute: "data-object" as const,
+
+    /** The pattern of a permalink path. */
+    pattern: "/object/:packageId/:type/:scope/:id" as const,
+
+    /** Write the permalink path of an object. */
+    of(object: ObjectReference): string {
+        const { packageId, type, scope, id } = object;
+
+        return `/object/${packageId}/${type}/${scope}/${id}`;
+    },
+
+    /** Read the object a permalink path links to, undefined for any other path. */
+    from(pathname: string): ObjectReference | undefined {
+        // read the four segments after the permalink's name
+        const [, name, packageId, type, scope, id, ...rest] = pathname.split("/");
+        if (name !== "object" || rest.length > 0) {
+            return undefined;
+        }
+
+        // check each part by its shape
+        const parsed = ObjectReference.safeParse({ packageId, type, scope, id });
+
+        return parsed.success ? parsed.data : undefined;
+    },
+};

@@ -14,7 +14,6 @@ import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
 import {
     InstallationOrigin,
     SpaceOrigin,
-    ObjectPermalink,
     SpaceAddress,
     type UniverseLink,
     UniverseOrigin,
@@ -45,7 +44,7 @@ import { Entitlement } from "@destack/finance/object";
 import type { EntitlementUse } from "@destack/account/server";
 import registryPackage from "@destack/registry/package";
 import { channel, packageObject, Release, release, repository } from "@destack/registry/object";
-import { Claim, claimTable, favorite, review } from "@destack/object";
+import { Claim, claimTable, favorite, ObjectPermalink, review } from "@destack/object";
 import { RegistryError } from "@destack/registry/error";
 import { RemoteBuildStore } from "@destack/build/store";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";

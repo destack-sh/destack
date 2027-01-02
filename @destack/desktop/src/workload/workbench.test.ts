@@ -6,7 +6,7 @@ import installationPackage from "@destack/installation/package";
 import messagePackage from "@destack/message/package";
 import { notice, notification } from "@destack/notification/object";
 import notificationPackage from "@destack/notification/package";
-import { type Address, Package, role } from "@destack/object";
+import { ObjectPermalink, type Address, Package, role } from "@destack/object";
 import { PackageVersion } from "@destack/package";
 import { PRESENCE_INTERVAL } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
@@ -14,7 +14,7 @@ import { TestObjectStore, testSimulation } from "@destack/object/test";
 import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
-import { ObjectPath, ViewAddress } from "@destack/view/declare";
+import { ViewAddress } from "@destack/view/declare";
 import { PERSON_PROFILE } from "../server/index.ts";
 import { INBOX, refuse, openWorkbench } from "../test/workbench.ts";
 
@@ -290,7 +290,7 @@ test("open the object of a banner", async () => {
         links: (await objects.window.findMany()).map((row) => row.link),
         read: (await inbox.receipt.findMany()).map((row) => row.object),
     }).toEqual({
-        links: [`destack:@florian/home${ObjectPath.of(helper)}`],
+        links: [`destack:@florian/home/home${ObjectPermalink.of(helper)}`],
         read: [helper],
     });
 });

@@ -4,7 +4,7 @@ import { Failure } from "@destack/error";
 import { Caller, Explanation, Manager } from "@destack/access";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
-import { Location, ViewPage } from "../address/address.ts";
+import { Location } from "../address/address.ts";
 import { SearchRequest, SearchResult } from "../client/search.ts";
 import { Expression, Condition, OrderBy, Scalar, FindOptions, LogPosition } from "@destack/db";
 import { eventIterator, Procedure } from "../procedure/index.ts";
@@ -631,7 +631,7 @@ export const objectStoreProcedures = {
                 location: Location,
             }),
         )
-        .output(ViewPage),
+        .output(schema.string().startsWith("/")),
     address: Procedure.of({
         package: DEFINING_PACKAGE,
         authentication: "identity",

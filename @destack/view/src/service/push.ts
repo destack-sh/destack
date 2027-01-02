@@ -1,7 +1,9 @@
+import { ObjectPermalink } from "@destack/object";
+import { HOME_INSTALLATION } from "@destack/account/object";
+import { ViewAddress } from "../declare/address.ts";
 import type { Clock } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { ObjectPath } from "../declare/address.ts";
 import type { ServiceEvent } from "./service.ts";
 
 /** Half of the 1000 ms after a press in which Firefox lets a worker open a page, so both fit. */
@@ -107,7 +109,15 @@ async function open(scope: PushScope, clock: Clock, object: ObjectReference): Pr
     // show the page, or open one
     await (isOpen
         ? page.focus()
-        : scope.clients.openWindow(new URL(ObjectPath.of(object), scope.location.origin).href));
+        : scope.clients.openWindow(
+              new URL(
+                  ViewAddress.path({
+                      installation: HOME_INSTALLATION,
+                      path: ObjectPermalink.of(object),
+                  }),
+                  scope.location.origin,
+              ).href,
+          ));
 }
 
 /** Request a page to open an object, and report whether the page did in time. */

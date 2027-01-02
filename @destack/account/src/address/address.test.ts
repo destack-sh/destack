@@ -1,15 +1,17 @@
+import { ObjectPermalink } from "@destack/object";
 import { schema, nth, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { InstallationOrigin, MachineOrigin, UniverseOrigin } from "./address.ts";
-import {
-    MachineAddress,
-    ObjectPermalink,
-    S3Origin,
-    SpaceAddress,
-    SpaceName,
-    SpaceOrigin,
-} from "./index.ts";
+import { MachineAddress, S3Origin, SpaceAddress, SpaceName, SpaceOrigin } from "./index.ts";
 import { PackageId } from "@destack/package";
+
+/** A page. */
+const PAGE = {
+    packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000aa"),
+    type: "page",
+    scope: "space-01996ab0-0000-7000-8000-0000000000ab",
+    id: "page-01",
+};
 
 /** A machine's identifier. */
 const MACHINE = schema.identifier("machine").parse("machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824");
@@ -127,30 +129,8 @@ test("read app and repository links", () => {
     ]);
 });
 
-test("roundtrip object permalinks", () => {
-    // write a page's permalink, then read it and what the universe's path says it addresses
-    const page = {
-        packageId: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000aa"),
-        type: "page",
-        scope: "space-01996ab0-0000-7000-8000-0000000000ab",
-        id: "page-01",
-    };
-    const path = ObjectPermalink.of(page);
-
-    // refuse the path with a part more or less
-    expect({
-        path,
-        read: ObjectPermalink.from(path),
-        addressed: UniverseOrigin.path(path),
-        longer: ObjectPermalink.from(`${path}/more`),
-        shorter: ObjectPermalink.from(path.slice(0, path.lastIndexOf("/"))),
-    }).toEqual({
-        path: `/object/${page.packageId}/page/${page.scope}/page-01`,
-        read: page,
-        addressed: "object",
-        longer: undefined,
-        shorter: undefined,
-    });
+test("read an object permalink as a path of the universe", () => {
+    expect(UniverseOrigin.path(ObjectPermalink.of(PAGE))).toBe("object");
 });
 
 test("roundtrip space links", () => {

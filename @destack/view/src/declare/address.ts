@@ -1,8 +1,6 @@
 import { ViewPath } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { SpaceAddress } from "@destack/account/address";
-import { HOME_INSTALLATION } from "@destack/account/object";
-import { ObjectReference } from "@destack/sync";
 import { Address, InstallationName } from "@destack/object";
 
 /** The base resolving a view's location to read its path and query, never fetched (RFC 2606). */
@@ -82,34 +80,3 @@ export type ViewAddress = schema.Infer<typeof viewAddress>;
 
 /** The view of a space's Home that offers the command palette, under its reserved name. */
 export const PALETTE_VIEW = "command";
-
-/** The path at Home's origin showing an object in its package's app, under Home's reserved name. */
-export const ObjectPath = {
-    /** The attribute of a link that has the path of the object the link shows. */
-    attribute: "data-object" as const,
-
-    /** The pattern of Home's route showing objects. */
-    pattern: `/${HOME_INSTALLATION}/object/:packageId/:type/:scope/:id` as const,
-
-    /** Write the path showing an object. */
-    of(object: ObjectReference): string {
-        const { packageId, type, scope, id } = object;
-
-        return `/${HOME_INSTALLATION}/object/${packageId}/${type}/${scope}/${id}`;
-    },
-
-    /** Read the object a path or an address shows, undefined for any other text. */
-    from(path: string): ObjectReference | undefined {
-        // read the five segments after Home
-        const segments = URL.parse(path, LOCATION_BASE)?.pathname.split(SEPARATOR) ?? [];
-        const [, installation, object, packageId, type, scope, id, ...rest] = segments;
-        if (installation !== HOME_INSTALLATION || object !== "object" || rest.length > 0) {
-            return undefined;
-        }
-
-        // check each part by its shape
-        const parsed = ObjectReference.safeParse({ packageId, type, scope, id });
-
-        return parsed.success ? parsed.data : undefined;
-    },
-};

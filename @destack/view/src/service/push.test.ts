@@ -1,7 +1,7 @@
+import { ObjectPermalink } from "@destack/object";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { ObjectPath } from "../declare/address.ts";
 import { notify, type PressEvent, type PushEvent, type PushScope } from "./push.ts";
 
 /** The origin of the pages. */
@@ -90,7 +90,7 @@ test("show a push", async () => {
 
 test("open the object of a pressed notification", async () => {
     // press without a page, with a page past a frame, and with a page that does not answer
-    const url = `${ORIGIN}${ObjectPath.of(DOCUMENT)}`;
+    const url = `${ORIGIN}/home${ObjectPermalink.of(DOCUMENT)}`;
     const frame = { frameType: "nested", isOpening: true };
     const page = { frameType: "top-level", isOpening: true };
     const logs = [];

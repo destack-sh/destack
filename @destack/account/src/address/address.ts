@@ -4,10 +4,15 @@ import { AccountHandle, HANDLE_LENGTH } from "./handle.ts";
 import { MachineName } from "../object/machine.ts";
 import { HOME_INSTALLATION, HOME_SPACE } from "../object/account.ts";
 import { Hostname } from "../object/domain.ts";
-import { EDITION_HEADER, InstallationName, PackageMount, VERSION_HEADER } from "@destack/object";
+import {
+    EDITION_HEADER,
+    InstallationName,
+    ObjectPermalink,
+    PackageMount,
+    VERSION_HEADER,
+} from "@destack/object";
 import { BOOKMARK_HEADER } from "@destack/object/client";
 import { RepositoryName } from "@destack/package";
-import { ObjectReference } from "@destack/sync";
 import { Label } from "./label.ts";
 import { STOP_PATH } from "../authentication/path.ts";
 
@@ -105,30 +110,6 @@ const ENCODED_SEPARATOR = /%(?:2f|5c)/iu;
 
 /** The query parameter for the Home address a universe page goes back to. */
 export const RETURN_PARAMETER = "return";
-
-/** The path at the universe's origin linking to an object wherever its space answers. */
-export const ObjectPermalink = {
-    /** Write the permalink path of an object. */
-    of(object: ObjectReference): string {
-        const { packageId, type, scope, id } = object;
-
-        return `/object/${packageId}/${type}/${scope}/${id}`;
-    },
-
-    /** Read the object a permalink path links to, undefined for any other path. */
-    from(pathname: string): ObjectReference | undefined {
-        // read the four segments after the permalink's name
-        const [, name, packageId, type, scope, id, ...rest] = pathname.split("/");
-        if (name !== "object" || rest.length > 0) {
-            return undefined;
-        }
-
-        // check each part by its shape
-        const parsed = ObjectReference.safeParse({ packageId, type, scope, id });
-
-        return parsed.success ? parsed.data : undefined;
-    },
-};
 
 /** What a path at the universe's origin addresses. */
 export type UniversePath =

@@ -14,7 +14,7 @@ import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import { type ViewCategory, ViewPath } from "@destack/package/manifest";
-import { ObjectPath, ViewAddress, WINDOW_PARAMETER } from "@destack/view/declare";
+import { ViewAddress, WINDOW_PARAMETER } from "@destack/view/declare";
 import { installation } from "@destack/installation/object";
 import { Presence } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
@@ -23,7 +23,7 @@ import { banners } from "@destack/notification/setting";
 import type { SelectRecord } from "@destack/db";
 import { message } from "@destack/message/client";
 import { Inbox, notice, type Notice, notification } from "@destack/notification/client";
-import { type Address, presence, receipt } from "@destack/object";
+import { ObjectPermalink, type Address, presence, receipt } from "@destack/object";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
 import { type Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -532,8 +532,11 @@ export class Workbench {
         }
         // open the object and mark the object read
         else {
-            const view = ViewAddress.at(await this.#homeAddress(), ObjectPath.of(occurrence.host));
-            const address = ViewAddress.of(present(view, "the object's page"));
+            const address = ViewAddress.of({
+                space: await this.#homeAddress(),
+                installation: HOME_INSTALLATION,
+                path: ObjectPermalink.of(occurrence.host),
+            });
             await this.#desktop.openLink(this.#desktop.links.format(address));
             await this.inbox.receipt.open({ object: occurrence.parent }).predicted;
         }

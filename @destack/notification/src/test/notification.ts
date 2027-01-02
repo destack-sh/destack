@@ -1,4 +1,3 @@
-import { ObjectPermalink } from "@destack/account/address";
 import { Role } from "@destack/access";
 import type { Crypto, Environment } from "@destack/environment";
 import * as account from "@destack/account/object";
@@ -11,7 +10,7 @@ import { type TestMailAnswer, TestMailTransport } from "@destack/email/test";
 import { mailConnector } from "@destack/email/transport";
 import { MAIL_PROVIDER, subscribeBrowser, TestMessage, type Browser } from "@destack/message/test";
 import { message, SENT_CONDITION } from "@destack/message/object";
-import { MethodCall, receipt, ViewSource } from "@destack/object";
+import { ObjectPermalink, MethodCall, receipt, ViewSource } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { defineServer } from "@destack/object/server";
 import { testBuild, type TestCaller } from "@destack/object/test";

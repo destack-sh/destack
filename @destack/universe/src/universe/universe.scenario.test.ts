@@ -1,4 +1,4 @@
-import { ObjectPermalink, UniverseOrigin } from "@destack/account/address";
+import { UniverseOrigin } from "@destack/account/address";
 import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/access";
 import { Identifier, schema, present } from "@destack/schema";
 import { AccessContext, Caller, Contact, principal } from "@destack/access";
@@ -12,7 +12,7 @@ import { TestUniverse, type TestUniverseOptions, UNIVERSE_NODE } from "../test/i
 import { Universe } from "./index.ts";
 import { BasicCredential } from "@destack/environment";
 import { PackageId } from "@destack/package";
-import { Claim, PackageMount } from "@destack/object";
+import { ObjectPermalink, Claim, PackageMount } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { repository } from "@destack/registry/object";

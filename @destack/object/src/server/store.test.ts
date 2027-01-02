@@ -2847,10 +2847,7 @@ test("resolve, page and address a space's paths", async () => {
             store.page(scope, memoAt, context),
             store.page(scope, { ...memoAt, object: writer }, context),
         ]),
-    ).toEqual([
-        { installation: "writer", path: `/${Identifier.compact(packing.id)}` },
-        { installation: "writer", path: "/" },
-    ]);
+    ).toEqual([`/writer/${Identifier.compact(packing.id)}`, "/writer"]);
 
     // refuse a view two apps serve, an app without a main view, and a view an app lacks
     expect(
