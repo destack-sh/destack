@@ -147,7 +147,10 @@ test("open a new object whose link is refused", async () => {
         connectTransfer(
             {
                 open: (object) => void opened.push(object),
-                title: async () => "Launch party",
+                read: async () => ({
+                    title: "Launch party",
+                    address: "https://ada.space.test/tasks/party",
+                }),
             },
             closing.signal,
         );

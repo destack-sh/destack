@@ -762,10 +762,7 @@ test("show an own object through the shell on a modified click", async () => {
         isPrevented: true,
         locations: [
             {
-                location: {
-                    installation: "home",
-                    path: `/notes/${Identifier.compact(schema.identifier("note").parse(reference.id))}`,
-                },
+                path: `/home/notes/${Identifier.compact(schema.identifier("note").parse(reference.id))}`,
                 placement: "backgroundTab",
             },
         ],
