@@ -75,6 +75,9 @@ export const LocationScreen = schema.object({
 /** The screen a person arranges, and the selected widgets. */
 export type LocationScreen = schema.Infer<typeof LocationScreen>;
 
+/** The most following objects an entry lists, 2 kB at 180 bytes each. */
+export const NEXT_LIMIT = 10;
+
 /** The fields of the state of a page, and of the object beside a page. */
 const pageFields = {
     /** The objects, by the name of the route parameter addressing each. */
@@ -93,6 +96,8 @@ const pageFields = {
     sections: schema.array(LocationList),
     /** Where the entry's page is scrolled to, null before the person scrolls it. */
     scroll: LocationScroll.nullable(),
+    /** The objects that follow in the list the page came from. */
+    next: schema.array(ObjectReference).max(NEXT_LIMIT).exactOptional(),
 };
 
 /** The fields of a view's history entry's state. */
@@ -115,6 +120,7 @@ export const LocationChange = schema.object({
     sections: fields.sections.exactOptional(),
     scroll: fields.scroll.exactOptional(),
     details: fields.details.exactOptional(),
+    next: fields.next,
     peek: fields.peek,
 });
 /** The fields of an entry's state to replace. */

@@ -39,6 +39,7 @@ import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { PageTitleContext, PageTitleState } from "../page/index.ts";
 import { Peek, PeekContent, PeekPanel, PeekTitle, usePeekState } from "../peek/index.ts";
 import { useFrameNavigation } from "./navigation.ts";
+import { useNextObject } from "./next.ts";
 
 /** The object beside the page around a part, null on the page itself. */
 const FramePeekContext = createContext<PeekNavigation | null>(null);
@@ -77,6 +78,9 @@ export function FrameRoute(properties: {
         untrack(() => properties.view),
         untrack(context).root,
     );
+
+    // open the next object after a removal
+    useNextObject(untrack(() => properties.view));
 
     // name the panel by its object
     const peeked = usePeek();

@@ -42,6 +42,8 @@ import {
     useActionContext,
     useActions,
     useAppearance,
+    NEXT_LIMIT,
+    useLocationState,
     useContext,
     useLocale,
     useSelection,
@@ -410,6 +412,11 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly onLayoutChange: (layout: Layout) => void;
 }
 
+/** List the rows after one, then the rows before it from the nearest. */
+function following(ids: readonly string[], at: number): string[] {
+    return [...ids.slice(at + 1), ...ids.slice(0, at).toReversed()];
+}
+
 /** A list of objects: its groups, how deep each object nests, what is folded and selected. */
 export class ObjectListState<Row extends ObjectRow> {
     /** The type of the objects. */
@@ -570,6 +577,7 @@ export class ObjectListState<Row extends ObjectRow> {
         if (navigation !== null) {
             let before: readonly string[] = [];
             let handled: ActionRun | null = null;
+            const entry = useLocationState();
             createEffect(
                 () => ({ shown: peeked(), ids: [...this.#rows().keys()] }),
                 ({ shown, ids }) => {
@@ -580,11 +588,24 @@ export class ObjectListState<Row extends ObjectRow> {
                     before = ids;
                     handled = run;
 
-                    // keep an object that left by a change of a value or of the list
+                    // write the objects that follow the open one
+                    const at = shown === null ? -1 : ids.indexOf(shown.id);
                     const index = shown === null ? -1 : earlier.indexOf(shown.id);
                     const isCommand = isNew && run.action.call?.field === undefined;
-                    if (shown === null || index < 0 || ids.includes(shown.id) || !isCommand) {
-                        return;
+                    if (at >= 0) {
+                        this.#writeNext(entry, following(ids, at));
+                    }
+                    // open the nearest object once a command took the open one away
+                    else if (index >= 0 && isCommand) {
+                        const next = following(earlier, index).find((id) => ids.includes(id));
+                        onFlush(() => {
+                            if (next === undefined) {
+                                PeekNavigation.close(environment.navigation);
+                            } else {
+                                const row = untrack(() => this.row(next));
+                                navigation.open(options.object.page(row), "peek");
+                            }
+                        });
                     }
 
                     // open the one after it, else the one before it, else none
@@ -730,6 +751,22 @@ export class ObjectListState<Row extends ObjectRow> {
     /** Read how deep an object nests under others of its group, zero at the top. */
     depth(id: string): number {
         return present(this.#depths().get(id), `the depth of '${id}'`);
+    }
+
+    /** Write the objects to open after the one beside the list. */
+    #writeNext(entry: ReturnType<typeof useLocationState>, ids: readonly string[]): void {
+        // refer to the first objects that follow
+        const { peek } = untrack(entry.state);
+        const next = ids.slice(0, NEXT_LIMIT).map((id) => untrack(() => this.reference(id)));
+
+        // write them once they differ from those of the entry
+        const before = peek?.next ?? [];
+        const isSame =
+            before.length === next.length &&
+            before.every((each, index) => ObjectReference.isSame(each, next[index]));
+        if (peek !== undefined && !isSame) {
+            entry.changeOnFlush({ peek: { ...peek, next } });
+        }
     }
 
     /** Refer to an object by its identifier. */
