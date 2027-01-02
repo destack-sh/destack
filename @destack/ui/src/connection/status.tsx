@@ -23,12 +23,12 @@ import { makeTaskLoop } from "@destack/view/primitives/timer";
 import { Emblem } from "../emblem/index.ts";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
+import { type ConnectionRequest, useConnectionRequest } from "./request.ts";
 import {
     problemOf,
     type SourceRow,
     SourceSolution,
     useSourceMessage,
-    useSourceRequest,
     useSources,
     waitOf,
 } from "./source.tsx";
@@ -108,10 +108,7 @@ export function ConnectionStatus(properties: {
     };
 
     // offer the sign-in for every refused source at once
-    const request = useSourceRequest(
-        untrack(() => properties.definition),
-        sources,
-    );
+    const request = useConnectionRequest(reportError);
 
     return (
         <For each={waits()} keyed={([key]) => key}>
@@ -142,7 +139,7 @@ function ConnectionStatusRow(properties: {
     /** The app's source declaration. */
     readonly definition: SourceType;
     /** The sign-in to an account. */
-    readonly request: ReturnType<typeof useSourceRequest>;
+    readonly request: ConnectionRequest;
     /** Whether it stands in the middle of the page, else in a line above the objects. */
     readonly isCentered: boolean;
 }): JSX.Element {

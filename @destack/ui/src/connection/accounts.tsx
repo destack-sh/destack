@@ -121,7 +121,7 @@ export function ConnectionDialogAccounts(): JSX.Element {
         });
     };
     onSettled(read);
-    const request = useConnectionRequest(look, report);
+    const request = useConnectionRequest(report, look);
 
     // sign in, at once at the only provider
     const [isAsked, setAsked] = createSignal(untrack(() => isBack));
