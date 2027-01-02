@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { schema } from "@destack/schema";
+import { DatabaseError } from "../error/index.ts";
 import { typedChannel } from "./channel.ts";
 import { channelFiles, socketChannel } from "./socket.ts";
 import { testHost } from "@destack/test/host";
@@ -145,8 +146,8 @@ test("refuse use after close", async () => {
     });
 
     expect(refusals).toEqual([
-        new TypeError(`the channel of '${path}' is closed`),
-        new TypeError(`the channel of '${path}' is closed`),
+        DatabaseError.of("CONNECTION_UNAVAILABLE", `channel '${path}' is unavailable: closed`),
+        DatabaseError.of("CONNECTION_UNAVAILABLE", `channel '${path}' is unavailable: closed`),
     ]);
 });
 

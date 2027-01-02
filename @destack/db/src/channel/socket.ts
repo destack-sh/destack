@@ -9,6 +9,7 @@ import {
     type Socket,
     type SocketListener,
 } from "@destack/environment";
+import { DatabaseError } from "../error/index.ts";
 import { type Channel, type ChannelListener, DELIVERED, type Delivery } from "./channel.ts";
 
 /** The hex digits of a path digest in its socket name, fitting macOS's 104-byte socket paths. */
@@ -170,7 +171,10 @@ class SocketChannel implements Channel<unknown> {
     /** Refuse using a channel the party closed. */
     #requireOpen(): void {
         if (this.#isClosed) {
-            throw new TypeError(`the channel of '${this.#path}' is closed`);
+            throw DatabaseError.of(
+                "CONNECTION_UNAVAILABLE",
+                `channel '${this.#path}' is unavailable: closed`,
+            );
         }
     }
 
