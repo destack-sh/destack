@@ -76,7 +76,6 @@ import {
     ActionBarClear,
     ActionBarCount,
     ActionBarMenu,
-    removeItems,
 } from "../action/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
 import * as board from "../board/index.ts";
@@ -2087,26 +2086,6 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
               ]),
     ];
 
-    // ask which dates a deletion of a repeat in the calendar means, as its removal does
-    const removing =
-        deletion === undefined
-            ? []
-            : [
-                  handle(deletion, {
-                      isEnabled: (target) => {
-                          const pressed = target?.closest<HTMLElement>("[data-event]");
-                          const key = pressed?.dataset["event"];
-
-                          return (
-                              key !== undefined &&
-                              !objects().has(key) &&
-                              actions.has(removeItems, target)
-                          );
-                      },
-                      run: ({ element: target }) => actions.start(removeItems, target),
-                  }),
-              ];
-
     // open the pressed object's card, else its page
     const onAction = (key: string, date: PlainDate | undefined, pressed: HTMLElement | null) => {
         const { placement, row } = objectOf(key);
@@ -2120,7 +2099,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
     };
 
     return (
-        <div {...style.attrs(styles.calendar)} ref={[(each) => (element = each), ...removing]}>
+        <div {...style.attrs(styles.calendar)} ref={(each: HTMLDivElement) => (element = each)}>
             <EventCalendar
                 xstyle={styles.days}
                 aria-label={locale().render(query.layout().title)}
@@ -2141,6 +2120,7 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
                 {...(drop === undefined ? {} : { dropTypes: [LINK_TYPE], onReceive })}
                 onEventChange={onEventChange}
                 onRepeatChange={setChange}
+                removal={(key) => objectOf(key).placement.deletion}
                 onEventRemove={onEventRemove}
                 onRepeatRemove={setChange}
             >

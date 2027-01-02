@@ -150,6 +150,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
         "onAvailabilityChange",
         "onEventAdd",
         "onEventRemove",
+        "removal",
         "onRepeatRemove",
         "onReceive",
         "dropTypes",

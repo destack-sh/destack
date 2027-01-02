@@ -26,8 +26,10 @@ import {
     type Accessor,
     createContext,
     createControllableSignal,
+    createEffect,
     type JSX,
     type QueryStatus,
+    useActions,
     useContext,
     type useEnvironment,
     type useLocale,
@@ -38,6 +40,7 @@ import {
     createUniqueId,
 } from "@destack/view";
 import type { Action } from "@destack/object";
+import { DeclarationReference } from "@destack/package/declare";
 import {
     clearSelection,
     createItem,
@@ -168,6 +171,8 @@ export interface EventCalendarOptions extends CalendarAvailabilityOptions {
     readonly status: QueryStatus;
     /** Read the object an event stands for, which actions on its type take, absent for none. */
     readonly reference?: (key: string) => ObjectReference | undefined;
+    /** Read the action that removes an event, `removeItems` by default, undefined for none. */
+    readonly removal?: (key: string) => Action | undefined;
     /** The view shown, which makes the view controlled. */
     readonly view?: EventCalendarView;
     /** The view shown at first while uncontrolled, the month by default. */
@@ -873,6 +878,15 @@ export class EventCalendarState {
         );
     }
 
+    /** Read the action that removes an event, a repeat by its series, undefined for none. */
+    removalOf(key: string): Action | undefined {
+        const { removal } = this.options;
+
+        return removal === undefined
+            ? removeItems
+            : removal(this.#occurrenceOf(key).of?.key ?? key);
+    }
+
     /** Read one of the calendar's handlers, refusing one it lacks, which its offers rule out. */
     #handler<Name extends "onEventChange" | "onSeriesSplit" | "onEventRemove">(
         name: Name,
@@ -1313,6 +1327,51 @@ export class EventCalendarState {
         const isMarked = () =>
             this.options.mode === "availability" && this.availability.spans().length > 0;
 
+        // follow the actions that remove the events, each once
+        const actions = useActions();
+        const removals = createMemo(
+            () => {
+                const found = [...this.#occurrences().keys()].flatMap(
+                    (key) => this.removalOf(key) ?? [],
+                );
+
+                return [...new Map(found.map((each) => [keyOf(each), each])).values()];
+            },
+            { equals: (last, next) => isSameList(last.map(keyOf), next.map(keyOf)) },
+        );
+
+        // leave events that happen once to the action of their object
+        const canRemoveBy = (action: Action, element: Element | null): boolean => {
+            // find whether the action removes one of the events, and whether one repeats
+            const targets = this.targetsAt(element);
+            const isTaken = targets
+                .flatMap((key) => this.removalOf(key) ?? [])
+                .some((removal) => keyOf(removal) === keyOf(action));
+            const isRepeat = targets.some((key) => this.#occurrenceOf(key).of !== undefined);
+
+            return (
+                isTaken &&
+                isRemovable(element) &&
+                this.canRemove(targets) &&
+                (action === removeItems || (isRepeat && this.eventAt(element) !== undefined))
+            );
+        };
+        createEffect(removals, (found) => {
+            const stops = found.map((action) =>
+                actions.handle(
+                    action,
+                    {
+                        isEnabled: (element) =>
+                            this.manager.operation() === undefined && canRemoveBy(action, element),
+                        run: ({ element }) => this.#removeFocused(this.targetsAt(element)),
+                    },
+                    this.#root,
+                ),
+            );
+
+            return () => stops.forEach((stop) => stop());
+        });
+
         return [
             // find events in the calendar's element, and give them to the actions on them
             (element) => {
@@ -1370,7 +1429,7 @@ export class EventCalendarState {
                 () => this.selection.clear(),
             ),
 
-            // open, duplicate and remove the events, by the actions each offers
+            // open and duplicate the events, by the actions each offers
             on(
                 openItem,
                 (element) => this.eventAt(element) !== undefined && open(element),
@@ -1378,11 +1437,6 @@ export class EventCalendarState {
             ),
             on(duplicateItems, offers("duplicate"), (element) =>
                 this.targetsAt(element).forEach((key) => this.duplicate(key)),
-            ),
-            on(
-                removeItems,
-                (element) => isRemovable(element) && this.canRemove(this.targetsAt(element)),
-                (element) => this.#removeFocused(this.targetsAt(element)),
             ),
 
             // copy the free time while marking it
@@ -1617,4 +1671,9 @@ interface Expansion {
     readonly byEvent: ReadonlyMap<CalendarEvent, readonly CalendarOccurrence[]>;
     /** The occurrences by their keys. */
     readonly byKey: ReadonlyMap<string, CalendarOccurrence>;
+}
+
+/** Key an action by its declaration. */
+function keyOf(action: Action): string {
+    return DeclarationReference.key(action.reference);
 }

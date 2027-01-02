@@ -28,7 +28,7 @@ import {
     untrack,
     useLocale,
 } from "@destack/view";
-import { ActionButton, duplicateItems, openItem, removeItems } from "../action/index.ts";
+import { ActionButton, duplicateItems, openItem } from "../action/index.ts";
 import { HoverCardContent, type HoverCardContentProperties } from "../hover-card/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Hover, Press } from "../interaction/index.ts";
@@ -58,7 +58,6 @@ const SLIM_QUERY = "@container (max-width: 6rem)";
 const PREVIEW_ACTIONS = [
     { action: openItem, icon: "square-arrow-up-right-exit" },
     { action: duplicateItems, icon: "copy" },
-    { action: removeItems, icon: "trash" },
 ] as const;
 
 /** The styles of an event. */
@@ -505,6 +504,11 @@ export function EventCalendarPreview(properties: {
     const locale = useLocale();
     const actions = useActions();
     const chip = () => calendar.elementOf(properties.event.key);
+    const removal = () => {
+        const action = calendar.removalOf(properties.event.key);
+
+        return action !== undefined && actions.has(action, chip()) ? action : undefined;
+    };
     const source = () => calendar.sourceOf(properties.event);
     const resource = () => calendar.resourceOf(properties.event);
     const times = () => {
@@ -555,6 +559,20 @@ export function EventCalendarPreview(properties: {
                             </Show>
                         )}
                     </For>
+
+                    {/* The removal, by the event's own action */}
+                    <Show when={removal()}>
+                        {(action) => (
+                            <ActionButton
+                                action={action()}
+                                element={chip()}
+                                icon="trash"
+                                isIconOnly
+                                size="sm"
+                                variant="ghost"
+                            />
+                        )}
+                    </Show>
                 </div>
             </div>
 

@@ -435,6 +435,33 @@ export const objectLayoutCalendarDeleteAll = defineScenario({
     ],
 });
 
+/** Delete an event that happens once by its key. */
+export const objectLayoutCalendarDeleteOnce = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "deleteOnce",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        {
+            call: "session.create",
+            as: "owner",
+            input: {
+                title: "Kickoff",
+                when: { kind: "days", startsOn: "2026-10-18", endsOn: "2026-10-18" },
+            },
+            then: [{ texts: eventsOn("2026-10-18"), is: ["Kickoff"] }],
+        },
+        { focus: eventsOn("2026-10-18") },
+        {
+            press: "Delete",
+            then: [{ count: { role: "alertdialog", name: "Delete “Kickoff”?" }, is: 1 }],
+        },
+        { click: { role: "button", name: "Delete" } },
+        { wait: 500, then: [{ texts: eventsOn("2026-10-18"), is: [] }] },
+    ],
+});
+
 /** Retitle the sync of a date in its card, which asks which dates it means as the card closes. */
 const retitle = (date: string) =>
     [
@@ -632,3 +659,44 @@ function LateSessions(): JSX.Element {
         </Show>
     );
 }
+
+/** The menus of a repeat and of a session that happens once. */
+export const objectLayoutCalendarMenu = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "menu",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        {
+            call: "session.create",
+            as: "owner",
+            input: {
+                title: "Kickoff",
+                when: { kind: "days", startsOn: "2026-10-14", endsOn: "2026-10-14" },
+            },
+            then: [{ count: { css: "[data-slot=event-calendar-event]" }, is: 13 }],
+        },
+        {
+            click: { css: '[data-event$="@2026-10-12"]' },
+            button: "secondary",
+            then: [
+                {
+                    texts: { role: "menuitem" },
+                    is: ["Open↵", "Change repeat", "Rename", "Link", "Remove link", "Delete⌫"],
+                },
+            ],
+        },
+        { press: "Escape", then: [{ count: { role: "menu" }, is: 0 }] },
+        {
+            click: { text: "Kickoff" },
+            button: "secondary",
+            then: [
+                {
+                    texts: { role: "menuitem" },
+                    is: ["Open↵", "Change repeat", "Rename", "Link", "Remove link", "Delete⌫"],
+                },
+            ],
+        },
+    ],
+});

@@ -6,7 +6,7 @@ import {
     untrack,
     useClient,
 } from "@destack/view";
-import { ActionMenuButton } from "../action/index.ts";
+import { ActionMenu, ActionMenuButton } from "../action/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { ObjectPropertiesValues, ObjectProperty } from "../object-properties/index.ts";
 import { PopoverTitle } from "../popover/index.ts";
@@ -59,6 +59,7 @@ export function SessionLayout(properties: {
                         )}
                     </ObjectLayoutCalendar>
                 </ObjectLayoutDisplay>
+                <ActionMenu />
             </ObjectLayoutContent>
         </ObjectNavigationContext>
     );
