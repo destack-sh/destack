@@ -951,7 +951,7 @@ export class ActionRegistry {
 
     /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
     has(action: Action, focus: Element | null, given: JsonObject = {}): boolean {
-        // take a handled action, else one calling a method on a type a scope of the page opens
+        // take a handled action, else one calling a method on a type of an open or opening scope
         const key = DeclarationReference.key(action.reference);
         const places = () => this.places(focus);
         this.#revision();
@@ -962,7 +962,7 @@ export class ActionRegistry {
         return (
             (this.#handling(key, focus) !== undefined && isGiven(action, places, given)) ||
             (action.call !== undefined &&
-                this.#client(action.call) !== undefined &&
+                this.#isCallable(action.call) &&
                 isGiven(action, places, given))
         );
     }
@@ -1087,7 +1087,7 @@ export class ActionRegistry {
                 return isPermitted;
             }
 
-            return false;
+            return undefined;
         } finally {
             deciding.abort();
         }
@@ -3573,7 +3573,12 @@ export class ActionRegistry {
         // place a question beside the control as it stood when pressed
         const press = trigger === null ? null : { trigger, anchor: ActionRegistry.#box(trigger) };
 
-        return this.#run(action, element, values, "missing", press, "object");
+        // mark the control at once, before the run waits for anything
+        const settle = this.#begin(press);
+        const ran = this.#run(action, element, values, "missing", press, "object");
+        void ran.then(settle, settle);
+
+        return ran;
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -3589,6 +3594,17 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const handler = this.#handling(key, element)?.handler;
         const { call } = action;
+        const host = this.#host;
+        if (handler === undefined && call !== undefined && host?.clients.size === 0) {
+            // wait for the page's space, which attaches the clients
+            const waiting = new AbortController();
+            await host.client(host.scope, waiting.signal).finally(() => waiting.abort());
+
+            // drop a press whose control left meanwhile
+            if (press?.trigger.isConnected === false) {
+                return undefined;
+            }
+        }
         const client = call === undefined ? undefined : this.#client(call);
         if (handler === undefined && (call === undefined || client === undefined)) {
             throw new TypeError(`the page runs no action '${key}' now`);
@@ -4575,6 +4591,11 @@ export class ActionRegistry {
         return this.#clientOf(call.object.typeReference, this.#host?.scope);
     }
 
+    /** Report whether a client of the page has the type a call is on, or the page has none yet. */
+    #isCallable(call: ActionCall): boolean {
+        return this.#host?.clients.size === 0 || this.#client(call) !== undefined;
+    }
+
     /** Find the client with a type, or any: a scope's, else the page's space's, else another's. */
     #clientOf(
         type: ObjectTypeReference | undefined,
@@ -4681,7 +4702,7 @@ export class ActionRegistry {
     #isCalled(key: string): boolean {
         const call = this.#offers.get(key)?.call;
 
-        return call !== undefined && this.#client(call) !== undefined;
+        return call !== undefined && this.#isCallable(call);
     }
 }
 
