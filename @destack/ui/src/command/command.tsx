@@ -85,20 +85,20 @@ import {
 import { surface } from "@destack/theme/surface";
 import { safeArea } from "../shell/bands.stylex.ts";
 
-/** The widest a command dialog grows, 720px. */
+/** The widest a command dialog grows, 900px. */
 const DIALOG_WIDTH = width.palette;
 
 /** The room beside an icon in the column the options' icons and avatars share. */
 const ICON_ROOM = `(${icon.lg} - ${icon.base}) / 2`;
 
-/** The widest a small command dialog grows, 480px. */
+/** The widest a small command dialog grows, 600px. */
 const DIALOG_SMALL_WIDTH = `calc(2 / 3 * ${width.palette})`;
 
 /** The viewport height a command dialog's search, footer and offsets take. */
 const DIALOG_CHROME = `(2 * ${dialogs.top} + 2 * ${size[4]})`;
 
 /** The tallest a command dialog's options grow, and their fixed height in a body. */
-const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${keyboard.height} - ${DIALOG_CHROME})`;
+const DIALOG_LIST_HEIGHT = `min(calc(13 * ${size[3]}), 100dvh - ${keyboard.height} - ${DIALOG_CHROME})`;
 
 /** The room before a command dialog's icons, headings and footer. */
 const DIALOG_INSET = `calc(${space.popupInset} + ${space.rowInset} + ${ICON_ROOM})`;
