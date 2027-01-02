@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M9.1 4.2A2.4 2.4 0 1 0 7.4 7.1M14.9 4.2A2.4 2.4 0 1 1 16.6 7.1" data-fill="body"/>
     <path d="M16.75 8A4.75 4.75 0 1 1 7.25 8A4.75 4.75 0 1 1 16.75 8Z" data-fill="body"/>
-    <path d="M9.48 3.97A2 2 0 1 0 7.58 6.25M16.42 6.25A2 2 0 1 0 14.52 3.97" data-fill="body"/>
-    <path d="M8.94 11.63L8.75 11.75C6.75 13 6 15 6 17C6 19.75 8.25 21.5 12 21.5C15.75 21.5 18 19.75 18 17C18 15 17.25 13 15.25 11.75L15.06 11.63" data-fill="body"/>
-    <path d="M14 17.5A2 2 0 1 1 10 17.5A2 2 0 1 1 14 17.5Z" data-fill="cut"/>
-    <path d="M10.85 7.25a0.85 0.85 0 1 1 -1.7 0a0.85 0.85 0 1 1 1.7 0ZM14.85 7.25a0.85 0.85 0 1 1 -1.7 0a0.85 0.85 0 1 1 1.7 0ZM10.9 9.25h2.2L12 10.4Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M8.75 11.75C6.75 13 6 15 6 17C6 19.75 8.25 21.5 12 21.5S18 19.75 18 17C18 15 17.25 13 15.25 11.75" data-fill="body"/>
+    <path d="M14 17.25A2 2 0 1 1 10 17.25A2 2 0 1 1 14 17.25Z" fill="currentColor" stroke="none" data-fill="cut"/>
+    <path d="M11 7.25A0.9 0.9 0 1 1 9.2 7.25A0.9 0.9 0 1 1 11 7.25ZM14.8 7.25A0.9 0.9 0 1 1 13 7.25A0.9 0.9 0 1 1 14.8 7.25ZM10.75 9.25H13.25L12 10.75Z" fill="currentColor" stroke="none" data-fill="cut"/>
 </svg>

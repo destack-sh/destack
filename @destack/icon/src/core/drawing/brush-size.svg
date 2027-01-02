@@ -1,5 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-    <path d="M5 12A1.25 1.25 0 1 1 2.5 12A1.25 1.25 0 1 1 5 12Z" fill="currentColor" stroke="none"/>
-    <path d="M11.5 12A2.5 2.5 0 1 1 6.5 12A2.5 2.5 0 1 1 11.5 12Z" fill="currentColor" stroke="none"/>
+    <path d="M5 12A1.25 1.25 0 1 1 2.5 12A1.25 1.25 0 1 1 5 12ZM11 12A2 2 0 1 1 7 12A2 2 0 1 1 11 12Z" fill="currentColor" stroke="none"/>
     <path d="M21.5 12A4.5 4.5 0 1 1 12.5 12A4.5 4.5 0 1 1 21.5 12Z" data-fill="body"/>
 </svg>

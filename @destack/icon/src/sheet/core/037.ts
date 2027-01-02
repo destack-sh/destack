@@ -148,7 +148,7 @@ export const SYMBOLS = `
 <symbol id="violin-bow" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.98 18.54L17.13 4.4C18.19 3.34 20.84 5.28 19.07 7.05L9.53 16.6"/><path vector-effect="non-scaling-stroke" d="M8.29 13.24L11.12 16.07L8.29 18.89L5.46 16.07L8.29 13.24Z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="wave-saw-tool" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12H6.5L11.5 18V6L16.5 12H21.5"/></symbol>
 <symbol id="waves" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 7c2.4 0 2.4-2 4.75-2s2.35 2 4.75 2 2.4-2 4.75-2 2.35 2 4.75 2M2.5 12c2.4 0 2.4-2 4.75-2s2.35 2 4.75 2 2.4-2 4.75-2 2.35 2 4.75 2M2.5 17c2.4 0 2.4-2 4.75-2s2.35 2 4.75 2 2.4-2 4.75-2 2.35 2 4.75 2"/></symbol>
-<symbol id="wireframe" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 8h12.5v12.5H3.5ZM3.5 8 8 3.5h12.5V16L16 20.5M16 8l4.5-4.5"/><path vector-effect="non-scaling-stroke" d="M8 5.5v1.25M8 8v1.25M8 10.5v1.25M8 13v1.25M10 16h1.25M12.5 16h1.25M15 16h1.25M6.5 18l-1 1"/></symbol>
+<symbol id="wireframe" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 8L8 3.5H20.5V16L16 20.5H3.5ZM3.5 8H16V20.25M16 8L20.5 3.5M8 10.5V13.5M8 16H11M6.75 17.25L5.5 18.5"/></symbol>
 <symbol id="zodiac-pisces" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6 3.5a12 12 0 0 1 0 17M18 3.5a12 12 0 0 0 0 17M4.5 12h15"/></symbol>
 <symbol id="zodiac-scorpio" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 6.5c1.5 0 2.5 1 2.5 2.5v11.5M6 9c0-2 3.75-2 3.75 0v11.5M9.75 9c0-2 3.75-2 3.75 0v8.5c0 1 .75 1.5 1.75 1.5H20M17.5 16.5l2.5 2.5-2.5 2.5"/></symbol>
 `;
