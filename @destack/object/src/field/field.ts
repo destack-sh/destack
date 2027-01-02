@@ -220,6 +220,8 @@ export interface StateMachine {
                 readonly permission: string;
                 /** The fields the transition writes beside the state, from its call's input. */
                 readonly fields?: readonly string[];
+                /** The method moving an object in place of an update, such as finish. */
+                readonly method?: string;
                 /** Who may call the transition, clients too when it declares none. */
                 readonly visibility?: MethodVisibility;
                 /** Whether clients predict the transition, true by default. */
@@ -266,6 +268,13 @@ export const StateMachine = {
         );
 
         return found?.[0];
+    },
+
+    /** Find the method moving an object from one state to another, none where an update does. */
+    method(machine: StateMachine, from: string, to: string): string | undefined {
+        const name = StateMachine.between(machine, from, to);
+
+        return name === undefined ? undefined : machine.transitions[name]?.method;
     },
 
     /** Read whether an update moves an object from one state to another. */
