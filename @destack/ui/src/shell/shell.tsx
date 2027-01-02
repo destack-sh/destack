@@ -1,4 +1,5 @@
-import { t } from "@destack/locale";
+import type { Clock } from "@destack/environment";
+import { type Localization, t } from "@destack/locale";
 import type { IconName } from "@destack/icon";
 import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
@@ -14,10 +15,12 @@ import {
     createSignal,
     flush,
     type JSX,
+    Match,
     omit,
     onCleanup,
     onSettled,
     Show,
+    Switch,
     useActions,
     useContext,
     useEnvironment,
@@ -57,6 +60,9 @@ const SHEET_SHARE = 0.85;
 
 /** How long a pointer rests on a focused shell's start edge before its sheet opens. */
 const EDGE_DELAY = 200;
+
+/** The pixels a finger travels before the start sheet follows, past a tap's tremble. */
+const SWIPE_DISTANCE = 10;
 
 /** The pixels a key moves a region's edge by, as it moves a line between panes. */
 const KEY_STEP = 16;
@@ -128,6 +134,8 @@ const styles = style.create({
         overflow: "clip",
         // set the width of a rail among its parts
         [bands.rail]: { default: "0px", ":has(> [data-slot=rail])": column.rail },
+        // set the width of the start region, which the rail moves with as a sheet
+        [bands.region]: width.sidebar,
         // leave the window's buttons their room in the first bar, or above the rail
         [bands.room]: {
             default: `calc(${titlebar.start} + min(${titlebar.start}, ${space[3]}))`,
@@ -187,7 +195,6 @@ const styles = style.create({
     },
     start: {
         gridArea: "start",
-        [bands.region]: width.sidebar,
         inlineSize: BESIDE,
     },
     end: {
@@ -261,10 +268,19 @@ const styles = style.create({
         zIndex: 1,
         backgroundColor: color.scrim,
     },
+    // leave a finger's sideways moves to the swipe, as WebKit decides at the touch
+    swipeable: {
+        touchAction: "pan-y pinch-zoom",
+    },
+    hidden: {
+        visibility: "hidden",
+    },
     clear: {
         opacity: 0,
         visibility: "hidden",
     },
+    // fade the scrim as the finger moves the sheet off
+    fade: (opacity: string) => ({ opacity }),
     // take the size the person set
     inline: (length: string) => ({
         [bands.region]: length,
@@ -352,9 +368,12 @@ const folds = style.create({
 
 /** Where each region's closed sheet waits: past its own edge. */
 const closed = style.create({
+    // move the rail and the region beside it as one sheet
     start: {
-        opacity: 0,
-        translate: { default: "-100% 0", ":dir(rtl)": "100% 0" },
+        translate: {
+            default: `calc(-1 * (${SHEET} + ${bands.rail})) 0`,
+            ":dir(rtl)": `calc(${SHEET} + ${bands.rail}) 0`,
+        },
     },
     end: {
         opacity: 0,
@@ -440,17 +459,32 @@ export class ShellState {
     readonly #setSheet: (region: PanelRegion | null) => void;
     /** Handle the person arranging the regions. */
     readonly #change: (layout: ShellLayout) => void;
+    /** The finger's move of the start sheet, which closes past a share of the shell. */
+    readonly swipe: Swipe;
 
     /** Read a shell's arrangement from its properties and its window's size class. */
-    constructor(properties: ShellProperties, size: Accessor<WindowSize>) {
-        // read what the content shows
-        const place = createMemo(() => properties.place);
+    constructor(
+        properties: ShellProperties,
+        size: Accessor<WindowSize>,
+        locale: Accessor<Localization>,
+        clock: Clock,
+    ) {
+        // count the places the person went to, past the first one that loads
+        const place = createMemo<{ readonly path: string | undefined; readonly moves: number }>(
+            (last) => {
+                const path = properties.place;
+                const isMove = last?.path !== undefined && last.path !== path;
+
+                return { path, moves: (last?.moves ?? 0) + (isMove ? 1 : 0) };
+            },
+        );
+        const moves = createMemo(() => place().moves);
 
         // start with every sheet closed
         // NOTE #Incomplete: move the focus into an opened sheet and back once it closes, as drawers do
         const [sheet, setSheet] = createSignal<PanelRegion | null>(
             (previous) => {
-                place();
+                moves();
 
                 return previous === undefined || previous === "start" ? null : previous;
             },
@@ -474,6 +508,31 @@ export class ShellState {
         this.sheet = sheet;
         this.#setSheet = setSheet;
         this.#change = (layout) => properties.onLayoutChange(layout);
+
+        // follow a finger toward the start edge, from the sheet and from the scrim
+        this.swipe = new Swipe(
+            {
+                sides: () => [locale().direction === "rtl" ? "right" : "left"],
+                distance: SWIPE_DISTANCE,
+                canStart: (event) => event.pointerType === "touch" && this.sheet() === "start",
+                onSwipeEnd: ({ side }) => {
+                    if (side !== undefined) {
+                        this.close();
+                    }
+                },
+            },
+            clock,
+        );
+    }
+
+    /** Read the styles that move the start sheet, which the rail and the region share. */
+    sheetStyle(): style.Styles {
+        return [
+            styles.swipeable,
+            transition.slide,
+            this.isFolded("start") && [styles.hidden, closed.start],
+            this.swipe.style(),
+        ];
     }
 
     /** Read where a region sits: beside the content, or over it as a sheet. */
@@ -566,7 +625,8 @@ export function Shell(properties: ShellProperties): JSX.Element {
     // fold the side regions by their actions
     const [element, setElement] = createSignal<HTMLElement>();
     const pageWindow = usePageWindow();
-    const shell = new ShellState(properties, pageWindow.size);
+    const locale = useLocale();
+    const shell = new ShellState(properties, pageWindow.size, locale, useEnvironment().clock);
     const rest = new Timeout();
 
     // report an open inspector
@@ -635,6 +695,14 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
+    // close an open sheet on a press of the place that already shows
+    const closeOnPlace = (event: MouseEvent) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (shell.sheet() !== null && target?.closest("[aria-current=page]") != null) {
+            shell.close();
+        }
+    };
+
     // make all but an open sheet, or a covered app's content, inert
     const frontRegion = () =>
         shell.isModal() ? shell.sheet() : shell.isCovered() ? "content" : null;
@@ -663,13 +731,29 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
+    // read the start's size, which its rail moves by as well
+    const startSize = () => shell.layout().sizes.start;
+
+    // fade the scrim with the part of the sheet that the finger moved off
+    const fading = () => {
+        const offset = shell.swipe.offset();
+        const extent = (element()?.clientWidth ?? 0) * SHEET_SHARE;
+
+        return offset === undefined || extent === 0
+            ? null
+            : [styles.dragging, styles.fade(String(Math.min(1, 1 - offset / extent)))];
+    };
+
     return (
         <ViewStateRoot>
             <ShellContext value={shell}>
                 {renderElement(
                     "div",
                     "shell",
-                    omit(properties, "layout", "onLayoutChange", "place", "children"),
+                    mergeProperties(
+                        omit(properties, "layout", "onLayoutChange", "place", "children"),
+                        mergeProperties(shell.swipe.attributes(), { onClick: closeOnPlace }),
+                    ),
                     () => [
                         shell.size() === "compact"
                             ? [
@@ -684,6 +768,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                   styles.cards,
                                   shell.isServed() && [styles.served, styles.servedEdge],
                               ],
+                        startSize() !== undefined && styles.inline(`${String(startSize())}px`),
                         REGIONS.every(
                             (region) =>
                                 shell.has(region) &&
@@ -723,8 +808,10 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                         onClick={() => shell.close()}
                                         {...style.attrs(
                                             styles.scrim,
-                                            transition.fold,
-                                            !shell.isModal() && [styles.clear, transition.folded],
+                                            styles.swipeable,
+                                            transition.slide,
+                                            !shell.isModal() && styles.clear,
+                                            fading(),
                                         )}
                                     />
                                 </>
@@ -859,6 +946,9 @@ function ShellRegion(
                         ? closed[shell.edge(properties.region)]
                         : folds[properties.region],
                 ],
+                properties.region === "start" &&
+                    shell.arrangement("start") === "over" &&
+                    shell.sheetStyle(),
             ];
         },
         {
@@ -882,18 +972,21 @@ function ShellRegion(
                 return (
                     <>
                         {properties.children}
-                        <Show
-                            when={isBottom()}
-                            fallback={
+                        <Switch>
+                            {/* Bar atop a bottom sheet */}
+                            <Match when={isBottom()}>
+                                <ShellGrip drawer={drawer} swipe={swipe} />
+                            </Match>
+
+                            {/* Edge, which a phone's sheet leaves to the swipe */}
+                            <Match when={shell.size() !== "compact"}>
                                 <ShellHandle
                                     region={properties.region}
                                     element={() => element}
                                     onMove={setLength}
                                 />
-                            }
-                        >
-                            <ShellGrip drawer={drawer} swipe={swipe} />
-                        </Show>
+                            </Match>
+                        </Switch>
                     </>
                 );
             },

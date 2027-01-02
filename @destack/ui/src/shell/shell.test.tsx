@@ -165,3 +165,105 @@ test("fold the end from the shell's map", () => {
         pressed: "false",
     });
 });
+
+test("close the start sheet by a swipe", () => {
+    // open the sheet of a focused shell
+    const { container } = render(() => (
+        <Shell layout={{ ...ShellLayout.of(), mode: "focus" }} onLayoutChange={() => undefined}>
+            <ShellStart>Projects</ShellStart>
+            <ShellContent>Tasks</ShellContent>
+            <ShellToggle region="start" aria-label="Projects" />
+        </Shell>
+    ));
+    const toggle = present(container.querySelector("button"), "the start's toggle");
+    const start = present(container.querySelector("aside"), "the start");
+    toggle.click();
+    flush();
+
+    // swipe down, a little aside, then toward the edge
+    const states = [start.inert];
+    const swipes = [
+        { clientX: 300, clientY: 400 },
+        { clientX: 288, clientY: 100 },
+        { clientX: 100, clientY: 100 },
+    ];
+    for (const to of swipes) {
+        const from = { clientX: 300, clientY: 100 };
+        for (const [type, at] of [
+            ["pointerdown", from],
+            ["pointermove", to],
+            ["pointerup", to],
+        ] as const) {
+            start.dispatchEvent(
+                new PointerEvent(type, {
+                    bubbles: true,
+                    pointerId: 1,
+                    pointerType: "touch",
+                    ...at,
+                }),
+            );
+            flush();
+        }
+        states.push(start.inert);
+    }
+
+    expect(states).toEqual([false, false, false, true]);
+});
+
+test("close the start sheet on the way to another place", () => {
+    // open the sheet while the first place loads
+    const [place, setPlace] = createSignal<string | undefined>(undefined);
+    const { container } = render(() => (
+        <Shell
+            layout={{ ...ShellLayout.of(), mode: "focus" }}
+            onLayoutChange={() => undefined}
+            place={place()}
+        >
+            <ShellStart>Projects</ShellStart>
+            <ShellContent>Tasks</ShellContent>
+            <ShellToggle region="start" aria-label="Projects" />
+        </Shell>
+    ));
+    const start = present(container.querySelector("aside"), "the start");
+    present(container.querySelector("button"), "the start's toggle").click();
+    flush();
+
+    // show the first place, then another
+    const states = [start.inert];
+    for (const next of ["/tasks", "/calendar"]) {
+        setPlace(next);
+        flush();
+        states.push(start.inert);
+    }
+
+    expect(states).toEqual([false, false, true]);
+});
+
+test("close the start sheet on a press of the current place", () => {
+    // open the sheet over the place it links to
+    const { container } = render(() => (
+        <Shell layout={{ ...ShellLayout.of(), mode: "focus" }} onLayoutChange={() => undefined}>
+            <ShellStart>
+                <button type="button">Filter</button>
+                <button type="button" aria-current="page">
+                    Tasks
+                </button>
+            </ShellStart>
+            <ShellContent>Tasks</ShellContent>
+            <ShellToggle region="start" aria-label="Projects" />
+        </Shell>
+    ));
+    const start = present(container.querySelector("aside"), "the start");
+    present(container.querySelector<HTMLElement>("[aria-label=Projects]"), "the toggle").click();
+    flush();
+
+    // press another button, then the current place
+    const states = [start.inert];
+    for (const button of start.querySelectorAll("button")) {
+        button.click();
+        flush();
+        states.push(start.inert);
+    }
+
+    expect(states).toEqual([false, false, true]);
+});

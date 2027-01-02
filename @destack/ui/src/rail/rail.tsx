@@ -49,7 +49,6 @@ import {
 } from "../render/index.ts";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { surface } from "@destack/theme/surface";
-import { transition } from "@destack/theme/motion";
 import { useShellMaybe } from "../shell/shell.tsx";
 import { column, safeArea, titlebar } from "../shell/bands.stylex.ts";
 import { inset } from "../position/inset.stylex.ts";
@@ -152,11 +151,6 @@ const styles = style.create({
         zIndex: 3,
         paddingBlockStart: `calc(${titlebar.height} + ${safeArea.top})`,
         paddingBlockEnd: safeArea.bottom,
-    },
-    // wait past the shell's start edge
-    aside: {
-        opacity: 0,
-        translate: { default: "-100% 0", ":dir(rtl)": "100% 0" },
     },
     // stand the first place at the top, apart from the rest
     header: {
@@ -440,8 +434,7 @@ export function Rail(properties: RailElementProperties<HTMLElement>): JSX.Elemen
             surface.sidebar,
             styles.rail,
             shell?.isServed() === true && styles.served,
-            isOver() && [styles.sheet, transition.fold],
-            isOver() && isFolded() && [styles.aside, transition.folded],
+            isOver() && [styles.sheet, shell?.sheetStyle()],
         ],
     );
 }
