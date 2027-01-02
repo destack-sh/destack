@@ -6,6 +6,7 @@ import {
     principal,
     TableMapping,
 } from "@destack/access";
+import { SourceExport } from "@destack/bridge/server";
 import { isNotNull, type Row, Table, TABLE } from "@destack/db";
 import {
     DatabaseDifference,
@@ -58,7 +59,7 @@ import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { InstallationTarget } from "../installation/target.ts";
 import { isReturned, ObjectChangeList } from "./change.ts";
 import { ReleaseTypes } from "./database.ts";
-import { SpaceExport } from "./export.ts";
+import { isArchived, SpaceExport } from "./export.ts";
 import { BuildRow, InstallationRow } from "./installation.ts";
 import { IdentifierMap } from "./identifier.ts";
 import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
@@ -515,6 +516,7 @@ export class SpaceDifference {
         const returned = moved.map((table, each) => this.#trashAgain(table, each));
         const restricted = await returned.restrict({
             isHistoryAbsent: this.isHistoryAbsent && !this.isMoved,
+            isAdded: (table) => this.isFile && SourceExport.has(table),
             isDeleted: (table) => caller === null && !SpaceDifference.isInstalled(table),
         });
 
@@ -1176,7 +1178,7 @@ export class SpaceDifference {
     /** Report whether a restore leaves a row out, whatever its table's rule is. */
     #isWithheld(table: Table, { kind, row }: RowDifference): boolean {
         // leave the place of the space
-        const { restore: rule, sqlName } = table[TABLE];
+        const { sqlName } = table[TABLE];
         if (sqlName === Scope.table[TABLE].sqlName && row["scope"] === this.#space.id) {
             return true;
         }
@@ -1209,7 +1211,7 @@ export class SpaceDifference {
         }
 
         // leave out a file's rows of a table that its app declares to stay in a space
-        return this.isFile && rule === "owned";
+        return this.isFile && !isArchived(table);
     }
 }
 

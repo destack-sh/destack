@@ -1,5 +1,6 @@
 import { accessRelationship, principal } from "@destack/access";
 import accountPackage from "@destack/account/package";
+import { SourceExport } from "@destack/bridge/server";
 import { ConnectionCredential } from "@destack/connection/server";
 import { connection } from "@destack/connection/object";
 import { type Row, TABLE, Table, TableState } from "@destack/db";
@@ -320,6 +321,7 @@ export class SpaceExport {
         const written: DatabaseSnapshot["tables"] = {};
         const editions = { ...snapshot.editions };
         const installed = await this.#installed(snapshot);
+        const sources = await this.#sources(snapshot);
         for (const [name, pages] of Object.entries(snapshot.tables)) {
             // refuse a table that no file has
             const table = described.get(name);
@@ -345,6 +347,8 @@ export class SpaceExport {
                 )) {
                     yield encoded
                         .filter((row) => !isShare(table, row, file.space))
+                        .map((row) => (SourceExport.has(table) ? sources.row(table, row) : row))
+                        .filter((row) => row !== undefined)
                         .map((row) => Table.decode(table, encrypt(row)))
                         .map((row) => installed.row(installable, row))
                         .filter((row) => row !== undefined);
@@ -359,6 +363,17 @@ export class SpaceExport {
         await writer.flush();
 
         return { tables: written, editions };
+    }
+
+    /** Find the sources that a file has. */
+    async #sources(snapshot: DatabaseSnapshot): Promise<SourceExport> {
+        // read the sources
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const pages = DatabaseSnapshot.encoded(blobs, snapshot, SourceExport.table, environment);
+        const rows = (await Array.fromAsync(pages)).flat();
+
+        return new SourceExport(rows, environment.clock.now());
     }
 
     /** Find how the space imports the installations of a file. */
@@ -622,6 +637,7 @@ export class SpaceExport {
         const written: DatabaseSnapshot["tables"] = {};
         const editions = { ...stored.editions };
         const replaced = new Set<Digest>([digest, rows]);
+        const sources = await this.#sources(stored);
         for (const [name, pages] of Object.entries(tables)) {
             // leave out a table that belongs to the space alone
             const table = applied.get(name);
@@ -644,6 +660,8 @@ export class SpaceExport {
             )) {
                 const changed = encoded
                     .filter((row) => !isShare(table, row, snapshot.space))
+                    .map((row) => (SourceExport.has(table) ? sources.row(table, row) : row))
+                    .filter((row) => row !== undefined)
                     .map((row) => this.#decrypt(table, row));
                 if (changed.length > 0) {
                     const text = canonicalize(changed);
@@ -822,8 +840,19 @@ export class SpaceExport {
                 title: schema.string().parse(name),
             }));
 
+        // list the sources that the file lacks
+        const sources = (await read(SourceExport.table))
+            .filter((row) => !SourceExport.isIncluded(SourceExport.table[TABLE].encode(row)))
+            .map(({ id, title }) => ({
+                kind: "connection" as const,
+                count: 1,
+                id: schema.string().parse(id),
+                title: schema.string().parse(title ?? id),
+            }));
+
         return [
             ...connections.filter(({ id }) => valued.has(ConnectionCredential.secret(id))),
+            ...sources,
             ...secrets,
         ];
     }
@@ -971,13 +1000,13 @@ export class SpaceExport {
 }
 
 /** Report whether a file has the rows of a table. */
-function isArchived(table: Table): boolean {
-    return !["none", "owned"].includes(table[TABLE].restore);
+export function isArchived(table: Table): boolean {
+    return !["none", "owned"].includes(table[TABLE].restore) || SourceExport.has(table);
 }
 
 /** Report whether a file has other rows of a table than its space. */
 function isConverted(table: Table): boolean {
-    return isAccess(table) || encryptedOf(table).length > 0;
+    return isAccess(table) || SourceExport.has(table) || encryptedOf(table).length > 0;
 }
 
 /** Report whether a row gives people access, or anyone with a link, and no app or object. */
