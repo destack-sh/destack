@@ -185,7 +185,7 @@ export const connection = defineObject(
         name: "connection",
         plural: "connections",
         title: t`${plural(argument("count"), { one: "connection", other: "connections" })}`,
-        icon: "globe",
+        icon: "plug",
         scope: [space, account],
         fields: {
             /** The integration whose client receives tokens, for OAuth kinds and installations. */
