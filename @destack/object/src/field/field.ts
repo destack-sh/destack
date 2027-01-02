@@ -38,6 +38,7 @@ import {
     type RollupEnd,
     type RollupOptionsOf,
     type SQL,
+    type ColumnRestore,
     type Encryption,
     type Select,
     type Table,
@@ -1030,6 +1031,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly isNullable?: Configuration["nullable"];
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption?: Encryption;
+    /** Which of the sensitive values a space's file has, none by default. */
+    readonly restore?: ColumnRestore;
     /** The permissions reading or writing the value requires. */
     readonly access?: FieldAccess;
 }
@@ -1092,6 +1095,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly isNullable: Configuration["nullable"];
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption: Encryption;
+    /** Which of the sensitive values a space's file has. */
+    readonly restore: ColumnRestore;
     /** The permissions reading or writing the value requires. */
     readonly access: FieldAccess | undefined;
     /** Create the nullable column storing the field. */
@@ -1121,6 +1126,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.isHidden = definition.isHidden ?? false;
         this.isNullable = definition.isNullable ?? false;
         this.encryption = definition.encryption ?? "randomized";
+        this.restore = definition.restore ?? "none";
         this.access = definition.access;
         this.#build = definition.build;
 
@@ -1688,7 +1694,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
         // mark sensitive and personal values
         if (this.isSensitive) {
-            column = column.sensitive(this.encryption);
+            column = column.sensitive(this.encryption, { restore: this.restore });
         } else if (this.isPersonal) {
             column = column.personal();
         }
@@ -1739,11 +1745,16 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         });
     }
 
-    /** Encrypt the value at rest, out of logs, audit details, sync and fingerprints. */
+    /**
+     * Encrypt the value at rest, out of logs, audit details, sync and fingerprints.
+     *
+     * A space's file lacks the value unless the field restores "all".
+     */
     sensitive(
         encryption: Encryption = "randomized",
+        { restore = "none" }: { readonly restore?: ColumnRestore } = {},
     ): Field<Override<Configuration, { readonly sensitive: true }>> {
-        return this.#with({ ...this.#flags, isSensitive: true }, { encryption });
+        return this.#with({ ...this.#flags, isSensitive: true }, { encryption, restore });
     }
 
     /** Mark the value as personal data, exported and erased with its subject. */
@@ -1939,6 +1950,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             initial !== undefined &&
             this.fill === undefined &&
             (plain.initial === undefined || !JsonValue.equals(initial.value, plain.initial.value));
+        const restored = this.restore === "none" ? [] : [{ restore: this.restore }];
+        const isPlain = this.encryption === "randomized" && restored.length === 0;
         const modifiers: BuilderCall[] = [
             ...(plain.required && !this.required ? [{ builder: "optional", arguments: [] }] : []),
             ...(isDefaulted ? [{ builder: "default", arguments: [initial.value] }] : []),
@@ -1946,7 +1959,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 ? [
                       {
                           builder: "sensitive",
-                          arguments: this.encryption === "randomized" ? [] : [this.encryption],
+                          arguments: isPlain ? [] : [this.encryption, ...restored],
                       },
                   ]
                 : []),
@@ -2562,6 +2575,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             isHidden: this.isHidden,
             isNullable: this.isNullable,
             encryption: this.encryption,
+            restore: this.restore,
             ...(this.access === undefined ? {} : { access: this.access }),
         };
     }
@@ -2582,7 +2596,10 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** Derive a field with the given flags, its signature the types of those flags. */
     #with<const Flags extends FieldFlags>(
         flags: Flags,
-        change: Pick<FieldOptions<Configuration>, "initial" | "access" | "encryption"> = {},
+        change: Pick<
+            FieldOptions<Configuration>,
+            "initial" | "access" | "encryption" | "restore"
+        > = {},
     ): Field<FlagConfiguration<Configuration, Flags>> {
         return new Field<FlagConfiguration<Configuration, Flags>>({
             ...this.#options,
