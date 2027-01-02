@@ -118,6 +118,9 @@ const LED =
 /** What leads a row with an avatar. */
 const AVATAR = ":has([data-slot=avatar])";
 
+/** A place with an avatar larger than an icon. */
+const LARGE_AVATAR = ":has([data-slot=avatar]:not([data-size=xs]))";
+
 /** The width a nested object indents by: an icon and the gap after it. */
 const LEVEL = `calc(${icon.base} + ${space.rowGap})`;
 
@@ -306,8 +309,8 @@ const styles = style.create({
         display: "inline-grid",
         flexShrink: 0,
         // stand beside the first line of a row of several
-        alignSelf: { default: null, [AVATAR]: { default: null, [STACKED]: "flex-start" } },
-        marginBlockStart: { default: null, [AVATAR]: { default: null, [STACKED]: space[2] } },
+        alignSelf: { default: null, [LARGE_AVATAR]: { default: null, [STACKED]: "flex-start" } },
+        marginBlockStart: { default: null, [LARGE_AVATAR]: { default: null, [STACKED]: space[2] } },
     },
     lead: {
         gridArea: "1 / 1",
@@ -322,8 +325,8 @@ const styles = style.create({
     },
     // draw a checkbox as round and as large as the avatar in the same place
     box: {
-        width: { default: icon.base, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
-        height: { default: icon.base, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
+        width: { default: icon.base, [style.when.ancestor(LARGE_AVATAR, controlMarker)]: size[1] },
+        height: { default: icon.base, [style.when.ancestor(LARGE_AVATAR, controlMarker)]: size[1] },
         borderRadius: {
             default: radius[2],
             [style.when.ancestor(AVATAR, controlMarker)]: radius.full,
