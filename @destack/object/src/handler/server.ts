@@ -107,7 +107,13 @@ export class ObjectHandlerServer implements NonNullable<WorkloadImplementation["
                         await this.#request(run, { kind: "next", input: changed.input }),
                     );
 
-                return ObjectHandlerResult.encode(call, await code.handle(call, next));
+                // run the code of the method
+                const { handle } = code;
+
+                return ObjectHandlerResult.encode(
+                    call,
+                    await call.attempt(async () => handle(call, next)),
+                );
             }
             // refuse a phase the type does not implement
             else {

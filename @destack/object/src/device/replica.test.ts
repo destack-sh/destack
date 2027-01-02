@@ -6079,6 +6079,10 @@ const chore = defineObject(
         copy: method.mutation({ title: t`Copy`, permission: "write" }),
         /** Mark the chore on its home only. */
         stamp: method.mutation({ title: t`Stamp`, permission: "write", isPredicted: false }),
+        /** Count the chores by a field that no chore has, on the home. */
+        count: method.mutation({ title: t`Count`, permission: "write" }),
+        /** Check the chore, which fails on the home by the chore's name. */
+        inspect: method.mutation({ title: t`Inspect`, permission: "write" }),
         /** Stamp the chore through a nested call. */
         restamp: method.mutation({ title: t`Restamp`, permission: "write" }),
     }),
@@ -6099,6 +6103,31 @@ const chore = defineObject(
             },
         },
         stamp: { handle: async (call) => call.target },
+        inspect: {
+            handle: async (call) => {
+                // fail in the code, or as a lost connection does
+                if (!call.isPredicted && call.target.name === "Broken") {
+                    throw new TypeError("the chore has no room");
+                } else if (!call.isPredicted) {
+                    throw Object.assign(new TypeError("the connection closed"), {
+                        code: "ConnectionClosed",
+                    });
+                }
+
+                return call.target;
+            },
+        },
+        count: {
+            handle: async (call) => {
+                // break on the home alone
+                if (!call.isPredicted) {
+                    const where = { name: "Sweep", room: "Hall" };
+                    await call.read(call.object).findMany({ where });
+                }
+
+                return call.target;
+            },
+        },
         restamp: {
             handle: async (call) => {
                 // stamp the chore in the call's own transaction
@@ -6210,7 +6239,67 @@ test("predict a nested create under its home's identifier", async () => {
     expect({ predicted, rows: await listed(), refused }).toEqual({
         predicted: stored,
         rows: [original.id, stored].toSorted(),
-        refused: "cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
+        refused:
+            "method 'chore.restamp' is broken: cannot predict 'chore.stamp' inside a predicted call: it is unpredicted",
+    });
+});
+
+test("refuse a broken method and send the next change", async () => {
+    // call a method that breaks on the home, then create another chore
+    const { client, original, simulation, world } = await openChores();
+    const counted = client.chore.count({ ...chore.in(spaceId), id: original.id });
+    const predicted = (await counted.predicted).id;
+    const created = client.chore.create({ ...chore.in(spaceId), name: "Dust" });
+    const refused = await simulation.wait(refusal(counted.then(() => undefined)));
+    const { name } = await simulation.wait(created);
+
+    // expect one refusal, whose cause the home reports
+    const reported = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+    expect({ predicted, refused, name, reported }).toEqual({
+        predicted: original.id,
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
+        name: "Dust",
+        reported: ["method 'chore.count' is broken: condition is invalid: missing field 'room'"],
+    });
+});
+
+test("refuse a fault in a method and retry a lost connection", async () => {
+    // inspect a chore that breaks the method, then create another one
+    const { client, simulation, world } = await openChores();
+    const broken = await simulation.wait(
+        client.chore.create({ ...chore.in(spaceId), name: "Broken" }),
+    );
+    const inspected = client.chore.inspect({ ...chore.in(spaceId), id: broken.id });
+    const refused = await simulation.wait(refusal(inspected.then(() => undefined)));
+    const lost = await simulation.wait(client.chore.create({ ...chore.in(spaceId), name: "Lost" }));
+
+    // inspect the other one, whose home loses its connection
+    let outcome = "waiting";
+    client.chore.inspect({ ...chore.in(spaceId), id: lost.id }).then(
+        () => (outcome = "stored"),
+        () => (outcome = "refused"),
+    );
+    await simulation.wait(world.clock.sleep(10_000, new AbortController().signal));
+
+    // expect the first one refused, and the second one waiting
+    const reported = worldTelemetry(world)
+        .take()
+        .map(({ message }) => message);
+    expect({
+        refused,
+        outcome,
+        waiting: ObjectSync.waiting(client.$sync.value),
+        reported: [...new Set(reported)],
+    }).toEqual({
+        refused: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
+        outcome: "waiting",
+        waiting: 1,
+        reported: [
+            "method 'chore.inspect' is broken: the chore has no room",
+            "the connection closed",
+        ],
     });
 });
 

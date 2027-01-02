@@ -89,6 +89,7 @@ import { type ObjectConnection } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { device } from "../object/device.ts";
 import { testBuiltin, testLocal } from "../test/server.ts";
+import { worldTelemetry } from "../test/world.ts";
 
 test("refuse a package served twice", async () => {
     // serve the notes package's notebooks and notes through two servers
@@ -3042,6 +3043,57 @@ test("call the package's own methods for a person while preparing, within their 
     expect({ denied: denied.slice(0, 2), signed: signed.title }).toEqual({
         denied: ["FORBIDDEN", "PERMISSION_DENIED"],
         signed: "Lease, stamped",
+    });
+});
+
+test("report an invalid query of a handler", async () => {
+    // sign a slip over a condition on a field that no slip has
+    const where = { title: "Lease", signer: "Ada" };
+    const slips = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), slip],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [
+            defineServer(slips, {
+                objects: {
+                    slip: {
+                        methods: {
+                            sign: {
+                                prepare: async () => "signed",
+                                handle: async (call) => {
+                                    await call.read(slip).findMany({ where });
+
+                                    return call.target;
+                                },
+                            },
+                            stamp: (call) => call.update({ title: "Stamped" }),
+                        },
+                    },
+                },
+            }),
+        ],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000410"),
+        visibility: "private",
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(slips).slip;
+    const target = { spaceId: objects.scope };
+    const { id } = await alice.create({ ...target, title: "Lease" });
+
+    // sign it, and list slips by the same field
+    const broken = await refusal(alice.sign({ ...target, id }));
+    const invalid = await refusal(alice.findMany({ scope: objects.scope, where }));
+    const reported = worldTelemetry(objects.environment)
+        .take()
+        .map((each) => each.message);
+
+    // expect a fault for the handler's query alone
+    const message = "condition is invalid: missing field 'signer'";
+    expect({ broken, invalid, reported }).toEqual({
+        broken: ["INTERNAL_SERVER_ERROR", "INTERNAL_SERVER_ERROR", "internal server error"],
+        invalid: ["BAD_REQUEST", "QUERY_INVALID", message],
+        reported: [`method 'slip.sign' is broken: ${message}`],
     });
 });
 

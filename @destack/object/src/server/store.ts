@@ -1,4 +1,4 @@
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import { Follower, type Moment } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -4362,7 +4362,13 @@ export class ObjectStore {
                 if (failure === undefined || !this.#decides(mutation, failure.error)) {
                     throw error;
                 }
-                outcomes.push({ id: mutation.id, outcome: { error: failure.error } });
+
+                // capture and hide a broken method, and answer any other refusal as it is
+                const isBroken = failure.error.code === "INTERNAL_SERVER_ERROR";
+                const answered = isBroken
+                    ? Failure.of(CallError.report(error, this.environment.telemetry))
+                    : failure.error;
+                outcomes.push({ id: mutation.id, outcome: { error: answered } });
 
                 // log the refusal
                 this.instruments.log.warn("destack.object.mutation.refused", {
@@ -4599,10 +4605,12 @@ export class ObjectStore {
                 return false;
             }
 
-            // leave what an earlier release does not understand to the later one
+            // leave what an earlier release does not understand or breaks on to the later one
             const isLater = Version.compare(call.release, object.package.version) > 0;
+            const isEarlier =
+                failure.code === "BAD_REQUEST" || failure.code === "INTERNAL_SERVER_ERROR";
 
-            return !(isLater && failure.code === "BAD_REQUEST");
+            return !(isLater && isEarlier);
         });
     }
 
@@ -6027,9 +6035,8 @@ export class ObjectStore {
                     // run the call, recording a nested one at its start
                     const at = nested.length;
                     const before: Row | undefined = context.target;
-                    const result = await method.execute(
-                        context.with({ run: runner(context.execution.callId) }),
-                    );
+                    const running = context.with({ run: runner(context.execution.callId) });
+                    const result = await running.attempt(() => method.execute(running));
                     if (isNested) {
                         const isRow = method.result === "object" && result !== undefined;
                         const after = isRow
@@ -6682,7 +6689,7 @@ export class ObjectStore {
             // ask a query at its rows' home, else execute it here
             executed = isHomeQuery
                 ? await this.#queryHome(object, name, input, scope, caller)
-                : await method.execute(called);
+                : await called.attempt(() => method.execute(called));
         }
         // hide a denial the caller cannot see
         catch (error) {
