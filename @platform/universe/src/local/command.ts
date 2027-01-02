@@ -65,6 +65,9 @@ async function superviseLocal(
             return;
         }
 
+        // build the release again after a restart, as new code reads the tables of its own release
+        isRestored &&= !restarting.signal.aborted;
+
         // spawn a fresh Bun child importing the latest workspace engine source
         restarting = new AbortController();
         const workerFlags = isRestored ? ["--restored", ...flags] : flags;
@@ -92,7 +95,7 @@ async function superviseLocal(
         activeChild = undefined;
 
         // serve the last publish from here on, unless the worker ended before it published
-        isRestored ||= (code === 0 || isServed) && !restarting.signal.aborted;
+        isRestored ||= code === 0 || isServed;
 
         // restart a worker that had served
         const resumed = AbortSignal.any([stopping, restarting.signal]);
@@ -109,7 +112,7 @@ async function superviseLocal(
     }
 }
 
-/** Restart a local universe on fresh code without publishing: `local restart [<flags>]`. */
+/** Restart a local universe on the checkout's code and releases: `local restart [<flags>]`. */
 export async function restartLocal(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],

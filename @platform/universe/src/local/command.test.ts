@@ -73,21 +73,24 @@ async function supervise(run: typeof universeLocal = universeLocal, left?: strin
     return { environment, process, simulation, supervising, universe, until, workers };
 }
 
-test("start each worker after the first without publishing", async () => {
-    // end the first worker after it published, then restart the second
+test("publish with the first worker and after a restart", async () => {
+    // end the first worker after it published, restart the second, and end the third
     const { process, simulation, supervising, until, workers } = await supervise();
     workers[0]?.exit(0);
     await until(2);
     process.raise("SIGUSR1");
     await until(3);
+    workers[2]?.exit(0);
+    await until(4);
     process.raise("SIGINT");
     await simulation.wait(supervising);
 
-    // publish with the first worker alone
+    // serve the last publish with the second and the fourth worker
     const flags = ["--universe", "scratch"];
     expect(workers.map((worker) => worker.flags)).toEqual([
         flags,
         ["--restored", ...flags],
+        flags,
         ["--restored", ...flags],
     ]);
 });
@@ -148,11 +151,11 @@ test("start a worker again after it served", async () => {
     process.raise("SIGINT");
     await simulation.wait(supervising);
 
-    // serve the last publish from the second worker on
+    // serve the last publish again, except after the restart
     const flags = ["--universe", "scratch"];
     const restored = ["--restored", ...flags];
     expect([workers.map((worker) => worker.flags), JSON.parse(recorded)]).toEqual([
-        [flags, restored, restored, restored],
+        [flags, restored, restored, flags],
         { message: "its worker exited with code '1'" },
     ]);
 });
