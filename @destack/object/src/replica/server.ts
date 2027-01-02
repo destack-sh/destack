@@ -727,25 +727,29 @@ export class ObjectChannelServer {
         }
         // describe the store
         else if (send.verb === "describe") {
-            return schema.json().parse(await remote.describe(send.scope));
+            return await remote.describe(send.scope);
         }
         // read the verified caller
         else if (send.verb === "caller") {
-            return schema.json().parse(await remote.caller(send.scope));
+            const { subject, actors, groups, contacts, grants, permissions } = await remote.caller(
+                send.scope,
+            );
+
+            return { subject, actors, groups, contacts, grants, permissions };
         }
         // read a build's declarations
         else if (send.verb === "declarations") {
             const { scope, build, verb: _verb, ...kind } = send;
 
-            return schema.json().parse(await remote.declarations(scope, build, kind));
+            return await remote.declarations(scope, build, kind);
         }
         // search on the server
         else if (send.verb === "search") {
-            return schema.json().parse(await remote.search(send.request));
+            return await remote.search(send.request);
         }
         // describe object types
         else if (send.verb === "types") {
-            return schema.json().parse(await remote.types(send.scope, send.request));
+            return await remote.types(send.scope, send.request);
         }
         // send an event
         else {
