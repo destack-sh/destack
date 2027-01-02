@@ -1106,12 +1106,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "De app is niet gestart."
         },
-        "sy3my7nn0uw7": {
-            "source": "parent",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "bovenliggend item"
-        },
         "t9494yxcdq83": {
             "source": "Some settings of the app are missing.",
             "locations": ["src/object/installation.ts"],

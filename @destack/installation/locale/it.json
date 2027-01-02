@@ -1106,12 +1106,6 @@
             "locations": ["src/error/error.ts"],
             "translation": "L’app non si è avviata."
         },
-        "sy3my7nn0uw7": {
-            "source": "parent",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "elemento padre"
-        },
         "t9494yxcdq83": {
             "source": "Some settings of the app are missing.",
             "locations": ["src/object/installation.ts"],

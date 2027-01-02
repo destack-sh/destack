@@ -23,14 +23,14 @@ function sourceOptions(value: JsonObject): string[] {
     return ["--input", JSON.stringify({ source: value }), "--wait"];
 }
 
-test("install, update and place an app", async () => {
+test("install and update an app", async () => {
     // open the owner's home, the notebooks published by their example organization
     const terminal = await open(notebooksHome);
     const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
     const install = ["installations", "new", "--package-id", "@example/notebooks"];
 
-    // install the latest release below home, which returns once the home serves it
-    const installing = await run([...install, "--name", "notebooks", "--parent", "home", "--wait"]);
+    // install the latest release
+    const installing = await run([...install, "--name", "notebooks", "--wait"]);
     const installed = rows(
         installation.table,
         JSON.parse((await run(["installations", "--json"])).output),
@@ -67,22 +67,6 @@ test("install, update and place an app", async () => {
     const latest = { kind: "channel", channel: "latest" };
     const followed = await run(["installation", "notebooks", "update", ...sourceOptions(latest)]);
 
-    // place the installation each way, refusing a missing parent
-    const placement = async () => {
-        const printed = (await run(["installations", "--json"])).output;
-        const installations = rows(installation.table, JSON.parse(printed));
-        const notebooks = installations.find(({ name }) => name === "notebooks");
-        const parent = installations.find((each) => each.id === notebooks?.parent?.id);
-
-        return parent?.name ?? null;
-    };
-    const kept = await placement();
-    await run(["installation", "notebooks", "update", "--parent", "null"]);
-    const top = await placement();
-    await run(["installation", "notebooks", "update", "--parent", "home"]);
-    const below = await placement();
-    const missing = await run(["installation", "notebooks", "update", "--parent", "journal"]);
-
     // leave out the wait that a read before the space's look at the channel prints
     const looking = /^“notebooks”: looking up its release on channel 'latest'\n/imu;
     const added = installing.output.replace(looking, "");
@@ -95,8 +79,6 @@ test("install, update and place an app", async () => {
         renamed: [renamed.code, renamed.error],
         pinned: [pinned.code, pinned.output, pinned.error],
         followed: [followed.code, update, followed.error],
-        placements: { kept, top, below },
-        missing: [missing.code, missing.error],
         source: installed?.source,
         served: served.current?.id,
         watched: [watched.code, jsonLines(watched.output), watched.error],
@@ -125,12 +107,6 @@ test("install, update and place an app", async () => {
         // pin the release, then follow the latest channel again
         pinned: [0, `“Notebooks” edited ${id}\n`, ""],
         followed: [0, `“Notebooks” edited ${id}\n`, ""],
-        // place it below home as asked, then at the top, then below home again
-        placements: { kept: "home", top: null, below: "home" },
-        missing: [
-            1,
-            "error  installation 'journal' not found\nreason  @destack/object OBJECT_NOT_FOUND\n",
-        ],
         // follow the latest channel by default
         source: { kind: "channel", channel: "latest" },
         served: served.desired?.id,

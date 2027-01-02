@@ -100,7 +100,6 @@ const INSTALLATION_COLUMNS = [
     "compute",
     "kind",
     "reclaim",
-    "parentId",
     "title",
     "icon",
     "color",

@@ -56,7 +56,6 @@ import {
     AccessPresentation,
     Deletion,
     SYNCED,
-    type ObjectOf,
     type Resource,
     type ResourceType,
     presence,
@@ -397,12 +396,6 @@ export const installation = defineObject(
                 .enum(["retain", "delete"])
                 .default("retain")
                 .labeled(t.context("label")`data after removal`),
-            /** The installation of its space it is browsable below, absent at the top. */
-            parent: field
-                .reference((): ObjectOf<{ identity: "installation" }> => installation)
-                .local()
-                .optional()
-                .labeled(t.context("label")`parent`),
 
             /** The principal submitting the targeted revision, absent before the first one. */
             submittedBy: field.subject().optional().hidden(),
@@ -454,13 +447,8 @@ export const installation = defineObject(
         },
         attachments: [grantRequest.attach({ by: "control" }), presence.attach({ by: "read" })],
         identify: InstallationId.identify,
+        convert: { 2: {} },
         constraints: {
-            parentInstallation: {
-                kind: "foreignKey",
-                on: ["scope", "parent"],
-                references: { object: "self", on: ["scope", "id"] },
-                onDelete: "no action",
-            },
             served: {
                 kind: "check",
                 condition: {
@@ -567,7 +555,7 @@ export const installation = defineObject(
                 title: "title",
                 icon: true,
                 color: true,
-                properties: ["current", "desired", "status", "trust", "kind", "parent"],
+                properties: ["current", "desired", "status", "trust", "kind"],
             }),
             controlled({
                 approval: true,
@@ -634,23 +622,13 @@ export const installation = defineObject(
                 "directories",
                 "kind",
                 "trust",
-                "parent",
                 "title",
                 "icon",
                 "color",
             ],
         }),
         update: method.update({
-            fields: [
-                "source",
-                "bindings",
-                "status",
-                "compute",
-                "directories",
-                "kind",
-                "trust",
-                "parent",
-            ],
+            fields: ["source", "bindings", "status", "compute", "directories", "kind", "trust"],
         }),
         delete: method.delete({
             title: t.context("action")`Remove`,
