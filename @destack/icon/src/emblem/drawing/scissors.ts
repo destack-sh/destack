@@ -5,7 +5,7 @@ export const scissorsEmblem: EmblemDrawing = {
     turn: 14,
     center: { x: 49, y: 52.1 },
     parts: [
-        { name: "blade2", kind: "body", fill: "paper", path: "M57 62L25 5Q16 14 22 28L44 68Z" },
+        { name: "blade2", kind: "body", fill: "paper", path: "M64 66L25 5Q16 14 22 28L56 72.5Z" },
         {
             name: "ring2",
             kind: "body",
@@ -16,7 +16,7 @@ export const scissorsEmblem: EmblemDrawing = {
             name: "blade1",
             kind: "body",
             fill: "paper",
-            path: "M43 62L75 5Q84 14 78 28L56 68Z",
+            path: "M36 66L75 5Q84 14 78 28L44 72.5Z",
             light: { x: 9, y: 0 },
         },
         {

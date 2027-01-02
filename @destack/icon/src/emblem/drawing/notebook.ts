@@ -3,13 +3,13 @@ import type { EmblemDrawing } from "../emblem.ts";
 /** The emblem of `notebook`. */
 export const notebookEmblem: EmblemDrawing = {
     turn: -7,
-    center: { x: 52.2, y: 50 },
+    center: { x: 54, y: 52 },
     parts: [
         {
             name: "pages",
             kind: "body",
             fill: "paper",
-            path: "M30 12L82 12Q87 12 87 17L87 89Q87 94 82 94L30 94Q25 94 25 89L25 17Q25 12 30 12Z",
+            path: "M32 15L84 15Q90 15 90 21L90 91Q90 97 84 97L32 97Q26 97 26 91L26 21Q26 15 32 15Z",
         },
         {
             name: "cover",

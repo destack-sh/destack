@@ -15,7 +15,7 @@ export const hourglassEmblem: EmblemDrawing = {
         {
             name: "sand",
             kind: "mark",
-            path: "M37 34Q50 39 63 34C60 42 53 45 50 51C47 45 40 42 37 34Z",
+            path: "M33.8 36.8Q50 42 66.2 36.8C61.8 42.8 57 46.6 57 51H43C43 46.6 38.2 42.8 33.8 36.8Z",
         },
         { name: "sand", kind: "line", path: "M50 50V66", width: 4 },
         { name: "sand", kind: "mark", path: "M33.4 83C36 74 44 74 50 66C54 73 62 74 66.6 83Z" },
