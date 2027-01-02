@@ -1118,6 +1118,21 @@ export class WorkspacePackage {
             queue.push(...image.builtins);
         }
 
+        // add each package with a build extension
+        const { resolver } = this.workspace;
+        const isEngined = this.members.some(
+            (member) => member.packageJson.engines["destack"] !== undefined,
+        );
+        if (host !== undefined && isEngined) {
+            const engine = await Promise.all(
+                [...resolver.packages.values()].map((directory) =>
+                    readPackageJson(directory, resolver),
+                ),
+            );
+            const extending = engine.filter((each) => each.definition.build !== undefined);
+            queue.push(...extending.map((each) => each.package.name));
+        }
+
         // expand transitive host builtins required by resolved images
         while (queue.length > 0) {
             const name = present(queue.pop(), "queued builtin name");
