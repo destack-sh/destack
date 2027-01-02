@@ -293,6 +293,8 @@ export class DeviceReplica<
     readonly #clients = new Set<DeviceReplica>();
     /** The replica of the access rows the caller's checks read along the scope chain. */
     readonly $access: dataflow.Replica;
+    /** The running decisions of what the caller may do, by object and log position. */
+    readonly #decisions = new Map<string, Promise<PermissionDecision>>();
     /** The node's queued mutations, predicted here and pushed to the remote. */
     readonly #outbox: Outbox;
     /** The scope's branch types, absent for a client without branches. */
@@ -1775,12 +1777,15 @@ export class DeviceReplica<
 
         // decide it once the access rows are there
         const database = this.$database;
-        const decide = async (): Promise<PermissionDecision> => {
-            await this.#access();
-
-            return id === null
+        const ready = async () => await this.#access();
+        const decideAt = async (position: LogPosition): Promise<PermissionDecision> =>
+            id === null
                 ? await this.#decideNew(this.$type({ packageId, type }))
-                : await this.#decideObject({ packageId, type, scope, id });
+                : await this.#decideOnce({ packageId, type, scope, id }, position);
+        const decide = async (): Promise<PermissionDecision> => {
+            await ready();
+
+            return await decideAt(await database.log.position());
         };
 
         // decide again as access, the caller's groups or the object's parents change
@@ -1814,8 +1819,9 @@ export class DeviceReplica<
             const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
             while (!signal.aborted) {
                 // decide at the log's position
+                await ready();
                 const position = await database.log.position();
-                let value = await decide();
+                let value = await decideAt(position);
                 yield { value, position, isComplete: true };
 
                 // follow every advance, restarting once compacted away
@@ -1846,6 +1852,28 @@ export class DeviceReplica<
             watch: (signal) => this.#current({ isRefused: () => false }, signal, changes),
             close: async () => {},
         });
+    }
+
+    /** Decide what the caller may do on an object, once for all who ask at a log position. */
+    async #decideOnce(
+        reference: ObjectReference,
+        position: LogPosition,
+    ): Promise<PermissionDecision> {
+        // join a decision that runs since the same position
+        const key = canonicalize([ObjectReference.parse(reference), position]);
+        const running = this.#decisions.get(key);
+        if (running !== undefined) {
+            return await running;
+        }
+
+        // else decide it, and forget the decision once made
+        const deciding = this.#decideObject(reference);
+        this.#decisions.set(key, deciding);
+        try {
+            return await deciding;
+        } finally {
+            this.#decisions.delete(key);
+        }
     }
 
     /** Decide what the caller may do on an object. */
