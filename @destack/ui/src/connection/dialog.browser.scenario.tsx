@@ -3,7 +3,7 @@ import { DEPLOYED_CONDITION } from "@destack/installation/object";
 import { SYNCED } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { present } from "@destack/schema";
-import { type JSX, onCleanup, Outlet } from "@destack/view";
+import { type JSX, onCleanup, Outlet, useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionButton } from "../action/index.ts";
 import {
@@ -24,9 +24,11 @@ import {
     PUBLIC_ADDRESS,
     PUBLIC_BRIDGE,
     reader,
+    SINGLE_BRIDGE,
 } from "../test/calendar.ts";
 import { ConnectionDialogAccounts } from "./accounts.tsx";
 import { ConnectionDialog } from "./dialog.tsx";
+import { ConnectionReturn } from "./request.ts";
 
 /** The package of the installed bridge. */
 const BRIDGE = "package-01a29d3d-60cf-7055-8653-4898ee74b0a1";
@@ -49,41 +51,26 @@ const ADD = { role: "button", name: "Add", within: DIALOG } as const;
 /** What is wrong with the address. */
 const ALERT = { role: "alert", within: DIALOG } as const;
 
-/** Show the parent of the events, then the bridge that a space without one can add. */
+/** Show the parent of the events, then add the only bridge in a window of Home. */
 export const sourceWithoutBridge = defineScenario({
     of: reader,
     interaction: viewInteraction,
     name: "sourceWithoutBridge",
     parameters: {},
-    render: () => <Outlet view={reader} />,
+    render: () => (
+        <SignInWindow>
+            <Outlet view={reader} />
+        </SignInWindow>
+    ),
     when: [
         { wait: 0, then: [{ count: { text: "No calendars yet" }, is: 1 }] },
         {
             click: OPEN,
             then: [
                 { count: { role: "button", name: "Google", within: DIALOG }, is: 1 },
-                { count: { text: "Calendars and email.", within: DIALOG }, is: 1 },
-                { count: { role: "alert", within: DIALOG }, is: 0 },
-            ],
-        },
-    ],
-});
-
-/** Wait while Home adds the bridge in a window of its own. */
-export const sourceBridge = defineScenario({
-    of: reader,
-    interaction: viewInteraction,
-    name: "sourceBridge",
-    parameters: {},
-    render: () => <ReaderWithWindow />,
-    when: [
-        { wait: 0, then: [{ count: { text: "No calendars yet" }, is: 1 }] },
-        { click: OPEN, then: [{ count: DIALOG, is: 1 }] },
-        {
-            click: { role: "button", name: "Google", within: DIALOG },
-            then: [
                 { count: { text: "Continue in the other window.", within: DIALOG }, is: 1 },
                 { count: { text: "Calendars and email.", within: DIALOG }, is: 0 },
+                { count: { role: "alert", within: DIALOG }, is: 0 },
             ],
         },
     ],
@@ -163,25 +150,6 @@ export const sourceBridgesUnread = defineScenario({
     ],
 });
 
-/** Show the sign-in at a provider without an account. */
-export const sourceWithoutAccount = defineScenario({
-    of: reader,
-    interaction: viewInteraction,
-    name: "sourceWithoutAccount",
-    parameters: {},
-    render: () => <Outlet view={reader} />,
-    when: [
-        ...bridge("empty"),
-        {
-            click: OPEN,
-            then: [
-                { count: { role: "button", name: "Google", within: DIALOG }, is: 1 },
-                { count: { role: "checkbox", within: DIALOG }, is: 0 },
-            ],
-        },
-    ],
-});
-
 /** Open the dialog by an action without a method. */
 export const sourceAction = defineScenario({
     of: reader,
@@ -189,12 +157,12 @@ export const sourceAction = defineScenario({
     name: "sourceAction",
     parameters: {},
     render: () => (
-        <>
+        <SignInWindow>
             <ActionButton action={connectCalendar} />
             <ConnectionDialog definition={connectedSource}>
                 <ConnectionDialogAccounts />
             </ConnectionDialog>
-        </>
+        </SignInWindow>
     ),
     when: [
         {
@@ -204,8 +172,11 @@ export const sourceAction = defineScenario({
     ],
 });
 
-/** Render the reader with a window of another origin for each sign-in. */
-function ReaderWithWindow(): JSX.Element {
+/** Render content with a window of another origin for each sign-in. */
+function SignInWindow(properties: {
+    /** The content. */
+    readonly children: JSX.Element;
+}): JSX.Element {
     // answer each opening with the frame, whose origin is opaque
     const open = window.open.bind(window);
     onCleanup(() => {
@@ -222,7 +193,7 @@ function ReaderWithWindow(): JSX.Element {
                     window.open = () => frame.contentWindow;
                 }}
             />
-            <Outlet view={reader} />
+            {properties.children}
         </>
     );
 }
@@ -261,19 +232,48 @@ function ReaderWithoutWindow(): JSX.Element {
     );
 }
 
-/** Wait for a sign-in in a window of another origin. */
+/** Sign in at once at the only provider. */
 export const sourceSignIn = defineScenario({
     of: reader,
     interaction: viewInteraction,
     name: "sourceSignIn",
     parameters: {},
-    render: () => <ReaderWithWindow />,
+    render: () => (
+        <SignInWindow>
+            <Outlet view={reader} />
+        </SignInWindow>
+    ),
     when: [
         ...bridge("empty"),
-        { click: OPEN, then: [{ count: DIALOG, is: 1 }] },
         {
-            click: { role: "button", name: "Google", within: DIALOG },
-            then: [{ count: { role: "status", within: DIALOG }, is: 1 }],
+            click: OPEN,
+            then: [
+                { count: { text: "Continue in the other window.", within: DIALOG }, is: 1 },
+                { count: { role: "checkbox", within: DIALOG }, is: 0 },
+            ],
+        },
+    ],
+});
+
+/** Follow the only calendar of an account right after the sign-in. */
+export const sourceSignedIn = defineScenario({
+    of: reader,
+    interaction: viewInteraction,
+    name: "sourceSignedIn",
+    parameters: {},
+    render: () => {
+        ConnectionReturn.note(useEnvironment().storage.session, calendarSource.reference);
+
+        return <Outlet view={reader} />;
+    },
+    when: [
+        ...bridge(SINGLE_BRIDGE),
+        {
+            wait: 0,
+            then: [
+                { count: { text: "240 items so far" }, is: 1 },
+                { count: DIALOG, is: 0 },
+            ],
         },
     ],
 });
@@ -422,9 +422,8 @@ export const sourceBlocked = defineScenario({
     render: () => <ReaderWithoutWindow />,
     when: [
         ...bridge("empty"),
-        { click: OPEN, then: [{ count: DIALOG, is: 1 }] },
         {
-            click: { role: "button", name: "Google", within: DIALOG },
+            click: OPEN,
             then: [{ count: { text: "Your browser blocked the window.", within: DIALOG }, is: 1 }],
         },
     ],

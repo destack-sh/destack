@@ -148,6 +148,9 @@ const ACCOUNTS: readonly Account[] = [
 /** The name of a bridge that has the accounts. */
 export const CONNECTED_BRIDGE = "connected";
 
+/** The name of a bridge whose account has one calendar. */
+export const SINGLE_BRIDGE = "single";
+
 /** The name of a bridge whose account needs a new sign-in. */
 export const EXPIRED_BRIDGE = "expired";
 
@@ -193,6 +196,7 @@ const OFFER: bridges.BridgePackage = {
 /** The accounts of each bridge, by its name. */
 const BRIDGES: ReadonlyMap<string, readonly Account[]> = new Map([
     [CONNECTED_BRIDGE, ACCOUNTS.slice(0, 2)],
+    [SINGLE_BRIDGE, ACCOUNTS.slice(0, 1)],
     [EXPIRED_BRIDGE, ACCOUNTS.slice(2, 3)],
     [LONG_BRIDGE, ACCOUNTS.slice(3, 4)],
     [EMPTY_BRIDGE, ACCOUNTS.slice(4, 5)],
