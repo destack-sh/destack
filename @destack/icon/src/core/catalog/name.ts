@@ -6558,6 +6558,7 @@ export const FILL_ICON_NAMES = [
     "fill/chart-half-donut",
     "fill/chart-heatmap",
     "fill/chart-hexbin",
+    "fill/chart-histogram",
     "fill/chart-horizon",
     "fill/chart-legend-bottom",
     "fill/chart-legend-left",

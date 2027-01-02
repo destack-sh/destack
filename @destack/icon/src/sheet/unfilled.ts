@@ -333,7 +333,6 @@ export const UNFILLED = [
     "chart-forecast",
     "chart-gantt",
     "chart-gauge",
-    "chart-histogram",
     "chart-kagi",
     "chart-legend",
     "chart-line",
