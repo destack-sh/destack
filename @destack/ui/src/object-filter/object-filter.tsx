@@ -73,6 +73,7 @@ import {
     type ObjectFilterSet,
     useObjectFilter,
 } from "./state.ts";
+import { ObjectFilterTypeWords, typesOf } from "./types.tsx";
 import {
     type ComponentProperties,
     defineComponent,
@@ -433,6 +434,7 @@ export function ObjectFilterField(properties: ObjectFilterElementProperties): JS
 
         return entry.kind === "rule" ? state.filter(entry.field) : undefined;
     };
+    const isType = () => typesOf(ruleOf(item())?.values ?? []) !== undefined;
 
     return (
         <ButtonGroupText
@@ -448,7 +450,9 @@ export function ObjectFilterField(properties: ObjectFilterElementProperties): JS
                     {(each) => (
                         <>
                             <ValueIcon type={each().input.type} icon={each().input.icon} />
-                            {each().input.title(locale())}
+                            {isType()
+                                ? locale().render(t.context("title")`Type`)
+                                : each().input.title(locale())}
                         </>
                     )}
                 </Show>
@@ -621,9 +625,19 @@ export function ObjectFilterValueWords(
 
     return renderElement("span", "filter-value-words", properties, styles.words, {
         get children() {
-            return contentOr(properties, () =>
-                wordsOf(rule(), state.choices(rule().field, locale()), state, locale()),
-            );
+            return contentOr(properties, () => (
+                <Show
+                    when={typesOf(rule().values)}
+                    fallback={wordsOf(
+                        rule(),
+                        state.choices(rule().field, locale()),
+                        state,
+                        locale(),
+                    )}
+                >
+                    {(types) => <ObjectFilterTypeWords types={types()} most={LISTED} />}
+                </Show>
+            ));
         },
     });
 }
