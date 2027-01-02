@@ -103,6 +103,7 @@ type SourceFields = Partial<
         Source,
         | "prunedAt"
         | "cursor"
+        | "format"
         | "listing"
         | "count"
         | "isCreatable"
@@ -477,8 +478,11 @@ export class SourceReconciliation {
         provider: Provider,
         values: JsonObject,
     ): Promise<PageResult> {
-        // continue the current listing
-        const { row, now } = this;
+        // continue the current listing, or list everything in a new format
+        const { now } = this;
+        const row = declaration.isOutdated(this.row)
+            ? { ...this.row, cursor: null, listing: null, count: null }
+            : this.row;
         const isWhole = row.cursor === null;
         const listing = row.listing ?? this.#listing(row.cursor);
         const page = await provider.list({ cursor: listing.cursor, values });
@@ -556,6 +560,7 @@ export class SourceReconciliation {
         const next = { ...listing, waiting: listing.waiting ?? first?.key ?? null };
         const fields = {
             cursor: row.cursor,
+            format: declaration.format,
             isCreatable: page.isCreatable && declaration.methods.create !== undefined,
             unreadable: unreadable.slice(-MAX_UNREADABLE),
             count: (row.count ?? 0) + page.records.length,
