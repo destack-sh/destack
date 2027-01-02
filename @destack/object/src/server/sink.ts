@@ -36,6 +36,7 @@ import {
     TaskGroup,
     abortable,
     waitAborted,
+    type Network,
 } from "@destack/environment";
 import { Observable } from "../client/observable.ts";
 import type { ObjectStore, Subscriber } from "./store.ts";
@@ -990,7 +991,9 @@ export class ObjectSink {
                     isHome: (table, row) => this.store.isHome(table, row),
                     ...this.#orphanClock(),
                     lag: this.store.authorizer.schema.lag,
-                    network: this.store.environment.network,
+                    network: ObjectRemote.is(publisher)
+                        ? ObjectSink.#online(this.store.environment.network, publisher.connection)
+                        : this.store.environment.network,
                     received: (page) => this.store.receive(page),
                     reshape: (subscription) => {
                         // replace the active replica for the reshaped subscription
@@ -1377,6 +1380,30 @@ export class ObjectSink {
                 .filter((entry) => names.has(`${entry.name} ${entry.scope}`))
                 .map((entry) => entry.key),
         );
+    }
+
+    /** Combine a network with a remote connection, online once either returns. */
+    static #online(
+        network: Pick<Network, "online">,
+        connection: Observable<ObjectConnectionState>,
+    ): Pick<Network, "online"> {
+        return {
+            online: async (signal) => {
+                // wait for the connection to go and return, as it may be online now
+                const returned = async () => {
+                    await connection.until(({ status }) => status !== "online", signal);
+                    await connection.until(({ status }) => status === "online", signal);
+                };
+                try {
+                    await Promise.race([network.online(signal), returned()]);
+                } catch (error) {
+                    // end quietly with the wait
+                    if (!signal.aborted) {
+                        throw error;
+                    }
+                }
+            },
+        };
     }
 }
 
