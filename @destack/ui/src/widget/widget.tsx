@@ -1976,7 +1976,10 @@ export function WidgetLink(
             readonly "aria-label": string;
         },
 ): JSX.Element {
-    return renderElement("a", "widget-link", properties, [state.focus, styles.link]);
+    // turn off the browser's drag of the link
+    const shown = mergeProperties({ draggable: "false" as const }, properties);
+
+    return renderElement("a", "widget-link", shown, [state.focus, styles.link]);
 }
 
 /** Render the buttons at the end of a widget's header. */
