@@ -2248,12 +2248,6 @@
             "locations": ["src/paint-picker/paint-picker.tsx"],
             "translation": "Stop {$p0}"
         },
-        "1qw8zxodujo4l": {
-            "source": "Readers",
-            "context": "title",
-            "locations": ["src/subject-status/subject-status.browser.scenario.tsx"],
-            "translation": "Lettori"
-        },
         "1qy9tuhiqcl3v": {
             "source": "Installed",
             "context": "title",
@@ -4630,8 +4624,7 @@
                 "src/object-verification/object-verification.scenario.tsx",
                 "src/panel/end.browser.scenario.tsx",
                 "src/revision/revision.browser.scenario.tsx",
-                "src/screen/listing/widget.ts",
-                "src/subject-status/subject-status.browser.scenario.tsx"
+                "src/screen/listing/widget.ts"
             ],
             "translation": "titolo"
         },
@@ -9558,16 +9551,6 @@
             "locations": ["src/button/button.tsx"],
             "translation": "Un'azione che elimina o non può essere annullata."
         },
-        "chh462g3nh8w": {
-            "source": [".input {$count :number}", ".match $count", "one {{plan}}", "* {{plans}}"],
-            "locations": ["src/subject-status/subject-status.browser.scenario.tsx"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{piano}}",
-                "* {{piani}}"
-            ]
-        },
         "cljghi6oq0rj": {
             "source": "Align left",
             "context": "action",
@@ -9930,12 +9913,6 @@
             "source": "Puts the space between the elements nested inside the stacked ones too.",
             "locations": ["src/stack/stack.tsx"],
             "translation": "Mette lo spazio anche tra gli elementi annidati in quelli impilati."
-        },
-        "glaxrjzjlha1": {
-            "source": "Active",
-            "context": "label",
-            "locations": ["src/subject-status/subject-status.tsx"],
-            "translation": "Attivo"
         },
         "gp0pgd94tfwz": {
             "source": "On the canvas",
