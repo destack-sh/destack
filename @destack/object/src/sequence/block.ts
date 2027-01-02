@@ -1,5 +1,13 @@
+import type { Direction } from "@destack/locale";
 import { JsonValue, schema } from "@destack/schema";
 import { TextSpan } from "./mark.ts";
+
+/** The first letter of a text. */
+const LETTER = /\p{L}/u;
+
+/** The blocks of Unicode for scripts that run from right to left. */
+const RIGHT_TO_LEFT =
+    /[\u{590}-\u{8ff}\u{fb1d}-\u{fdff}\u{fe70}-\u{feff}\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
 
 /** A block of a text, such as a heading, with the blocks in it. */
 export type TextBlock = {
@@ -91,6 +99,26 @@ export const TextBlock = Object.assign(TextBlockSchema, {
     /** Read blocks as plain text, a line for each, a table's cells apart by tabs. */
     plain(blocks: readonly TextBlock[]): string {
         return blocks.map((block) => lineOf(block)).join("");
+    },
+
+    /** Read the direction of blocks from their first letter, undefined without one. */
+    direction(blocks: readonly TextBlock[]): Direction | undefined {
+        for (const block of blocks) {
+            // read the block's own text, without the names of what it mentions
+            const text = block.spans.map((span) => ("text" in span ? span.text : "")).join("");
+            const letter = LETTER.exec(text)?.[0];
+            if (letter !== undefined) {
+                return RIGHT_TO_LEFT.test(letter) ? "rtl" : "ltr";
+            }
+
+            // read the blocks in it
+            const inner = TextBlock.direction(block.blocks);
+            if (inner !== undefined) {
+                return inner;
+            }
+        }
+
+        return undefined;
     },
 
     /** Cut blocks where their plain text has a length, whole ones staying as they are. */
