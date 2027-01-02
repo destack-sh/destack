@@ -1,17 +1,17 @@
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { surface } from "@destack/theme/surface";
 import { space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import {
-    ObjectCard,
     ObjectCardCover,
     ObjectCardHeader,
+    ObjectCardLink,
     ObjectCardRecency,
     ObjectCardTitle,
 } from "../object-card/index.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { session } from "../test/session.ts";
 import { term } from "../test/term.ts";
 import { note, WIKI_CALLS, wiki } from "../test/wiki.ts";
@@ -28,9 +28,6 @@ const styles = style.create({
         alignItems: "start",
         gap: space[4],
         padding: space[6],
-    },
-    card: {
-        overflow: "hidden",
     },
 });
 
@@ -69,12 +66,17 @@ export const objectCoverKinds = defineScenario({
         { wait: 100 },
     ],
     then: [
-        { count: { css: "[data-slot=object-cover]" }, is: 5 },
+        { count: { css: "[data-slot=object-cover]" }, is: 10 },
         // a type's icon on two notes, a state's and a parent's on two terms, the calendar's on a session
-        { count: { css: "[data-slot=object-cover] [data-slot=icon]" }, is: 7 },
+        { count: { css: "[data-slot=object-cover] [data-slot=icon]" }, is: 14 },
         {
             texts: { css: "[data-slot=object-cover]" },
             is: [
+                "",
+                "",
+                "AcceptedAnything that breaks the product for people, until it is fixed.Incidents",
+                `Proposed${PRESS_KIT}Deploys`,
+                "Wed, 7 Oct1718Send the invitations",
                 "",
                 "",
                 "AcceptedAnything that breaks the product for people, until it is fixed.Incidents",
@@ -85,7 +87,7 @@ export const objectCoverKinds = defineScenario({
     ],
 });
 
-/** Render a card of each note, term and session. */
+/** Render a card of each note, term and session, on the page and in a card. */
 function Covers(): JSX.Element {
     // read the objects of each type
     const client = useClient({ note, term, session });
@@ -99,21 +101,32 @@ function Covers(): JSX.Element {
     ];
 
     return (
-        <div {...style.attrs(styles.grid)}>
-            <For each={references()} keyed={(each) => each.id}>
-                {(each) => (
-                    <div {...style.attrs(surface.card, styles.card)}>
-                        <ObjectCard reference={each()}>
-                            <ObjectCardCover />
-                            <ObjectCardHeader>
-                                <ObjectCardTitle>
-                                    <ObjectCardRecency />
-                                </ObjectCardTitle>
-                            </ObjectCardHeader>
-                        </ObjectCard>
+        <ObjectNavigationContext
+            value={{
+                link: () => undefined,
+                open: () => undefined,
+                enter: () => undefined,
+                show: () => undefined,
+            }}
+        >
+            <For each={["card", "plain"] as const}>
+                {(variant) => (
+                    <div {...style.attrs(styles.grid)}>
+                        <For each={references()} keyed={(each) => each.id}>
+                            {(each) => (
+                                <ObjectCardLink reference={each()} variant={variant}>
+                                    <ObjectCardCover />
+                                    <ObjectCardHeader>
+                                        <ObjectCardTitle>
+                                            <ObjectCardRecency />
+                                        </ObjectCardTitle>
+                                    </ObjectCardHeader>
+                                </ObjectCardLink>
+                            )}
+                        </For>
                     </div>
                 )}
             </For>
-        </div>
+        </ObjectNavigationContext>
     );
 }

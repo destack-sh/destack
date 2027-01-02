@@ -135,6 +135,7 @@ const styles = style.create({
     },
     // fit a label and an email address, or a picture to its edges
     hover: {
+        overflow: "clip",
         minWidth: {
             default: null,
             ":has([data-slot=object-picture])": `min(${width.popover}, calc(100vw - 2 * ${space[1]}))`,

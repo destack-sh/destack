@@ -56,7 +56,7 @@ import { PopoverContext, PopoverTitle } from "../popover/index.ts";
 import { ObjectFieldIcon, ObjectFieldTone, ObjectFieldValue } from "../value-field/index.ts";
 import { MOMENT, RelativeTime } from "../relative-time/index.ts";
 import { VisuallyHidden } from "../visually-hidden/index.ts";
-import { cardMarker } from "./card.stylex.ts";
+import { cardMarker, plainMarker } from "./card.stylex.ts";
 
 /** A day in milliseconds, within which a card tells how soon an object starts. */
 const DAY = 24 * 60 * 60 * 1000;
@@ -67,6 +67,9 @@ const DESCRIPTION_LINES = 4;
 /** A card with a cover, or whose picture is drawn. */
 const COVERED =
     ":has([data-slot=object-card-cover], [data-slot=object-card-picture] [data-slot=object-picture])";
+
+/** A card whose link has no frame. */
+const PLAIN = style.when.ancestor(":is(*)", plainMarker);
 
 /** The styles of an object's card. */
 const styles = style.create({
@@ -80,7 +83,7 @@ const styles = style.create({
         marginBlockStart: `calc(-1 * ${inset.top})`,
         marginBlockEnd: `calc(-1 * ${inset.size})`,
         marginInline: `calc(-1 * ${inset.size})`,
-        padding: space[4],
+        padding: { default: space[4], [PLAIN]: 0 },
     },
     // skip an unreadable object
     link: {
@@ -102,28 +105,37 @@ const styles = style.create({
             },
         },
     },
-    // lie in a card around it, filled under the pointer
+    // lie in a card without a frame
     plain: {
-        backgroundColor: {
-            default: "transparent",
-            ":hover": { default: null, [media.hover]: color.selected },
-        },
+        borderRadius: radius[3],
+        backgroundColor: "transparent",
     },
     waiting: {
         aspectRatio: "3 / 2",
     },
-    // set the picture in the card, in the shape apps draw covers in, less high in a low card
+    // fill the card to its edges
     cover: {
         aspectRatio: "3 / 2",
         flexShrink: 1,
         minBlockSize: 0,
         minInlineSize: 0,
-        marginBlockStart: `calc(-1 * ${space[2]})`,
-        marginBlockEnd: space[3],
-        marginInline: `calc(-1 * ${space[2]})`,
+        marginBlockStart: { default: `calc(-1 * ${space[4]})`, [PLAIN]: 0 },
+        marginBlockEnd: { default: space[3], [PLAIN]: space[2] },
+        marginInline: { default: `calc(-1 * ${space[4]})`, [PLAIN]: 0 },
         overflow: "hidden",
-        borderRadius: radius[2],
+        borderRadius: { default: 0, [PLAIN]: radius[3] },
         backgroundColor: color.muted,
+        borderBlockEndWidth: { default: stroke.border, [PLAIN]: 0 },
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: color.border,
+        // darken a picture alone under the pointer
+        filter: {
+            default: null,
+            [style.when.ancestor(":hover", plainMarker)]: {
+                default: null,
+                [media.hover]: "brightness(0.96)",
+            },
+        },
     },
     // take no room without a picture, in a box that still comes near the screen
     picture: {
@@ -398,7 +410,7 @@ export function ObjectCardLink(properties: ObjectCardLinkProperties): JSX.Elemen
             {...style.attrs(
                 surface.card,
                 styles.link,
-                properties.variant === "plain" ? styles.plain : styles.framed,
+                properties.variant === "plain" ? [styles.plain, plainMarker] : styles.framed,
             )}
             {...navigation.link(properties.reference, appearance.object())}
             aria-label={appearance()?.title}
