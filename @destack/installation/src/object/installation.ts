@@ -336,7 +336,7 @@ export const installation = defineObject(
     {
         name: "installation",
         plural: "installations",
-        title: t`${plural(argument("count"), { one: "installation", other: "installations" })}`,
+        title: t`${plural(argument("count"), { one: "installed app", other: "installed apps" })}`,
         restore: "missing",
         scope: [principal.space],
         key: "name",
@@ -547,6 +547,7 @@ export const installation = defineObject(
                     "trust",
                 ],
             },
+            descriptions: { read: t.context("option")`which devices people use` },
             reserved: ["replicate", "run", "revert"],
             elevated: { purge: sudo },
         },
