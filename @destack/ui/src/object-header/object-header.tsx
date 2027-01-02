@@ -79,6 +79,9 @@ import { headerMarker } from "./marker.stylex.ts";
 /** The state of a header with a cover, whose button adding an icon then sits below it. */
 const COVERED = ":has(> [data-slot=page-cover], > [data-slot=object-cover])";
 
+/** The header of an object beside its list. */
+const BESIDE = ":is([data-slot=peek-panel] *)";
+
 /** The step an arrow key moves a cover by, as a slider's arrow keys step. */
 const COVER_STEP = 0.05;
 
@@ -91,13 +94,20 @@ const styles = style.create({
     header: {
         position: "relative",
     },
-    // sit above the header, or below a cover
+    // place the buttons around the title
     adds: {
         display: "flex",
         gap: space[1],
         position: { default: "absolute", [style.when.ancestor(COVERED, headerMarker)]: "static" },
-        insetBlockEnd: "100%",
-        insetInlineStart: 0,
+        insetBlockEnd: { default: "100%", [BESIDE]: "auto" },
+        insetBlockStart: { default: "auto", [BESIDE]: 0 },
+        insetInlineStart: { default: 0, [BESIDE]: "auto" },
+        insetInlineEnd: { default: "auto", [BESIDE]: 0 },
+        // cover the end of a long title while they show
+        backgroundColor: {
+            default: null,
+            [style.when.ancestor(":hover", headerMarker)]: color.background,
+        },
         marginInlineStart: `calc(-1 * ${space[2]})`,
         // fit the button into the page's padding
         marginBlockEnd: {

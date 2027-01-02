@@ -62,6 +62,9 @@ const PAGE_MAIN_PROPERTIES = {
         .default("page"),
 };
 
+/** A page beside the list it was opened from. */
+const BESIDE = ":is([data-slot=peek-panel] *)";
+
 /** The styles of a page and its parts. */
 const styles = style.create({
     page: {
@@ -78,8 +81,16 @@ const styles = style.create({
         overflow: "auto",
         // leave room above a linked heading
         scrollPaddingBlockStart: space[5],
-        paddingBlock: margin.block,
-        [bleed.margin]: { default: margin.touch, [media.hover]: margin.hover },
+        // start level with the list beside it
+        paddingBlockStart: { default: bleed.block, [BESIDE]: space[2] },
+        paddingBlockEnd: bleed.block,
+        // align with the bar beside a list
+        [bleed.margin]: {
+            default: bar.inset,
+            [pane.medium]: { default: space[6], [BESIDE]: bar.inset },
+            [pane.wide]: { default: space[6], [BESIDE]: bar.inset },
+            [media.hover]: { default: space[6], [BESIDE]: bar.inset },
+        },
         paddingInline: bleed.margin,
         containerType: "inline-size",
     },
