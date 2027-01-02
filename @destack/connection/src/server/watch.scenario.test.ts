@@ -16,6 +16,9 @@ const PROVIDER = "https://provider.test";
 /** The redirect URI of the integration. */
 const REDIRECT = "https://app.test/connect";
 
+/** The seconds for which a token of the provider is valid. */
+const LIFETIME = 120;
+
 /** The audience of the reports. */
 const AUDIENCE = "reports";
 
@@ -47,20 +50,22 @@ async function open() {
         "verify",
     ]);
     const published = { ...(await Jwk.export(pair.publicKey, crypto)), kid: "key-1" };
-    const account = { address: "ada@provider.test", tokens: 0, status: 200 };
+    const account = { address: "ada@provider.test", tokens: 0, status: 200, isRefused: false };
     simulation.network.server("provider").http({
         hostname: "provider.test",
         port: 443,
         fetch: (request) => {
             const { pathname } = new URL(request.url);
-            if (pathname === "/token") {
+            if (pathname === "/token" && account.isRefused) {
+                return Response.json({ error: "invalid_grant" }, { status: 400 });
+            } else if (pathname === "/token") {
                 account.tokens += 1;
 
                 return Response.json({
                     access_token: `access-${account.tokens}`,
                     refresh_token: `refresh-${account.tokens}`,
                     token_type: "Bearer",
-                    expires_in: 3600,
+                    expires_in: LIFETIME,
                 });
             } else if (pathname === "/profile") {
                 const isKnown = request.headers.get("authorization")?.startsWith("Bearer access-");
@@ -391,6 +396,49 @@ test("watch through an integration without a webhook", async () => {
     expect({ before, answer, after: await receivers() }).toEqual({
         before: [["https://one.test/reports", "secret of one.test"]],
         answer: { target: null },
-        after: [],
+        after: [["https://one.test/reports", "secret of one.test"]],
+    });
+});
+
+test("report a sign-in that works again", async () => {
+    // end the grant of an account
+    const { company, home, first, own, scope, started, account, reports, lend, settle } =
+        await open();
+    const { simulation } = company;
+    const one = await lend(company, first, "one.test");
+    const reasons: unknown[] = [];
+    const pass = async () => {
+        await settle();
+        const row = await own.connection.get({ scope, id: started.id });
+        reasons.push(row.conditions["authorized"]?.reason);
+
+        return reports.splice(0).length;
+    };
+    account.isRefused = true;
+    await simulation.sleep(LIFETIME * 1000);
+    const ended = await pass();
+    const answer = await one.watch();
+    const waiting = await pass();
+
+    // sign in again
+    account.isRefused = false;
+    const page = await own.connection.authorize({ scope, id: started.id, redirectUri: REDIRECT });
+    const state = new URL(present(page.url, "the page")).searchParams.get("state");
+    const parameters = { code: "code-2", state: present(state, "the state") };
+    await own.connection.complete({ scope, id: started.id, parameters });
+    const signed = await pass();
+
+    // refresh the token without another report
+    await simulation.sleep(LIFETIME * 1000);
+    const refreshed = await pass();
+    const [left] = await home.database.select().from(receiver.table);
+    expect({ ended, answer, waiting, signed, refreshed, reasons, left: left?.reportedAt }).toEqual({
+        ended: 0,
+        answer: { target: null },
+        waiting: 0,
+        signed: 1,
+        refreshed: 0,
+        reasons: ["Expired", "Expired", "Synced", "Synced"],
+        left: null,
     });
 });

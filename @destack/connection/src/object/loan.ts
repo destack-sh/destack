@@ -93,7 +93,7 @@ export const loan = defineObject(
             prepared: schema.sensitive(ConnectionLease),
             isAudited: true,
         }),
-        /** Report changes of the account to the borrower, renewed each week. */
+        /** Report changes and sign-ins of the account to the borrower, renewed each week. */
         watch: method.mutation({
             permission: "lease",
             input: schema.object({

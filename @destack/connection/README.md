@@ -298,6 +298,8 @@ A report has no content, so the borrower reads the account after each report.
 | What happens                         | What the borrower gets                                 |
 | ------------------------------------ | ------------------------------------------------------ |
 | the integration has no `webhook`     | a null `target`                                        |
+| the account needs a new sign-in      | a null `target`                                        |
+| the person signs in again            | a `POST` with the `token` in `connection-report-token` |
 | the account changes                  | a `POST` with the `token` in `connection-report-token` |
 | the borrower answers with 404 or 410 | no further reports until the next `loan.watch`         |
 | a week passes without a `loan.watch` | no further reports until the next `loan.watch`         |

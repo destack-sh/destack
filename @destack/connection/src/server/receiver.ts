@@ -1,6 +1,9 @@
 import { eq } from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import type { ObjectReconciliation, ObjectServer } from "@destack/object";
 import { ConnectionError } from "../error/error.ts";
+import { Connection, connection } from "../object/connection.ts";
+import { loan } from "../object/loan.ts";
 import { receiver } from "../object/receiver.ts";
 import { type ConnectionCredential, Runner } from "./token.ts";
 
@@ -19,8 +22,65 @@ export function receiverServer(tokens: ConnectionCredential): ObjectServer<typeo
                 when: { reportedAt: { isNotNull: true } },
                 reconcile: (reconciliation) => report(reconciliation, tokens),
             },
+            {
+                // report a sign-in that works again
+                name: "announce",
+                by: ["id"],
+                for: { table: connection.table, column: "id" },
+                reads: [
+                    {
+                        table: connection.table,
+                        fields: ["conditions"],
+                        on: { id: "id" },
+                        isObserving: true,
+                    },
+                ],
+                keys: "changed",
+                reconcile: announce,
+            },
         ],
     };
+}
+
+/** Mark the receivers stored until the sign-in of an authorized connection. */
+async function announce({ key, store }: ObjectReconciliation<typeof receiver>): Promise<void> {
+    // find the connection, skipping the key of a receiver
+    if (!connection.identifies(key)) {
+        return;
+    }
+    const runner = Runner.of(store);
+    const id = connection.identifier(key);
+    const row = await runner.read(connection.table).findFirst({ where: { id } });
+    const authorized = row && Connection.authorization(row);
+    if (authorized?.status !== "true") {
+        return;
+    }
+
+    // mark them once for each sign-in
+    const marks = await markReceivers(runner, id, runner.now, authorized.changedAt);
+    if (marks.length > 0) {
+        await runner.mutate(runner.self, marks);
+    }
+}
+
+/** Mark a connection's receivers stored until a time for a report. */
+export async function markReceivers(
+    view: Pick<Snapshot, "read">,
+    id: Connection["id"],
+    reportedAt: number,
+    until = Infinity,
+) {
+    // read the receivers of the loans
+    const loans = await view.read(loan.table).findMany({ where: { parent: { id } } });
+    const ids = loans.map((each) => each.id);
+    const receivers = await view.read(receiver.table).findMany({
+        where: { parent: { id: { in: ids } } },
+    });
+
+    // mark each one stored until the time
+    return receivers
+        .filter(({ updatedAt }) => updatedAt <= until)
+        .map((row) => receiver.call("update", { ...receiver.target(row), reportedAt }));
 }
 
 /** Send each report to the borrower, which then reads the account itself. */

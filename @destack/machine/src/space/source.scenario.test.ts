@@ -387,7 +387,6 @@ test("synchronize a space and its import", async () => {
         redirectUri: REDIRECT,
     });
     await signIn(copy, moved.id, page.url ?? null);
-    await refresh(copy);
     const joined = await read(copy);
 
     // synchronize both homes
@@ -430,7 +429,7 @@ test("synchronize a space and its import", async () => {
             notes: ["Mine", "One", "Two"],
             records: 3,
             refused: ["disconnected"],
-            receivers: 0,
+            receivers: 1,
         },
         joined: {
             sources: 1,
