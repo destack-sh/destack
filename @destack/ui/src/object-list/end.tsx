@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
-import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { Hue } from "@destack/style";
@@ -118,7 +118,6 @@ const styles = style.create({
     dot: {
         inlineSize: DOT,
         blockSize: DOT,
-        backgroundColor: swatch.blueSolid,
     },
     // line up in a column, else open the line above the title
     byline: {

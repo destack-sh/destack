@@ -15,7 +15,7 @@ const styles = style.create({
         inlineSize: space[2],
         blockSize: space[2],
         borderRadius: radius.full,
-        backgroundColor: color.foreground,
+        backgroundColor: swatch.blueSolid,
     },
     // draw a number
     count: {
