@@ -238,7 +238,9 @@ export class MethodCall<
     readonly expansion?: readonly BranchEntry[];
     /** Whether the call checks its references per write or once its caller wrote them all. */
     readonly constraints?: "immediate" | "deferred";
-    /** Who created and last changed the object a creation writes, its caller when absent. */
+    /** Who the call's changes are recorded as, its caller unless another wrote them. */
+    readonly author: Caller["subject"];
+    /** Who created and last changed the object a creation writes, its author when absent. */
     readonly authors?: Authors;
     /** The fields the call was made of, which replicates change. */
     readonly #fields: MethodCallOptions<Configuration, Prepared, Id, Target>;
@@ -264,6 +266,7 @@ export class MethodCall<
         this.id = fields.id;
         this.target = fields.target;
         this.caller = fields.caller;
+        this.author = fields.author ?? fields.caller.subject;
         this.prepared = fields.prepared;
         this.relations = fields.relations;
         this.replicas = fields.replicas;
@@ -618,7 +621,11 @@ export class MethodCall<
         const options = { now: this.now, isNested: true };
         const authorization = await store.authorize(transaction, this.scope, caller, options);
 
-        return this.with({ caller, location: { ...location, authorization } });
+        return this.with({
+            caller,
+            author: caller.subject,
+            location: { ...location, authorization },
+        });
     }
 
     /** Read the context as creating or acting on the object under an identifier. */
@@ -1538,10 +1545,7 @@ export class MethodCall<
             ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
             ...(Object.hasOwn(columns, "updatedById")
                 ? {
-                      updatedBy:
-                          this.caller.subject === undefined
-                              ? null
-                              : Subject.object(this.caller.subject),
+                      updatedBy: this.author === undefined ? null : Subject.object(this.author),
                   }
                 : {}),
         };
@@ -2161,11 +2165,11 @@ export class MethodCall<
         };
     }
 
-    /** Read the columns trashing a call's target: the time, and the subject asking. */
+    /** Read the columns trashing a call's target: the time, and the author. */
     #trashed(this: MethodCall) {
         return {
             deletedAt: this.now,
-            deletedBy: Subject.object(this.caller.subject),
+            deletedBy: Subject.object(this.author),
         };
     }
 
@@ -2706,7 +2710,7 @@ export class MethodCall<
         // leave the author to another creator's copy, with this caller as its editor
         const { createdBy } = Table.record(type.table, source);
         const author = Subject.safeParse(createdBy).data ?? null;
-        const editor = this.caller.subject;
+        const editor = this.author;
         const authors = {
             createdBy: author,
             updatedBy: editor === undefined ? null : Subject.object(editor),
@@ -2949,8 +2953,8 @@ export class MethodCall<
             ...(isUpdatedTimed ? { updatedAt: this.now } : {}),
             ...(isAuthored
                 ? (this.authors ?? {
-                      createdBy: Subject.object(caller),
-                      updatedBy: Subject.object(caller),
+                      createdBy: Subject.object(this.author),
+                      updatedBy: Subject.object(this.author),
                   })
                 : {}),
             ...managed,
@@ -3473,6 +3477,8 @@ export type MethodCallOptions<
     | "constraints"
     | "authors"
 > & {
+    /** Who the call's changes are recorded as, its caller when absent. */
+    readonly author?: Subject;
     /** The input, which a creation's or update's hook may extend by any field it writes. */
     readonly input: InputValueOf<Configuration> &
         (OptionOf<Configuration, "kind", MethodKind> extends "create" | "update"
