@@ -13,7 +13,7 @@ import {
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, nth, present, Uuid } from "@destack/schema";
+import { type JsonObject, nth, present, schema, Uuid } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import {
     type CollectionRecord,
@@ -527,7 +527,10 @@ export class SourceReconciliation {
         const isGone = ({ key, listedAt }: RecordState) =>
             isMarked ? (listedAt ?? 0) < listing.startedAt : !keys.has(key);
         if (!isMarked) {
-            await this.#remove(declaration, await this.#gone(page, isGone));
+            await this.#remove(declaration, [
+                ...(await this.#gone(page, isGone)),
+                ...(await this.#goneInside(declaration, page, keys)),
+            ]);
         }
         // mark unreadable records as listed
         else {
@@ -671,7 +674,7 @@ export class SourceReconciliation {
 
     /** Mark records as listed. */
     async #mark(declaration: SourceDeclaration, keys: readonly string[]): Promise<void> {
-        const states = keys.length === 0 ? [] : await this.#states(keys);
+        const states = keys.length === 0 ? [] : await this.#states({ keys });
         const { now: listedAt } = this;
         for (const batch of steps(states)) {
             await this.#step(declaration, async ({ transaction, calls }) => {
@@ -915,7 +918,7 @@ export class SourceReconciliation {
         // find the deleted records
         const { deleted } = page;
         if (typeof deleted !== "string") {
-            const states = deleted.length === 0 ? [] : await this.#states(deleted);
+            const states = deleted.length === 0 ? [] : await this.#states({ keys: deleted });
 
             return states.filter(({ goneAt }) => goneAt === null);
         } else if (deleted === "unknown" || page.next.kind === "page") {
@@ -934,6 +937,45 @@ export class SourceReconciliation {
         }
 
         return absent;
+    }
+
+    /** Find the records that a page lacks inside its whole records. */
+    async #goneInside(
+        declaration: SourceDeclaration,
+        { records, deleted }: Listing,
+        keys: ReadonlySet<string>,
+    ): Promise<readonly RecordState[]> {
+        // skip a full listing, which lacks the same records
+        const whole = records.filter(({ isWhole }) => isWhole);
+        if (deleted === "unlisted" || whole.length === 0) {
+            return [];
+        }
+
+        // find the objects of the whole records
+        const above = await this.#states({ keys: whole.map(({ key }) => key) });
+        const view = this.store.database.snapshot();
+        const found: RecordState[] = [];
+        for (const batch of steps(above)) {
+            // find the objects directly inside
+            const parent = { id: { in: batch.map(({ parentId }) => parentId) } };
+            const scope = this.row.scope;
+            const inside = await Promise.all(
+                declaration.objects
+                    .filter(({ parent: nesting }) => nesting !== undefined)
+                    .map(
+                        async ({ table }) =>
+                            await view.read(table).findMany({ where: { scope, parent } }),
+                    ),
+            );
+            const objects = inside.flat().map((row) => schema.string().parse(row["id"]));
+
+            // find their records
+            for (const some of steps(objects)) {
+                found.push(...(await this.#states({ objects: some })));
+            }
+        }
+
+        return found.filter(({ key, goneAt }) => goneAt === null && !keys.has(key));
     }
 
     /** Count the records with a live object. */
@@ -1111,8 +1153,14 @@ export class SourceReconciliation {
         return (next?.changedAt ?? Infinity) + LATE + 1;
     }
 
-    /** Read the records of the source, all or by key. */
-    async #states(keys?: readonly string[]): Promise<readonly RecordState[]> {
+    /** Read the records of the source, all, by key or by object. */
+    async #states({
+        keys,
+        objects,
+    }: {
+        readonly keys?: readonly string[];
+        readonly objects?: readonly string[];
+    } = {}): Promise<readonly RecordState[]> {
         const { id, key, goneAt, listedAt, parentId, sourceId, values } = record.table;
 
         return await this.store.database
@@ -1123,6 +1171,7 @@ export class SourceReconciliation {
                     eq(sourceId, this.row.id),
                     isNotNull(values),
                     ...(keys === undefined ? [] : [inArray(key, [...keys])]),
+                    ...(objects === undefined ? [] : [inArray(parentId, [...objects])]),
                 ),
             );
     }

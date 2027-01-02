@@ -36,7 +36,13 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
         given: Partial<
             Pick<
                 CollectionRecord,
-                "parent" | "version" | "updatedAt" | "fields" | "isDeletable" | "creation"
+                | "parent"
+                | "version"
+                | "updatedAt"
+                | "fields"
+                | "isDeletable"
+                | "isWhole"
+                | "creation"
             >
         > = {},
     ): CollectionRecord {
@@ -50,6 +56,7 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
             updatedAt: null,
             fields: null,
             isDeletable: true,
+            isWhole: false,
             creation: null,
             ...given,
             values: read,

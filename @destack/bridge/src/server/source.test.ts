@@ -422,6 +422,8 @@ const ITEMS = schema.array(
         guests: schema.array(schema.string()),
         /** The position of the event among its guests. */
         event: schema.enum(["before", "after", "missing"]).exactOptional(),
+        /** Whether the file has all guests of the event. */
+        isWhole: schema.boolean().exactOptional(),
     }),
 );
 /** An item of a file. */
@@ -465,7 +467,7 @@ const handleEvents = events.handle({
         return {
             root: { name: "Holidays" },
             records: ITEMS.parse(JSON.parse(body)).flatMap(
-                ({ key, values, guests, event = "before" }) => {
+                ({ key, values, guests, event = "before", isWhole = false }) => {
                     const listed = guests.map((guestAddress) => ({
                         type: GuestRecord.reference,
                         key: `${key}/${guestAddress}`,
@@ -476,7 +478,7 @@ const handleEvents = events.handle({
                         fields: null,
                         isDeletable: true,
                     }));
-                    const own = EventRecord.record(key, values);
+                    const own = EventRecord.record(key, values, { isWhole });
 
                     return {
                         before: [own, ...listed],
@@ -1825,6 +1827,29 @@ test("write only changed events", async () => {
         },
         third: { entries: [["Three again", NOTES]], guests: [], ...UP_TO_DATE },
         reads: 5,
+    });
+});
+
+test("remove the missing guests of a whole event", async () => {
+    // read two events with guests
+    const { running, follow, read, serve, served } = await open();
+    await using _ = running;
+    const guests = ["ada@example.org", "bob@example.org"];
+    const other = item("b", "Two", { guests: ["eve@example.org"] });
+    served.items = [item("a", "One", { guests }), other];
+    await follow();
+
+    // list one event alone, first as a part and then whole
+    const fewer = item("a", "One", { guests: ["bob@example.org"] });
+    await serve({ ending: "unknown", items: [fewer] });
+    const partial = (await read()).guests;
+    await serve({ items: [{ ...fewer, isWhole: true }] });
+    const whole = (await read()).guests;
+    await serve({ items: [{ ...item("a", "One"), isWhole: true }] });
+    expect({ partial, whole, none: (await read()).guests }).toEqual({
+        partial: ["ada@example.org", "bob@example.org", "eve@example.org"],
+        whole: ["bob@example.org", "eve@example.org"],
+        none: ["eve@example.org"],
     });
 });
 
