@@ -346,10 +346,12 @@ export class Git {
 
     /** Report whether a working tree's repository has a commit. */
     async has(root: string, commit: string): Promise<boolean> {
-        // leave a working tree that moved away
-        if (!(await this.host.files.exists(root))) {
+        // leave a working tree that moved away, or a directory without a repository
+        if (!(await this.host.files.exists(join(root, ".git")))) {
             return false;
         }
+
+        // ask Git, which answers a missing commit with exit code 1
         const verify = ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`];
         const { code } = await this.#run(root, verify, {
             outcomes: [1],
@@ -390,8 +392,8 @@ export class Git {
 
     /** Remove a working tree's build mirror, answering its path, absent without one. */
     async removeMirror(root: string): Promise<string | undefined> {
-        // leave a working tree that moved away, or one without a mirror
-        if (!(await this.host.files.exists(root))) {
+        // leave a working tree that moved away, or one without a repository or a mirror
+        if (!(await this.host.files.exists(join(root, ".git")))) {
             return undefined;
         }
         const path = await this.#mirrorPath(root);
