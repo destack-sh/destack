@@ -2224,12 +2224,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return undefined;
         }
 
-        // read the field, or the member of its current kind
+        // read the field, and the members of its current kind
         const [name = "", member] = path.split(".");
         const value = row[name] ?? null;
         const members = JsonValue.isObject(value) ? value : {};
+        const values =
+            member === undefined ? [value, ...Object.values(members)] : [members[member]];
 
-        return ObjectReference.safeParse(member === undefined ? value : members[member]).data;
+        // take the first that refers to an object
+        const [found] = values.flatMap((each) => ObjectReference.safeParse(each).data ?? []);
+
+        return found;
     }
 
     /** Check whether any of the objects' fields has a final state, such as a task's done status. */
