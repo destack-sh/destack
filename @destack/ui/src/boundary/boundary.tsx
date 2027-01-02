@@ -14,9 +14,10 @@ const WIDE_QUERY = "@container (min-width: 10rem)";
 
 /** The styles of a boundary's failure. */
 const styles = style.create({
-    // fill the width, and shrink to the mark
+    // fill the width, shrink to the mark, and stand over the link of a whole row
     place: {
         display: "block",
+        position: "relative",
         containerType: "inline-size",
         minInlineSize: size[1],
     },
@@ -24,6 +25,7 @@ const styles = style.create({
         maxInlineSize: "100%",
         width: { default: size[1], [WIDE_QUERY]: "fit-content" },
         gap: { default: 0, [WIDE_QUERY]: space[2] },
+        paddingInlineEnd: { default: 0, [WIDE_QUERY]: space[1] },
         color: color.mutedForeground,
         // draw a mark without a retry as text
         opacity: 1,
