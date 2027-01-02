@@ -77,7 +77,7 @@ export const ObjectAppearance = {
             isUntitled: false,
             isPortrait: true,
             color: Hue.of(title),
-            ...(name === "" ? {} : { description: address }),
+            ...(title === address ? {} : { description: address }),
             card: {},
         };
     },
