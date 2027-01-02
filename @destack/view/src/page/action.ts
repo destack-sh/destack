@@ -1563,6 +1563,12 @@ export class ActionRegistry {
         text: string,
         localization: Localization,
     ): Promise<readonly Choice[]> {
+        // offer no value first, unless the text finds others
+        const search = Search.of(text);
+        const none = this.none(action, input, element, localization);
+        const first =
+            none !== undefined && (search.isEmpty || search.isIn([none.title])) ? [none] : [];
+
         // take what the handler lists
         const handling = this.#handling(DeclarationReference.key(action.reference), element);
         const handled = handling?.handler.choices?.(input.name, element) ?? [];
@@ -1574,19 +1580,33 @@ export class ActionRegistry {
             const types = this.objectTypes(action, input, element, given);
             const where = await this.where(action, input, element, given);
 
-            return this.search({ ...taken, types, where }, text, scope, localization);
+            const found = await this.search({ ...taken, types, where }, text, scope, localization);
+
+            return [...first, ...found];
         }
 
         // else find the text in the titles and descriptions of the listed ones
-        const search = Search.of(text);
         const listed =
             handled.length > 0
                 ? handled
                 : await this.#candidates(action, input, element, localization);
-
-        return search.isEmpty
+        const found = search.isEmpty
             ? listed
             : listed.filter((choice) => search.isIn([choice.title, choice.description ?? ""]));
+
+        return [...first, ...found];
+    }
+
+    /** Read the choice of no value for an input, absent where the action takes none there. */
+    none(
+        action: Action,
+        input: ActionInput,
+        element: Element | null,
+        localization: Localization,
+    ): Choice | undefined {
+        const isTaken = this.accepts(action, element, { [input.name]: null });
+
+        return isTaken ? input.noneChoice(localization) : undefined;
     }
 
     /** List the values an input declares: its active choices, the people, or related objects. */

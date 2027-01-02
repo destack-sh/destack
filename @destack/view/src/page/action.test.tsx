@@ -3505,6 +3505,89 @@ test("offer the next states", async () => {
     }).toEqual({ moved: ["todo", "started"], created: ["todo", "started"] });
 });
 
+test("offer no value first", async () => {
+    // declare notes with a folder, and a method that requires the next one or none
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`title`),
+                folder: field
+                    .enum({ inbox: { title: t`Inbox` }, later: { title: t`Later` } })
+                    .optional()
+                    .labeled(t`folder`)
+                    .labeledNone(t`No folder`),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({
+            create: method.create(),
+            update: method.update(),
+            close: method.mutation({
+                title: t`Close`,
+                permission: "write",
+                input: {
+                    next: field.enum({ other: { title: t`Other` } }).nullable(),
+                },
+            }),
+        }),
+    );
+    const [client] = await openBoards({ note });
+    const { id } = await client.note.create({ title: "Groceries" });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // list the values of the folder's setter and of the method, the folder's by a text too
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const setter = note.setter("folder");
+    const close = note.action("close");
+    const list = async (action: Action, name: string, text: string) => {
+        const input = present(
+            action.inputs.find((each) => each.name === name),
+            `input '${name}'`,
+        );
+        const listed = await actions.choices(action, input, null, {}, text, localization);
+
+        return listed.map(({ title }) => title);
+    };
+    const listed = [
+        await list(setter, "folder", ""),
+        await list(setter, "folder", "la"),
+        await list(close, "next", ""),
+    ];
+
+    // read what the method asks for, and the value an open note has for it
+    const on = close.on([note.policy.reference(client.$scope, id)]);
+    const asked = actions.asked(close, null, on);
+    const call = present(close.call, "the call");
+    const next = present(asked[0], "the next input");
+    const values = call.values(next, [{ id, folder: null }], note);
+
+    expect({ listed, asked: asked.map(({ name }) => name), values }).toEqual({
+        listed: [["No folder", "Inbox", "Later"], ["Later"], ["None", "Other"]],
+        asked: ["next"],
+        values: undefined,
+    });
+});
+
 test("move a state by its method", async () => {
     // make a trip that a method ends, which takes a reason
     const trip = defineObject(
