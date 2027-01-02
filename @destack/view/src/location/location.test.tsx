@@ -739,7 +739,7 @@ test("show an own object through the shell on a modified click", async () => {
     });
     const id = "note-01996ab0-0000-7000-8000-000000000004";
     const reference = note.reference("space-01996ab0-0000-7000-8000-000000000005", id);
-    const Link = () => <a {...useLink(main)(reference)}>Note</a>;
+    const Link = () => <a {...useLink(main).object(reference)}>Note</a>;
     const mount = framedMount(null);
     const element = show(main, "/", () => (
         <ViewMountContext value={() => mount}>
@@ -775,6 +775,47 @@ test("show an own object through the shell on a modified click", async () => {
             },
         ],
     });
+});
+
+test("link no person without a route", async () => {
+    // link a user, an agent and a group from a view without routes of them, inside a shell
+    const { shell } = await frameShell("/");
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: [
+            defineRoute("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p /> }),
+            }),
+        ],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const references = [principal.user, principal.agent, principal.group].map((kind) =>
+        kind.reference(Scope.universe.id, `${kind.name}-01996ab0-0000-7000-8000-000000000006`),
+    );
+    const Links = () => {
+        const link = useLink(main);
+
+        return references.map((reference) => <a {...link.object(reference)}>{reference.type}</a>);
+    };
+    const mount = framedMount(null);
+    const element = show(main, "/", () => (
+        <ViewMountContext value={() => mount}>
+            <ShellContext value={shell}>
+                <Links />
+            </ShellContext>
+        </ViewMountContext>
+    ));
+
+    // expect an address of the group alone
+    const anchors = [...element.querySelectorAll("a")];
+    expect(anchors.map((anchor) => [anchor.textContent, anchor.hasAttribute("href")])).toEqual([
+        ["user", false],
+        ["agent", false],
+        ["group", true],
+    ]);
 });
 
 test("describe a view's start by its app once the shell tells it", async () => {
