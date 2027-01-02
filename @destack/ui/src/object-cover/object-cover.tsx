@@ -80,8 +80,11 @@ const styles = style.create({
     mark: (tone: string) => ({
         [icons.size]: space[8],
         placeItems: "center",
-        backgroundColor: color.muted,
         color: tone,
+    }),
+    // tint the sheet by the object's color
+    tint: (solid: string) => ({
+        backgroundColor: `color-mix(in oklab, ${solid} 8%, ${color.card})`,
     }),
     // set the state's icon over the word
     state: {
@@ -284,7 +287,7 @@ function ObjectCoverMark(properties: {
         <span
             data-slot="object-cover"
             aria-hidden="true"
-            {...style.attrs(styles.cover, styles.mark(shades().text))}
+            {...style.attrs(styles.cover, styles.mark(shades().text), styles.tint(shades().solid))}
         >
             {properties.children}
         </span>
@@ -400,7 +403,11 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
 
     return (
         <Show when={isTold()} fallback={mark()}>
-            <span data-slot="object-cover" aria-hidden="true" {...style.attrs(styles.cover)}>
+            <span
+                data-slot="object-cover"
+                aria-hidden="true"
+                {...style.attrs(styles.cover, styles.tint(swatches[colors.ground()].solid))}
+            >
                 <span
                     {...style.attrs(
                         text.sm,
