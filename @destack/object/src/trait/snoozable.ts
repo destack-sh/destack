@@ -121,6 +121,7 @@ export const Snoozable = {
                 permission,
                 input: SNOOZE_INPUT,
                 inverse: (step, at) => Snoozable.inverse(step, at, since),
+                isRemoval: true,
                 isPredicted: true,
             })
             .replace(async (call) => {
