@@ -358,8 +358,6 @@ export interface SubscriptionOpening<Value> {
     readonly live: Subscription<Value>;
     /** The times it opens again at. */
     readonly times: readonly number[];
-    /** The times it opens again at that change with the objects, absent while there is none. */
-    readonly due: readonly Subscription<number | undefined>[];
 }
 
 /** The verbs of subscriptions: read once, count, shape and combine. */
@@ -768,59 +766,30 @@ export const Subscription = {
             listeners.forEach(({ observer }) => observer.error(error));
         };
 
-        // wait for the earliest time of an opening, again at each change of it
-        const follow = ({ times, due }: SubscriptionOpening<Value>) => {
-            // remember the time each reads, and the wait for the earliest
-            let waiting = new AbortController();
-            const latest = new Map<Subscription<number | undefined>, number | undefined>();
-            const waitEarliest = () => {
-                // stop waiting for an earlier read's time
-                waiting.abort();
-                waiting = new AbortController();
-                const signal = AbortSignal.any([waiting.signal, closing.signal]);
+        // wait for the earliest time of an opening
+        const follow = ({ times }: SubscriptionOpening<Value>) => {
+            // stop waiting when the opening closes
+            const waiting = new AbortController();
+            const signal = AbortSignal.any([waiting.signal, closing.signal]);
 
-                // open again once the earliest time comes
-                const known = [...times, ...latest.values()].filter((time) => time !== undefined);
-                if (known.length > 0) {
-                    wait(Math.min(...known), signal).then(
-                        () => {
-                            if (!signal.aborted) {
-                                stop();
-                                renew();
-                            }
-                        },
-                        (error: unknown) => {
-                            if (!signal.aborted) {
-                                fail(error);
-                            }
-                        },
-                    );
-                }
-            };
-
-            // follow each time that changes with the objects
-            const stops = due.map((each) =>
-                each.listen({
-                    next: ({ value }) => {
-                        if (!latest.has(each) || latest.get(each) !== value) {
-                            latest.set(each, value);
-                            waitEarliest();
+            // open again once the earliest time comes
+            if (times.length > 0) {
+                wait(Math.min(...times), signal).then(
+                    () => {
+                        if (!signal.aborted) {
+                            waiting.abort();
+                            renew();
                         }
                     },
-                    error: fail,
-                    complete: () => undefined,
-                }),
-            );
+                    (error: unknown) => {
+                        if (!signal.aborted) {
+                            fail(error);
+                        }
+                    },
+                );
+            }
 
-            // stop waiting and following
-            const stop = () => {
-                waiting.abort();
-                stops.forEach((each) => each());
-                due.forEach((each) => void each.close().catch(reportError));
-            };
-            waitEarliest();
-
-            return stop;
+            return () => waiting.abort();
         };
 
         // open again, moving each listener, and close the opening before once this one is ready

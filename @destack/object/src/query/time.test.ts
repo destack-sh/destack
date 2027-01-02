@@ -1,10 +1,10 @@
 import { principal, through } from "@destack/access";
-import { Moment, now } from "@destack/db";
+import { now } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { argument, plural, t } from "@destack/locale";
 import { Identifier, present, TimeZone } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { ObjectRemote, Subscription } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { ObjectError } from "../error/index.ts";
@@ -12,7 +12,6 @@ import { field } from "../field/field.ts";
 import { device } from "../object/device.ts";
 import { defineObject } from "../object/index.ts";
 import { testSimulation } from "../test/index.ts";
-import { QueryTime } from "./time.ts";
 
 /** The milliseconds of an hour. */
 const HOUR = 3_600_000;
@@ -116,32 +115,6 @@ test("read an open list again once for many tasks of one time", async () => {
     await simulation.jump(at(1));
 
     expect(started.lengths).toEqual([0, 50]);
-});
-
-test("look for the next time among the tasks the list may show", async () => {
-    // follow a list with conditions beside its time, one of them with a time
-    const { client, environment } = await openClient();
-    const asked = vi.spyOn(client.$source, "rows");
-    const moment = Moment.of(environment);
-    const where = {
-        title: "Plan",
-        startsAt: { lte: now },
-        OR: [{ dueOn: { isNull: true } }, { dueOn: { gte: now.date() } }],
-    };
-    const [time] = QueryTime.exact(task, { where }, moment);
-    const next = present(time, "the time").follow(client.$source, task, { where }, moment);
-    onTestFinished(() => next.close());
-
-    expect(asked.mock.calls).toEqual([
-        [
-            task,
-            {
-                where: { title: "Plan", startsAt: { gt: moment.now } },
-                orderBy: { startsAt: "asc" },
-                limit: 1,
-            },
-        ],
-    ]);
 });
 
 test("refuse a live time of a relation beside the same time of a field", async () => {

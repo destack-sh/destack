@@ -2,11 +2,14 @@ import { ActionContext } from "../declare/template.ts";
 import {
     type BucketStart,
     Composite,
+    Condition,
     Expression,
     type Extras,
     type LogPosition,
     type Moment,
+    Namespace,
     Order,
+    Predicate,
     Row,
     TABLE,
     Table,
@@ -47,7 +50,7 @@ import { ObjectLink, ObjectTransport } from "./link.ts";
 import type { ClientOptions, ClientTarget, ObjectsOf } from "./package.ts";
 import { Subscription, ObjectQuery } from "./query.ts";
 import { QueryPhase } from "../query/query.ts";
-import { QueryTime } from "../query/time.ts";
+import { QueryTime } from "@destack/sync";
 import type { Observable } from "./observable.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
@@ -214,7 +217,9 @@ export const ObjectSource = {
     live(source: ObjectSource, moment: () => Moment): ObjectSource {
         // bind the times a query has, reading the moment only for one with times
         const once = (query: SourceQuery) =>
-            QueryTime.all(query).length === 0 ? query : QueryTime.bind(query, moment());
+            QueryTime.read(query.where ?? {}).length === 0
+                ? query
+                : QueryTime.bind(query, moment());
 
         // follow a query, again at each time its condition changes
         const follow = <Value>(
@@ -224,20 +229,26 @@ export const ObjectSource = {
         ): Subscription<Value> => {
             // read a query without times, or of a source of one moment, once
             const { clock } = source;
-            const times = QueryTime.all(query);
+            const times = QueryTime.read(query.where ?? {});
             if (clock === undefined || times.length === 0) {
                 return read(once(query));
             }
 
-            // read the query again at the next day, and as the time reaches a field's value
+            // check live Now comparisons
+            const started = moment();
+            requireLiveQueryTimes(object, query, started);
+            const calendar = times.filter((time) => time.next(started) !== undefined);
+            if (calendar.length === 0) {
+                return read(query);
+            }
+
+            // bind calendar times for today
             const open = () => {
-                const started = moment();
-                const exact = QueryTime.exact(object, query, started);
+                const current = moment();
 
                 return {
-                    live: read(QueryTime.bind(query, started)),
-                    times: times.flatMap((time) => time.next(started) ?? []),
-                    due: exact.map((time) => time.follow(source, object, query, started)),
+                    live: read(QueryTime.bind(query, current, "calendar")),
+                    times: calendar.flatMap((time) => time.next(current) ?? []),
                 };
             };
 
@@ -944,3 +955,28 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
 /** One object type's objects: found, counted and grouped once or live, changed by its methods. */
 export const ObjectCollection = Collection;
+
+/** Refuse exact time comparisons outside a field's ordered comparison on a live read. */
+function requireLiveQueryTimes(
+    object: ObjectType,
+    query: Pick<ObjectQueryInput, "where">,
+    moment: Moment,
+): void {
+    // count valid ordered comparisons on the type's own fields
+    const fields = Namespace.fields(object.table, { extras: object.rollups });
+    const compared = Predicate.times(Condition.resolve(query.where ?? {}, fields));
+    const ordered = compared.filter(
+        ({ operator, time }) => QueryTime.isOrdered(operator) && time.next(moment) === undefined,
+    );
+
+    // refuse a time on a relation, or one an equality compares
+    const read = QueryTime.read(query.where ?? {}).filter(
+        (time) => time.next(moment) === undefined,
+    );
+    if (read.length > ordered.length) {
+        throw ObjectError.of(
+            "READ_INVALID",
+            `live read of '${object.name}' is invalid: compares now outside a field's lt, lte, gt or gte`,
+        );
+    }
+}
